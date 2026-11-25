@@ -678,6 +678,10 @@ impl TryFrom<ModulationDefinition> for Modulation {
     }
 }
 impl ModulationDefinition {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.parameters.is_empty() && self.sources.is_empty() && self.routes.is_empty()
+    }
+
     pub(crate) fn prepare(self, maximum: usize) -> Result<Modulation, Error> {
         let mut count = 0_usize;
         for length in [self.parameters.len(), self.sources.len(), self.routes.len()] {
