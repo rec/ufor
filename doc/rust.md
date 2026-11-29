@@ -403,6 +403,11 @@ authored event coordinates. Voice starts carry resolved `pitch_hz`, sample
 coordinates, routes, and slot settings. Asset access and rendering belong to
 the host.
 
+`SampleInstrumentScore::prepare_slot_mixes` resolves static channel gains
+from the declared asset and output layouts, instrument pan law, and inherited
+processing. It checks authored filter defaults at the output sample rate and
+computes equalizer coefficients in slot-before-instrument order.
+
 `samples::variation::DrawEvent` derives the shared random-range draw for
 an event. `Variation::resolve` uses that event and the supplied take or slot
 identity to resolve independent delay, frame offset, pitch and gain draws.

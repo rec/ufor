@@ -2,7 +2,8 @@
 
 use super::{
     playback::{Slice, SlotPlayback},
-    routing::{ChannelRoute, check_layout},
+    processing::{BiquadCoefficients, Processing},
+    routing::{ChannelRoute, PanLaw, check_layout, sampler_matrix},
     slots::{Kind, PreparedSlots},
 };
 use crate::{
@@ -219,6 +220,15 @@ pub struct SampleInstrumentScore {
     slots: Arc<PreparedSlots>,
     #[serde(skip)]
     inventory: Inventory,
+    #[serde(skip)]
+    pan_law: PanLaw,
+}
+
+/// Static route gains and slot-before-instrument equalizer coefficients.
+#[derive(Debug)]
+pub struct SlotMix {
+    pub routes: Vec<Vec<f64>>,
+    pub equalizer: Vec<BiquadCoefficients>,
 }
 
 impl SampleInstrumentScore {
@@ -280,6 +290,45 @@ impl SampleInstrumentScore {
 
     pub fn inventory(&self) -> &Inventory {
         &self.inventory
+    }
+
+    /// Resolve static rendering values at the declared output sample rate.
+    pub fn prepare_slot_mixes(&self) -> Result<BTreeMap<Identifier, SlotMix>, Error> {
+        let rate = self
+            .inventory
+            .output_rate
+            .integer_hz()
+            .ok_or_else(|| invalid("Sampler output rate must be an integer"))?
+            as f64;
+        let common = &self.slots.processing;
+        let common_eq = static_equalizer(common, rate)?;
+        let inputs: BTreeMap<_, _> = self
+            .wire
+            .assets
+            .iter()
+            .map(|asset| (asset.asset.name(), &asset.audio.channels))
+            .collect();
+        let outputs = &self.wire.outputs[0].stream.channels;
+        self.slots
+            .trace_slots
+            .iter()
+            .map(|(name, slot)| {
+                let processing = &slot.processing;
+                let mut equalizer = static_equalizer(processing, rate)?;
+                equalizer.extend(common_eq.iter().copied());
+                let routes = sampler_matrix(
+                    inputs[&slot.asset],
+                    outputs,
+                    slot.channels
+                        .as_deref()
+                        .map_err(|error| invalid(error.clone()))?,
+                    self.pan_law,
+                    common.pan() + processing.pan(),
+                    common.stereo_balance() + processing.stereo_balance(),
+                )?;
+                Ok((name.clone(), SlotMix { routes, equalizer }))
+            })
+            .collect()
     }
 
     pub(crate) fn decode_json(text: &str, limits: PreparationLimits) -> Result<Self, Error> {
@@ -387,6 +436,7 @@ impl SampleScoreWire<Box<RawValue>> {
             wire: self,
             slots: Arc::new(slots),
             inventory,
+            pan_law: body.pan_law,
         })
     }
 }
@@ -467,8 +517,33 @@ struct ScoreAsset {
 struct ScoreBody {
     #[serde(default, rename = "kind")]
     _kind: Kind,
+    #[serde(default)]
+    pan_law: PanLaw,
     slices: Vec<Slice>,
     slots: Vec<SlotRoute>,
+}
+
+fn static_equalizer(processing: &Processing, rate: f64) -> Result<Vec<BiquadCoefficients>, Error> {
+    for filter in processing.filters() {
+        let name = filter.name().as_str();
+        let (minimum, maximum) = filter
+            .cutoff_bounds(rate)
+            .map_err(|_| invalid(format!("Filter {name}: invalid cutoff bounds")))?;
+        if filter
+            .boundary()
+            .resolve(filter.cutoff_hz(), minimum, maximum)
+            .is_none()
+        {
+            return Err(invalid(format!(
+                "Filter {name}: invalid cutoff/Q at frame 0"
+            )));
+        }
+    }
+    processing
+        .equalizer()
+        .iter()
+        .map(|band| band.biquad_coefficients(rate))
+        .collect()
 }
 
 #[derive(Deserialize)]

@@ -312,6 +312,61 @@ fn versioned_sampler_requires_canonical_routing_for_active_spatial_axes() {
     parse_score(&value.to_string(), Format::Json, limits).unwrap();
 }
 
+#[test]
+fn sampler_static_mix_uses_inherited_processing_and_output_rate() {
+    let mut value: Value =
+        serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
+    let body = &mut value["body"];
+    body["settings"]["processing"]["pan"] = json!(0.25);
+    body["settings"]["processing"]["equalizer"] = json!([
+        {"name":"common", "frequency_hz":2000, "gain_db":-6, "resonance":1}
+    ]);
+    let slot = body["slots"][0].as_object_mut().unwrap();
+    let mut inherited = slot.remove("processing").unwrap();
+    inherited["equalizer"] = json!([
+        {"name":"slot", "frequency_hz":4000, "gain_db":6, "resonance":1}
+    ]);
+    slot.insert("group".into(), json!("panned"));
+    body["groups"] = json!([{"name":"panned", "processing":inherited}]);
+    let Score::Instrument(score) = parse_score(
+        &value.to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap() else {
+        panic!("expected sampler score");
+    };
+    let mixes = score.prepare_slot_mixes().unwrap();
+    let mix = mixes.values().next().unwrap();
+    assert_eq!(mix.routes.len(), 1);
+    assert_eq!(mix.routes[0].len(), 2);
+    assert!(
+        mix.routes[0]
+            .iter()
+            .all(|gain| (*gain - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-14)
+    );
+    assert_eq!(mix.equalizer.len(), 2);
+    assert!(mix.equalizer[0].b0 > 1.0 && mix.equalizer[1].b0 < 1.0);
+    value["body"]["settings"]["processing"]["filters"] = json!([
+        {"name":"edge", "response":"lowpass", "cutoff_hz":24000}
+    ]);
+    let Score::Instrument(score) = parse_score(
+        &value.to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap() else {
+        panic!("expected sampler score");
+    };
+    assert!(
+        score
+            .prepare_slot_mixes()
+            .unwrap_err()
+            .to_string()
+            .contains("Filter edge: invalid cutoff/Q")
+    );
+}
+
 fn sample_score() -> Value {
     let mut inventory: Value = serde_json::from_str(INVENTORY).unwrap();
     inventory["assets"][0]["location"] = json!({"kind":"relative_file","path":"clip.wav"});

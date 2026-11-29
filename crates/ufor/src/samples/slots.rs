@@ -6,6 +6,7 @@ use super::crossfade::Crossfade;
 use super::eligibility::{Eligibility, Slot, Trigger};
 use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
 use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
+use super::processing::Processing;
 use super::routing::{ChannelRoute, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
 use super::variation::Variation;
@@ -40,11 +41,13 @@ pub struct PreparedSlots {
     pub(super) voice_policy: Option<VoicePolicy>,
     pub(super) voice_pools: BTreeMap<Identifier, VoicePolicy>,
     pub(super) sustain: Option<Sustain>,
+    pub(super) processing: Processing,
 }
 
 #[derive(Debug)]
 pub(super) struct TraceSlot {
     pub(super) slice: Identifier,
+    pub(super) asset: Identifier,
     pub(super) slice_start: i64,
     pub(super) alignment_frames: i64,
     // Standalone slot settings can be resolved without complete audio routes.
@@ -56,6 +59,7 @@ pub(super) struct TraceSlot {
     pub(super) choke_group: Option<Identifier>,
     pub(super) chokes: Vec<Choke>,
     pub(super) variation: Variation,
+    pub(super) processing: Processing,
 }
 
 impl PreparedSlots {
@@ -244,6 +248,7 @@ impl PreparedSlots {
                 slot.predicate.name.clone(),
                 TraceSlot {
                     slice: slot.slice,
+                    asset: slice.asset().clone(),
                     slice_start: slice.start_frame(),
                     alignment_frames: slot.alignment_frames,
                     channels: slot.channels.map_or_else(
@@ -263,6 +268,7 @@ impl PreparedSlots {
                     choke_group: slot.choke_group,
                     chokes: slot.chokes,
                     variation: slot.variation,
+                    processing: effective.processing().clone(),
                 },
             );
             settings.insert(slot.predicate.name.clone(), resolved);
@@ -294,6 +300,7 @@ impl PreparedSlots {
                 .map(|pool| (pool.name, pool.policy))
                 .collect(),
             sustain: authored_settings.sustain,
+            processing: common.processing().clone(),
         })
     }
 
