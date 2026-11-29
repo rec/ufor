@@ -285,10 +285,7 @@ fn event(
             checks.push(ConnectionRequirement::SourcePort);
             true
         }
-        Body::Patch(p) => p
-            .event_outputs()
-            .iter()
-            .any(|(n, _)| n.as_str() == c.port()),
+        Body::Patch(p) => p.event_output_source(c.port()).is_ok(),
         Body::Stages(s) => s.event_ports().iter().any(|p| p == c.port()),
         Body::Lfo(l) => {
             if origin.settings().clock() != Clock::Seconds

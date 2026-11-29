@@ -219,6 +219,24 @@ fn shared_generator_definitions_and_roundtrips() {
                 }
             }
         }
+        if let Some(expected) = case.get("event_endpoints") {
+            let Body::Patch(patch) = value.body() else {
+                panic!("expected Patch")
+            };
+            let outputs: std::collections::BTreeMap<_, _> = patch
+                .event_outputs()
+                .iter()
+                .map(|(n, _)| (n.as_str(), patch.event_output_source(n.as_str()).unwrap()))
+                .collect();
+            let connections: Vec<_> = patch
+                .events()
+                .iter()
+                .map(ufor::envelfo::PatchEventConnection::source_endpoint)
+                .collect();
+            assert_eq!(json!(outputs), expected["outputs"]);
+            assert_eq!(json!(connections), expected["connections"]);
+            assert!(patch.event_output_source("missing").is_err());
+        }
         for format in [Format::Json, Format::Toml] {
             let text = codec::generator_text(&value, format)
                 .unwrap_or_else(|e| panic!("{} write: {e}", case["id"]));

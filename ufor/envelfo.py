@@ -523,6 +523,14 @@ class PatchEventConnection(envelfo_contract.Definition):
         Field(default=Fraction(0), ge=0)
     )
 
+    @property
+    def source_endpoint(self) -> tuple[str, str]:
+        """Return the source child and full local event port."""
+        child, separator, port = self.source.partition('.')
+        if not separator or not child or not port:
+            raise ValueError('event must name child.port')
+        return child, port
+
     @model_validator(mode='before')
     @classmethod
     def portable_delay(cls, value: object, info: pydantic.ValidationInfo) -> object:
@@ -661,6 +669,13 @@ class Patch(EnveLFO):
     ] = Field(default_factory=dict)
     events: list[PatchEventConnection] = Field(default_factory=list)
 
+    def event_output_source(self, name: str) -> tuple[str, str]:
+        """Resolve a named Patch event output to its child and full event port."""
+        if name not in self.event_outputs:
+            raise ValueError(f'unknown patch event output: {name}')
+        child, _, port = self.event_outputs[name].partition('.')
+        return child, port
+
     @cached_property
     def _signal_inputs(self) -> dict[str, list[str]]:
         return {
@@ -689,9 +704,9 @@ class Patch(EnveLFO):
             if output not in self.outputs:
                 raise ValueError(f'unknown patch output: {output}')
             pending.append(self.outputs[output])
-        pending.extend(s.partition('.')[0] for s in self.event_outputs.values())
+        pending.extend(self.event_output_source(n)[0] for n in self.event_outputs)
         for event in self.events:
-            pending.extend((event.source.partition('.')[0], event.target))
+            pending.extend((event.source_endpoint[0], event.target))
         visited: set[str] = set()
         while pending:
             name = pending.pop()

@@ -155,6 +155,11 @@ outputs, internal event connections, and exported event ports. They follow
 transitive signal inputs, return shared children once in child declaration
 order, and reject unknown signal output names.
 
+Named event outputs resolve to a child and its full local port through
+`event_output_source`. Internal connections expose the same pair through
+`source_endpoint`. The separator is the first dot, so an endpoint such as
+`phase.stage.done` resolves to child `phase` and port `stage.done`.
+
 Current Python signal ranges conservatively give ordinary generators [-1,1],
 except unipolar Envelope [0,1]. In particular, SampleHold's narrower declared
 range does not currently narrow Patch range propagation. Preserve this existing
