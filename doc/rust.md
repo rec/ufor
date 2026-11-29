@@ -38,6 +38,8 @@ declarations.
 forward envelope phase. Boundaries remain rational until they are assigned
 to frames. Later spans override earlier spans, including terminal silence
 after a release.
+`envelope::FrameAnchor` resolves the elapsed seconds and duration scale from
+an exact playback anchor and the materialized phase.
 `envelope::modulation_frame_spans` holds the initial level before the first segment and the
 final level after the last segment, including after a release.
 

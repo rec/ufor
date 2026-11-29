@@ -2,7 +2,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use ufor::codec::{Format, curve_text, parse_curve, parse_generator};
 use ufor::envelfo::{Body, PreparationLimits};
-use ufor::envelope::{curve_progress, frame_spans, modulation_frame_spans};
+use ufor::envelope::{FrameAnchor, curve_progress, frame_spans, modulation_frame_spans};
+use ufor::number::Rational;
 use ufor::quantity::exact;
 
 #[test]
@@ -110,4 +111,34 @@ fn release_spans_end_on_the_first_frame_at_or_after_the_boundary() {
     assert_eq!((spans[0].first, spans[0].end, spans[0].entry), (0, 4, 1.0));
     assert_eq!((spans[1].first, spans[1].end), (1, 2));
     assert_eq!((spans[2].first, spans[2].end, spans[2].entry), (2, 4, 0.25));
+}
+
+#[test]
+fn forward_phase_timing_uses_exact_event_anchors_and_phase_duration() {
+    let generator = parse_generator(
+        r#"{"kind":"envelope","segments":[{"duration":"3/16 s","to":1}]}"#,
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let Body::Envelope(envelope) = generator.body() else {
+        panic!("expected Envelope");
+    };
+    let start = (1_i64 << 53) + 37;
+    let anchor = FrameAnchor {
+        at: Rational::new(start, 48_000).unwrap(),
+        coordinate: Rational::new(1, 4).unwrap(),
+        rate: 2.into(),
+    };
+    let next = Rational::new(start + 1, 48_000).unwrap();
+    let elapsed = Rational::new(6_001, 48_000).unwrap();
+    assert_eq!(
+        anchor.timing(envelope.segments(), false, next).unwrap(),
+        Some((elapsed, Rational::new(3, 8).unwrap()))
+    );
+    assert_eq!(
+        anchor.timing(envelope.segments(), true, next).unwrap(),
+        Some((elapsed, 2.into()))
+    );
+    assert_eq!(anchor.timing(&[], false, next).unwrap(), None);
 }
