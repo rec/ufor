@@ -6,7 +6,7 @@ use crate::{
     error::Error,
     identifier::Identifier,
     interface::{ParameterExport, ParameterValue},
-    modulation::{Parameter, Unit},
+    modulation::Unit,
     musical::header,
     quantity,
     samples::assets::SampleInstrumentScore,
@@ -92,7 +92,10 @@ impl PresetScore {
                         name.as_str()
                     ))
                 })?;
-            let default = resolved(value, parameter.unit(), true)?;
+            let default = match value {
+                ParameterValue::Text(text) if parameter.unit() == Unit::Hz => quantity::rate(text)?,
+                _ => value.resolve(parameter.unit())?,
+            };
             require_in_range(name, parameter.minimum(), parameter.maximum(), default)?;
             exports[name.as_str()]["default"] = serde_json::Value::from(default);
         }
@@ -109,17 +112,9 @@ impl PresetScore {
                 .iter_mut()
                 .find(|export| export.name() == name)
                 .ok_or_else(|| invalid(format!("unknown public parameter {}", name.as_str())))?;
-            let parameter = target
-                .slots()
-                .instrument_parameters()
-                .iter()
-                .find(|parameter| parameter.target() == export.binding())
-                .ok_or_else(|| {
-                    invalid("exported parameter requires a declared internal parameter")
-                })?;
-            let (minimum, maximum) = instrument_range(parameter, export)?;
-            let value = resolved(value, parameter.unit(), false)?;
-            require_in_range(name, minimum, maximum, value)?;
+            let contract = target.parameter_contract(export)?;
+            let value = value.resolve(contract.unit)?;
+            require_in_range(name, contract.minimum, contract.maximum, value)?;
             export.set_default(value);
         }
         Ok(exports)
@@ -172,34 +167,6 @@ impl ScoreWire {
             return Err(Error::Limit("preset records"));
         }
         Ok(())
-    }
-}
-
-fn instrument_range(parameter: &Parameter, export: &ParameterExport) -> Result<(f64, f64), Error> {
-    let unit = parameter.unit();
-    let minimum = export.minimum().map_or(Ok(parameter.minimum()), |value| {
-        resolved(value, unit, false)
-    })?;
-    let maximum = export.maximum().map_or(Ok(parameter.maximum()), |value| {
-        resolved(value, unit, false)
-    })?;
-    if minimum < parameter.minimum() || maximum > parameter.maximum() {
-        return Err(invalid("public parameter cannot widen the internal range"));
-    }
-    let default = export
-        .default_value()
-        .map_or(Ok(parameter.default_value()), |value| {
-            resolved(value, unit, false)
-        })?;
-    require_in_range(export.name(), minimum, maximum, default)?;
-    Ok((minimum, maximum))
-}
-
-fn resolved(value: &ParameterValue, unit: Unit, envelfo: bool) -> Result<f64, Error> {
-    match value {
-        ParameterValue::Number(value) => quantity::finite(*value),
-        ParameterValue::Text(text) if envelfo && unit == Unit::Hz => quantity::rate(text),
-        ParameterValue::Text(text) => quantity::scalar(text, unit.as_str()),
     }
 }
 

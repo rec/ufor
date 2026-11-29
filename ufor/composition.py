@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from fractions import Fraction
+from itertools import accumulate
 from typing import Self
 
 from pydantic import Field, model_validator
@@ -779,9 +780,16 @@ class Composition:
                 exact_tick(
                     clip.source_end - clip.source_start, timeline_rate / source_rate
                 )
+                if contract is not None and not (
+                    contract.minimum <= source_score.body.default <= contract.maximum
+                ):
+                    raise ValueError(
+                        f'{path}/{clip.name}: automation value exceeds target range'
+                    )
                 for curve in source_score.body.curves:
-                    tick = curve.at
-                    for segment in [None, *curve.segments]:
+                    for tick in accumulate(
+                        (int(s.duration) for s in curve.segments), initial=curve.at
+                    ):
                         value = evaluate_automation(source_score, tick)
                         if contract is not None and (
                             isinstance(value, bool)
@@ -791,8 +799,6 @@ class Composition:
                                 f'{path}/{clip.name}: automation value exceeds '
                                 'target range'
                             )
-                        if segment is not None:
-                            tick += int(segment.duration)
 
 
 def exact_tick(tick: int, ratio: Fraction) -> int:

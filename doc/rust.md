@@ -51,11 +51,14 @@ for the kinds in the Rust codec. Inline JSON samplers retain exact play
 counts. `ArrangementScore::validate_resolved_streams` checks nested public
 port compatibility, required inputs, exact sequence-event positions and
 audio clip source extents. The host supplies resolved documents and verifies
-reference pins. `ArrangementScore::resolve_streams` retains the checked graph.
-Its `evaluation_windows` method maps requests through forwarded outputs,
-audio clips, bus routes and control clips, preserving the source clocks and
-including control history. Full composition preparation also requires
-parameter binding, automation target validation and event payload delivery.
+reference pins. `ArrangementScore::resolve_streams` retains the checked graph
+and verifies automation targets, clock placement, and values at authored
+segment boundaries. Its `configure_parameters` method applies root overrides
+and authored defaults to independent part instances, using the exported
+units and ranges. Its `evaluation_windows` method maps requests through
+forwarded outputs, audio clips, bus routes and control clips, preserving
+source clocks and including control history. Event payload delivery remains
+in Python.
 
 `codec::parse_yamaha_patch` and `codec::yamaha_patch_text` read and write the
 hexadecimal edit buffers used by DX7, TX81Z, and WT11 voice declarations.

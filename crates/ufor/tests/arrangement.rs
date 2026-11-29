@@ -1,10 +1,12 @@
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use ufor::{
     arrangement::PartScore,
     codec::{Format, parse_score, score_text},
     envelfo::PreparationLimits,
     error::Error,
     identifier::Identifier,
+    interface::ParameterValue,
     score::Score,
     time::TickRange,
 };
@@ -14,6 +16,99 @@ const DRUMS: &str = include_str!("../../../conformance/composition/mixes/drums.t
 const REHEARSAL: &str = include_str!("../../../conformance/composition/recordings/rehearsal.toml");
 const NOTES: &str = include_str!("../../../conformance/composition/sequences/piano.toml");
 const PIANO: &str = include_str!("../../../conformance/composition/instruments/piano.toml");
+
+#[test]
+fn arrangement_configures_exported_parameters_and_validates_automation_endpoints() {
+    let limits = PreparationLimits::default();
+    let piano = toml_json(PIANO);
+    let notes = parse_score(NOTES, Format::Toml, limits).unwrap();
+    let mut mix = fixture();
+    mix["destinations"] = json!([]);
+    mix["body"]["clips"] = json!([mix["body"]["clips"][2].clone()]);
+    mix["body"]["parts"] = json!([
+        {"name":"notes", "score":{"path":"notes.toml"}},
+        {"name":"piano", "score":piano, "parameters":{"level_db":"-6 dB"}},
+        {"name":"fade", "score":{"path":"fade.toml"}}
+    ]);
+    mix["body"]["control_clips"] = json!([{
+        "name":"fade","source":{"part":"fade","output":"control"},
+        "source_start":0,"source_end":2000,"timeline_start":0
+    }]);
+    mix["parameters"] = json!([{
+        "name":"level", "binding":{"name":"piano","parameter":"level_db"}, "minimum":"-12 dB"
+    }]);
+    let outer = |mix: &Value| {
+        json!({
+            "kind":"arrangement", "name":"outer", "title":"Outer mix",
+            "timebases":[{"name":"outer","rate":{"numerator":48000}}],
+            "parameters":[{"name":"volume","binding":{"name":"nested","parameter":"level"}, "maximum":"0 dB"}],
+            "body":{"timebase":"outer","parts":[{"name":"nested", "score":mix}]}
+        })
+    };
+    let mut fade = toml_json(include_str!("../../../examples/automation/gain.toml"));
+    fade["body"]["target"] = json!({"kind":"clip","name":"piano"});
+    let parse = |value: &Value| parse_score(&value.to_string(), Format::Json, limits).unwrap();
+    let resolve = |_: &str, reference: &ufor::envelfo::ScoreReference| match reference.path() {
+        Some("notes.toml") => Ok(("notes.toml", &notes)),
+        _ => Err(Error::Invalid("missing reference".into())),
+    };
+    let score = parse(&outer(&mix));
+    let Score::Arrangement(score) = &score else {
+        panic!("expected an arrangement");
+    };
+    let level = Identifier::new("volume".into()).unwrap();
+    let internal_level = Identifier::new("level_db".into()).unwrap();
+    let valid_fade = parse(&fade);
+    let prepared = score
+        .resolve_streams("outer.toml", limits, |origin, reference| {
+            if reference.path() == Some("fade.toml") {
+                Ok(("fade.toml", &valid_fade))
+            } else {
+                resolve(origin, reference)
+            }
+        })
+        .unwrap();
+    let contract = prepared.parameter_contract(&[], &level).unwrap();
+    assert_eq!(
+        (contract.minimum, contract.default, contract.maximum),
+        (-12.0, -6.0, 0.0)
+    );
+    let defaults = prepared.configure_parameters(&BTreeMap::new()).unwrap();
+    assert_eq!(defaults["root/nested/piano"][&internal_level], -6.0);
+    let values = prepared
+        .configure_parameters(&BTreeMap::from([(
+            level.clone(),
+            ParameterValue::Text("-3 dB".into()),
+        )]))
+        .unwrap();
+    assert_eq!(values["root/nested/piano"][&internal_level], -3.0);
+    assert!(
+        prepared
+            .configure_parameters(&BTreeMap::from([(level, ParameterValue::Number(1.0))]))
+            .is_err()
+    );
+
+    fade["body"]["curves"].as_array_mut().unwrap().push(json!({
+        "name":"offset","unit":"ratio","operation":"add","at":1000,"initial":0.0,
+        "segments":[{"duration":2000,"to":-3.0}]
+    }));
+    let invalid_fade = parse(&fade);
+    let error = score
+        .resolve_streams("outer.toml", limits, |origin, reference| {
+            if reference.path() == Some("fade.toml") {
+                Ok(("fade.toml", &invalid_fade))
+            } else {
+                resolve(origin, reference)
+            }
+        })
+        .err()
+        .expect("out of range endpoint must fail");
+    assert!(
+        error
+            .to_string()
+            .contains("outside the automation quantity's domain")
+    );
+}
 
 #[test]
 fn forwarded_event_windows_use_exact_native_ticks() {
@@ -66,12 +161,9 @@ fn arrangement_windows_follow_nested_buses_clips_and_control_history() {
     let rehearsal = parse_score(REHEARSAL, Format::Toml, limits).unwrap();
     let piano = parse_score(PIANO, Format::Toml, limits).unwrap();
     let notes = parse_score(NOTES, Format::Toml, limits).unwrap();
-    let fade = parse_score(
-        include_str!("../../../examples/automation/gain.toml"),
-        Format::Toml,
-        limits,
-    )
-    .unwrap();
+    let mut fade = toml_json(include_str!("../../../examples/automation/gain.toml"));
+    fade["body"]["target"] = json!({"kind":"clip","name":"rehearsal"});
+    let fade = parse_score(&fade.to_string(), Format::Json, limits).unwrap();
     let control: Value =
         serde_json::from_str(include_str!("../../../conformance/control-clips.json")).unwrap();
     let mut concert = fixture();
@@ -419,7 +511,11 @@ fn forwarded_light_outputs_preserve_geometry_and_reject_unknown_region_lights() 
 }
 
 fn fixture() -> Value {
-    serde_json::to_value(toml::from_str::<toml::Value>(CONCERT).unwrap()).unwrap()
+    toml_json(CONCERT)
+}
+
+fn toml_json(text: &str) -> Value {
+    serde_json::to_value(toml::from_str::<toml::Value>(text).unwrap()).unwrap()
 }
 
 fn assert_error(value: &Value, expected: &str) {
