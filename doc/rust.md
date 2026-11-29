@@ -48,8 +48,12 @@ Arrangement scores validate local part references, clip extents, track and
 bus layouts, route and connection cycles, public ports, and render
 destinations. Rust keeps relative score references and supports inline scores
 for the kinds in the Rust codec. Inline JSON samplers retain exact play
-counts. Hosts resolve referenced scores and check child port compatibility
-before rendering.
+counts. `ArrangementScore::validate_resolved_streams` checks nested public
+port compatibility, required inputs, exact sequence-event positions and
+audio clip source extents. The host supplies resolved documents and verifies
+reference pins. Full composition preparation also requires parameter
+binding, automation target validation, event payload delivery and render
+window propagation.
 
 `codec::parse_yamaha_patch` and `codec::yamaha_patch_text` read and write the
 hexadecimal edit buffers used by DX7, TX81Z, and WT11 voice declarations.

@@ -1,6 +1,7 @@
 //! Versioned arrangement declarations and local graph checks.
 
 pub mod ports;
+mod resolved;
 
 use crate::{
     automation::placement::ControlClip,
@@ -398,6 +399,9 @@ impl<T> Arrangement<T> {
             {
                 return Err(invalid("audio clip extent must be nonnegative and ordered"));
             }
+            clip.timeline_start
+                .checked_add(clip.source_end - clip.source_start)
+                .ok_or(Error::ArithmeticRange)?;
             quantity::finite(clip.gain)?;
         }
         if self

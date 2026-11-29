@@ -3,11 +3,123 @@ use ufor::{
     arrangement::PartScore,
     codec::{Format, parse_score, score_text},
     envelfo::PreparationLimits,
+    error::Error,
     score::Score,
 };
 
 const CONCERT: &str = include_str!("../../../conformance/composition/concert.toml");
 const DRUMS: &str = include_str!("../../../conformance/composition/mixes/drums.toml");
+const REHEARSAL: &str = include_str!("../../../conformance/composition/recordings/rehearsal.toml");
+const NOTES: &str = include_str!("../../../conformance/composition/sequences/piano.toml");
+const PIANO: &str = include_str!("../../../conformance/composition/instruments/piano.toml");
+
+#[test]
+fn resolved_concert_checks_nested_sources_and_performance_clocks() {
+    let limits = PreparationLimits::default();
+    let drums = parse_score(DRUMS, Format::Toml, limits).unwrap();
+    let rehearsal = parse_score(REHEARSAL, Format::Toml, limits).unwrap();
+    let piano = parse_score(PIANO, Format::Toml, limits).unwrap();
+    let mut notes: Value =
+        serde_json::to_value(toml::from_str::<toml::Value>(NOTES).unwrap()).unwrap();
+    notes["timebases"][0]["rate"]["numerator"] = json!(96_000);
+    let check = |document: &Value, notes: &Value| {
+        let notes = parse_score(&notes.to_string(), Format::Json, limits).unwrap();
+        let Score::Arrangement(concert) =
+            parse_score(&document.to_string(), Format::Json, limits).unwrap()
+        else {
+            panic!("expected an arrangement");
+        };
+        concert.validate_resolved_streams("concert.toml", limits, |origin, reference| {
+            match (origin, reference.path()) {
+                ("concert.toml", Some("mixes/drums.toml")) => Ok(("mixes/drums.toml", &drums)),
+                ("concert.toml", Some("recordings/rehearsal.toml"))
+                | ("mixes/drums.toml", Some("../recordings/rehearsal.toml")) => {
+                    Ok(("recordings/rehearsal.toml", &rehearsal))
+                }
+                ("concert.toml", Some("sequences/piano.toml")) => {
+                    Ok(("sequences/piano.toml", &notes))
+                }
+                ("concert.toml", Some("instruments/piano.toml")) => {
+                    Ok(("instruments/piano.toml", &piano))
+                }
+                _ => Err(Error::Invalid("missing reference".into())),
+            }
+        })
+    };
+    let mut concert = fixture();
+    check(&concert, &notes).unwrap();
+
+    let mut forwarded = concert.clone();
+    forwarded["body"]["parts"][2]["score"] = json!({
+        "kind":"arrangement", "name":"forwarded", "title":"Forwarded notes",
+        "timebases":[{"name":"export","rate":{"numerator":48000}}],
+        "outputs":[{
+            "name":"performance",
+            "stream":{"family":"event","timebase":"export","kinds":["trigger","release"]},
+            "binding":{"part":"sequence","output":"performance"}
+        }],
+        "body":{"timebase":"export","parts":[{
+            "name":"sequence","score":{"path":"sequences/piano.toml"}
+        }]}
+    });
+    check(&forwarded, &notes).unwrap();
+    forwarded["body"]["parts"][2]["score"]["outputs"][0]["stream"]["kinds"] = json!(["trigger"]);
+    assert!(
+        check(&forwarded, &notes)
+            .unwrap_err()
+            .to_string()
+            .contains("incompatible stream contracts")
+    );
+
+    notes["body"]["events"][1]["tick"] = json!(432_001);
+    assert!(
+        check(&concert, &notes)
+            .unwrap_err()
+            .to_string()
+            .contains("exact integer tick")
+    );
+    notes["body"]["events"][1]["tick"] = json!(432_000);
+    concert["body"]["clips"][0]["source_end"] = json!(480_001);
+    assert!(
+        check(&concert, &notes)
+            .unwrap_err()
+            .to_string()
+            .contains("exceeds source extent")
+    );
+    concert["body"]["clips"][0]["source_end"] = json!(480_000);
+    concert["body"]["connections"] = json!([]);
+    assert!(
+        check(&concert, &notes)
+            .unwrap_err()
+            .to_string()
+            .contains("required input is not supplied")
+    );
+}
+
+#[test]
+fn resolved_arrangement_rejects_reference_cycles_and_exhausted_budgets() {
+    let limits = PreparationLimits::default();
+    let score = parse_score(CONCERT, Format::Toml, limits).unwrap();
+    let Score::Arrangement(concert) = &score else {
+        panic!("expected an arrangement");
+    };
+    let cycle =
+        concert.validate_resolved_streams("concert", limits, |_, _| Ok(("concert", &score)));
+    assert!(
+        cycle
+            .unwrap_err()
+            .to_string()
+            .contains("score reference cycle")
+    );
+    let limited =
+        concert.validate_resolved_streams("concert", PreparationLimits::new(1).unwrap(), |_, _| {
+            panic!("the part count already exceeds the budget")
+        });
+    assert!(matches!(
+        limited,
+        Err(Error::Limit("resolved arrangement parts"))
+    ));
+}
 
 #[test]
 fn shared_arrangement_scores_round_trip_public_contracts_and_references() {

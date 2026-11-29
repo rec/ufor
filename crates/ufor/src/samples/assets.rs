@@ -245,6 +245,18 @@ impl SampleInstrumentScore {
         &self.wire.parameters
     }
 
+    pub fn timebases(&self) -> &[Timebase] {
+        &self.wire.timebases
+    }
+
+    pub fn input(&self) -> &PerformanceInput {
+        &self.wire.inputs[0]
+    }
+
+    pub fn output(&self) -> &AudioOutput {
+        &self.wire.outputs[0]
+    }
+
     pub fn slots(&self) -> &PreparedSlots {
         &self.slots
     }
