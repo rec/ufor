@@ -5,7 +5,40 @@ use ufor::codec::{
 use ufor::envelfo::PreparationLimits;
 use ufor::score::Score;
 use ufor::synth::VoiceSource;
+use ufor::yamaha::dx7::algorithm;
 use ufor::yamaha::{Dx7Operator, Dx7Voice, Patch, Wt11Aftertouch, Wt11PitchEnvelope};
+
+#[test]
+fn dx7_algorithms_order_current_sample_edges_and_preserve_delayed_feedback() {
+    for number in 1..=32 {
+        let topology = algorithm(number).unwrap();
+        let order = topology.operator_order();
+        let mut sorted = order;
+        sorted.sort_unstable();
+        assert_eq!(sorted, [1, 2, 3, 4, 5, 6]);
+        for &(source, destination) in topology.edges() {
+            assert!(
+                order.iter().position(|&n| n == source).unwrap()
+                    < order.iter().position(|&n| n == destination).unwrap()
+            );
+        }
+    }
+    let first = algorithm(1).unwrap();
+    assert_eq!(first.edges(), &[(2, 1), (6, 5), (5, 4), (4, 3)]);
+    assert_eq!(first.operator_order(), [6, 5, 4, 3, 2, 1]);
+    assert_eq!(first.carriers(), &[1, 3]);
+    assert_eq!(algorithm(4).unwrap().feedback(), (4, 6));
+    assert_eq!(algorithm(6).unwrap().feedback(), (5, 6));
+    let branch = algorithm(23).unwrap();
+    assert_eq!(branch.edges(), &[(3, 2), (6, 4), (6, 5)]);
+    assert_eq!(branch.operator_order(), [6, 5, 4, 3, 2, 1]);
+    assert_eq!(branch.carriers(), &[1, 2, 4, 5]);
+    let last = algorithm(32).unwrap();
+    assert!(last.edges().is_empty());
+    assert_eq!(last.carriers(), &[1, 2, 3, 4, 5, 6]);
+    assert!(algorithm(0).is_err());
+    assert!(algorithm(33).is_err());
+}
 
 #[test]
 fn shared_instrument_patches_round_trip_as_yamaha_edit_buffers() {
