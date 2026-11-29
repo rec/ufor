@@ -30,6 +30,8 @@ pub struct ActiveTrigger {
     pub templates: Vec<Identifier>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub logical_release_templates: Vec<Identifier>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_velocity: Option<f64>,
     #[serde(default)]
     pub physically_released: bool,
     #[serde(default)]

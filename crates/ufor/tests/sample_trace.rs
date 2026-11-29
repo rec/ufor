@@ -140,6 +140,28 @@ fn physical_release_can_start_without_an_attack_voice() {
     }
 }
 
+#[test]
+fn latest_key_velocity_is_captured_before_sustain_release() {
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/latest-key-release-velocity.json"
+    ))
+    .unwrap();
+    let result = run(&case);
+    let starts: Vec<_> = result["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["kind"] == "voice_start" && a["template"] != "attack")
+        .map(|a| json!([a["tick"], a["trigger_id"], a["template"], a["velocity"]]))
+        .collect();
+    assert_eq!(json!(starts), case["starts"]);
+    assert_eq!(result["snapshots"][0]["triggers"][0]["velocity"], 0.25);
+    assert_eq!(
+        result["snapshots"][0]["triggers"][0]["release_velocity"],
+        0.75
+    );
+}
+
 fn run(case: &Value) -> Value {
     let slots = PreparedSlots::from_json(
         &case["instrument"].to_string(),

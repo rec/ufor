@@ -797,6 +797,21 @@ def test_prepare_preserves_logical_release_selection_for_each_trigger() -> None:
     assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
 
 
+def test_latest_key_velocity_is_captured_before_sustain_release() -> None:
+    case = json.loads(Path('conformance/latest-key-release-velocity.json').read_text())
+    instrument = SampleInstrument.model_validate(case['instrument'])
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    result = trace.prepare(instrument, events, seed=1)
+    assert [
+        [a.tick, a.trigger_id, a.template, a.velocity]
+        for a in result.actions
+        if isinstance(a, trace.VoiceStart) and a.template != 'attack'
+    ] == case['starts']
+    assert result.snapshots[0].triggers[0].velocity == 0.25
+    assert result.snapshots[0].triggers[0].release_velocity == 0.75
+    assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
+
+
 @pytest.mark.parametrize('enabled', [False, True])
 def test_prepare_can_release_a_note_without_an_attack_voice(enabled: bool) -> None:
     case = json.loads(

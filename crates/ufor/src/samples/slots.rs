@@ -44,6 +44,7 @@ pub struct PreparedSlots {
     pub(super) processing: Processing,
     pub(super) logical_release_at_note_off: bool,
     pub(super) physical_release_without_attack: bool,
+    pub(super) release_velocity_from_latest_key: bool,
 }
 
 #[derive(Debug)]
@@ -305,6 +306,7 @@ impl PreparedSlots {
             processing: common.processing().clone(),
             logical_release_at_note_off: instrument.logical_release_at_note_off,
             physical_release_without_attack: instrument.physical_release_without_attack,
+            release_velocity_from_latest_key: instrument.release_velocity_from_latest_key,
         })
     }
 
@@ -386,6 +388,8 @@ struct Declaration<'a> {
     logical_release_at_note_off: bool,
     #[serde(default)]
     physical_release_without_attack: bool,
+    #[serde(default)]
+    release_velocity_from_latest_key: bool,
     slices: Vec<Slice>,
     #[serde(default, borrow)]
     settings: Option<&'a RawValue>,

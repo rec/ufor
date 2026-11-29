@@ -149,6 +149,9 @@ class ActiveTrigger(Model):
     logical_release_templates: list[Identifier] = Field(
         default_factory=list, exclude_if=lambda v: not v
     )
+    release_velocity: float | None = Field(
+        default=None, strict=True, ge=0, le=1, exclude_if=lambda v: v is None
+    )
     physically_released: bool = False
     logical_released: bool = False
 

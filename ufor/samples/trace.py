@@ -225,6 +225,7 @@ def prepare(
     state = SelectionState(seed=seed)
     voices: list[ActiveVoice] = []
     triggers: list[ActiveTrigger] = []
+    latest_key_velocities: dict[tuple[Identifier, int], float] = {}
     sustain: dict[Identifier, bool] = {}
     next_voice = 0
     resolved_slots = slot_settings(instrument)
@@ -458,6 +459,9 @@ def prepare(
 
     def release_logically(index: int, event: PerformanceEvent) -> None:
         trigger = triggers[index]
+        velocity = trigger.release_velocity
+        if velocity is None:
+            velocity = trigger.velocity
         if start_voices(trigger):
             selected = (
                 [slots_by_name[n] for n in trigger.logical_release_templates]
@@ -466,7 +470,7 @@ def prepare(
                     trigger.part,
                     enums.TriggerKind.logical_release,
                     trigger.key,
-                    trigger.velocity,
+                    velocity,
                     event,
                 )
             )
@@ -477,7 +481,7 @@ def prepare(
                 trigger.trigger_id,
                 trigger.key,
                 trigger.pitch_hz,
-                velocity=trigger.velocity,
+                velocity=velocity,
             )
             for voice in start_voices(trigger):
                 if playback_modes[voice.template] != enums.PlaybackMode.one_shot:
@@ -605,7 +609,15 @@ def prepare(
                     state = state.model_copy(
                         update={'held_keys': state.held_keys | {trigger.part: held}}
                     )
-                trigger = update_trigger(trigger, physically_released=True)
+                release_velocity = latest_key_velocities.get(
+                    (trigger.part, trigger.key)
+                )
+                velocity = (
+                    trigger.velocity if release_velocity is None else release_velocity
+                )
+                trigger = update_trigger(
+                    trigger, physically_released=True, release_velocity=release_velocity
+                )
                 has_attack = bool(start_voices(trigger))
                 if has_attack and instrument.logical_release_at_note_off:
                     trigger = update_trigger(
@@ -616,7 +628,7 @@ def prepare(
                                 trigger.part,
                                 enums.TriggerKind.logical_release,
                                 trigger.key,
-                                trigger.velocity,
+                                velocity,
                                 event,
                             )
                         ],
@@ -630,7 +642,7 @@ def prepare(
                             trigger.part,
                             enums.TriggerKind.release,
                             trigger.key,
-                            trigger.velocity,
+                            velocity,
                             event,
                         ),
                         event,
@@ -638,7 +650,7 @@ def prepare(
                         trigger.trigger_id,
                         trigger.key,
                         trigger.pitch_hz,
-                        velocity=trigger.velocity,
+                        velocity=velocity,
                     )
                 for index in plan.logical_indices:
                     release_logically(index, event)
@@ -706,6 +718,8 @@ def prepare(
                     event,
                 )
             )
+            if instrument.release_velocity_from_latest_key and not consume:
+                latest_key_velocities[event.part, event.key] = event.velocity
             triggers.append(
                 ActiveTrigger(
                     part=event.part,
