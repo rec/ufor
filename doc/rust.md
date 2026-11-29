@@ -83,6 +83,12 @@ note-gap observations, and marked sample slices. It validates references
 against the event ledger and applies the preparation record budget to the
 capture. Python and Rust exercise the same four capture fixtures.
 
+`samples::regions::prepare` converts an ordered captured-note selection
+into sample runs. It checks note identity, channel availability, gate
+trimming and seam widths, and joins consecutive runs that share an asset
+and a boundary. The host supplies decoded asset metadata and renders the
+runs.
+
 `arpeggiator_capture::Occurrence` describes an output lifetime with an exact
 beat or seconds clock and exact transposition in cents. `arpeggiator_ports`
 validates scalar controls and ordered rhythm and note notifications. It caps

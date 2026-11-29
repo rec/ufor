@@ -1,7 +1,9 @@
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use ufor::{
     codec::{Format, captured_phrase_text, parse_captured_phrase},
     envelfo::PreparationLimits,
+    samples::regions::{Tail, prepare},
 };
 
 const GAP: &str = include_str!("../../../conformance/arpeggiator/gap.json");
@@ -74,6 +76,56 @@ fn captured_notes_reject_invalid_ledger_references_and_boundaries() {
             .to_string()
             .contains("captured phrase records")
     );
+}
+
+#[test]
+fn region_runs_preserve_selection_order_trim_gates_and_merge_shared_edges() {
+    let limits = PreparationLimits::default();
+    let mut source: Value = serde_json::from_str(SAMPLE).unwrap();
+    source["notes"][1]["gate_end_tick"] = json!(28_000);
+    let phrase = parse_captured_phrase(&source.to_string(), Format::Json, limits).unwrap();
+    let shapes = BTreeMap::from([("voice".into(), vec![48_000, 2])]);
+    let runs = prepare(
+        &phrase,
+        phrase.notes(),
+        &shapes,
+        &[1, 0],
+        0,
+        Tail::Whole,
+        limits,
+    )
+    .unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(
+        (
+            runs[0].name.as_str(),
+            runs[0].start_frame,
+            runs[0].end_frame
+        ),
+        ("a", 0, 48_000)
+    );
+
+    let selected: Vec<_> = [2, 0, 1, 1]
+        .map(|index| phrase.notes()[index].clone())
+        .into();
+    let runs = prepare(&phrase, &selected, &shapes, &[1], 0, Tail::Gate, limits).unwrap();
+    assert_eq!(
+        runs.iter()
+            .map(|run| (run.start_frame, run.end_frame))
+            .collect::<Vec<_>>(),
+        [(32_000, 48_000), (0, 28_000), (16_000, 28_000)]
+    );
+    let error = prepare(
+        &phrase,
+        &selected,
+        &shapes,
+        &[1],
+        12_001,
+        Tail::Gate,
+        limits,
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("adjacent region run"));
 }
 
 fn assert_error(document: &Value, expected: &str) {
