@@ -193,6 +193,7 @@ impl PlaybackPlan<'_> {
                             }
                         }
                     }
+                    Action::KeyPressure { .. } => {}
                     _ => {
                         captured.push(StoredEvent {
                             tick,
@@ -262,6 +263,7 @@ struct HeldNote<'a> {
 struct Ledger<'a> {
     held: BTreeMap<Note<'a>, HeldNote<'a>>,
     controls: BTreeMap<Control<'a>, OrderedEvent<'a>>,
+    pressures: BTreeMap<(&'a Identifier, i64), OrderedEvent<'a>>,
 }
 
 impl<'a> Ledger<'a> {
@@ -321,6 +323,11 @@ impl<'a> Ledger<'a> {
                     observed.index = current.index;
                     *current = observed;
                 }
+                Action::KeyPressure { part, key, .. } => {
+                    let current = self.pressures.entry((part, *key)).or_insert(observed);
+                    observed.index = current.index;
+                    *current = observed;
+                }
                 _ => {}
             }
         }
@@ -333,6 +340,7 @@ impl<'a> Ledger<'a> {
             .controls
             .values()
             .copied()
+            .chain(self.pressures.values().copied())
             .chain(
                 self.held
                     .values()

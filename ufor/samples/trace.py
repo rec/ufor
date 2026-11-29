@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Callable
-from typing import Annotated, Literal, Self, TypedDict
+from typing import Annotated, Literal, NotRequired, Self, TypedDict
 
 from pydantic import Field, model_validator
 from reccy.configuration import units
@@ -11,6 +11,7 @@ from ..base import Identifier, Model, unique
 from ..events import (
     ControlChange,
     EnvelfoChange,
+    KeyPressure,
     LFOChange,
     PerformanceEvent,
     Release,
@@ -120,6 +121,7 @@ class EligibilityContext(TypedDict):
     control_event: tuple[Identifier, float] | None
     note_on_count: int
     random_value: float
+    key_pressure: NotRequired[float]
 
 
 def matching_slots(
@@ -129,6 +131,7 @@ def matching_slots(
     kind, key, velocity = context['trigger'], context['key'], context['velocity']
     control_event = context['control_event']
     held_keys = set(context['held_keys'])
+    pressure = context.get('key_pressure', 0)
     return [
         s
         for s in slots
@@ -149,6 +152,11 @@ def matching_slots(
         and (not s.articulations or context['active_articulation'] in s.articulations)
         and all((c.key in held_keys) == c.pressed for c in s.key_conditions)
         and (s.previous_key is None or context['previous_key'] == s.previous_key)
+        and (
+            s.key_pressure is None
+            or key is not None
+            and s.key_pressure.minimum <= pressure <= s.key_pressure.maximum
+        )
         and all(
             c.minimum_value <= context['controls'][c.control] <= c.maximum_value
             for c in s.control_conditions
@@ -284,6 +292,9 @@ def prepare(
                 getattr(event, 'trigger_id', None),
                 event.tick,
                 event.ordinal,
+            ),
+            key_pressure=(
+                state.key_pressures.get(part, {}).get(key, 0) if key is not None else 0
             ),
         )
         eligible = (
@@ -527,6 +538,16 @@ def prepare(
                     position=event.position,
                     offset=event.offset,
                 )
+            )
+        elif isinstance(event, KeyPressure):
+            state = state.model_copy(
+                update={
+                    'key_pressures': state.key_pressures
+                    | {
+                        event.part: state.key_pressures.get(event.part, {})
+                        | {event.key: event.value}
+                    }
+                }
             )
         elif isinstance(event, ControlChange):
             actions.append(

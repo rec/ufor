@@ -90,6 +90,7 @@ class EventType(Model):
             'key',
             'trigger',
             'release',
+            'key_pressure',
             'control_change',
             'lfo_change',
             'envelfo_change',

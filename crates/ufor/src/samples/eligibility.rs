@@ -100,6 +100,8 @@ pub struct Context {
     pub control_event: Option<(Identifier, f64)>,
     pub note_on_count: u64,
     pub random_value: f64,
+    #[serde(default)]
+    pub key_pressure: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -123,6 +125,17 @@ pub(super) struct Slot {
     sequence: Option<Sequence>,
     #[serde(default)]
     random_range: Option<RandomRange>,
+    #[serde(default)]
+    key_pressure: Option<KeyPressureRange>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeyPressureRange {
+    #[serde(default)]
+    minimum: f64,
+    #[serde(default = "one")]
+    maximum: f64,
 }
 
 impl Slot {
@@ -295,14 +308,27 @@ impl Eligibility {
             {
                 return Err(invalid("invalid sample control condition"));
             }
+            if slot.key_pressure.as_ref().is_some_and(|range| {
+                !matches!(
+                    slot.trigger,
+                    Trigger::Start | Trigger::Release | Trigger::LogicalRelease
+                ) || !(0.0 <= range.minimum
+                    && range.minimum <= range.maximum
+                    && range.maximum <= 1.0)
+            }) {
+                return Err(invalid("invalid sample key pressure condition"));
+            }
         }
         Ok(Self(slots))
     }
 
     pub fn matching_slots<'a>(&'a self, context: &Context) -> Result<Vec<&'a Identifier>, Error> {
-        if !context.velocity.is_finite() || !(0.0..=1.0).contains(&context.random_value) {
+        if !context.velocity.is_finite()
+            || !(0.0..=1.0).contains(&context.random_value)
+            || !(0.0..=1.0).contains(&context.key_pressure)
+        {
             return Err(invalid(
-                "sample velocity must be finite and random draw in [0, 1]",
+                "sample velocity must be finite and random draw and key pressure in [0, 1]",
             ));
         }
         let held: BTreeSet<_> = context.held_keys.iter().copied().collect();
@@ -336,6 +362,10 @@ impl Eligibility {
                 || slot
                     .previous_key
                     .is_some_and(|key| Some(key) != context.previous_key)
+                || slot.key_pressure.as_ref().is_some_and(|range| {
+                    context.key.is_none()
+                        || !(range.minimum..=range.maximum).contains(&context.key_pressure)
+                })
             {
                 continue;
             }

@@ -7,7 +7,14 @@ from pydantic import Field
 from reccy.configuration import units
 
 from .base import Identifier, Model
-from .events import ControlChange, PerformanceEvent, Release, StoredEvent, Trigger
+from .events import (
+    ControlChange,
+    KeyPressure,
+    PerformanceEvent,
+    Release,
+    StoredEvent,
+    Trigger,
+)
 from .sequence import EventSequence
 from .time import TickRange
 
@@ -24,7 +31,7 @@ class SequenceState(Model):
     """State immediately before a tick; absent controls retain declared defaults."""
 
     triggers: list[Trigger] = Field(default_factory=list)
-    controls: list[ControlChange] = Field(default_factory=list)
+    controls: list[ControlChange | KeyPressure] = Field(default_factory=list)
 
 
 class PlaybackIteration(Model):
@@ -35,7 +42,7 @@ class PlaybackIteration(Model):
     timebase: Identifier
     start: Annotated[int, units.unit_validator('tick')] = Field(strict=True)
     end: Annotated[int, units.unit_validator('tick')] = Field(strict=True)
-    controls: list[ControlChange]
+    controls: list[ControlChange | KeyPressure]
     events: list[PerformanceEvent]
     captured: list[StoredEvent]
     cleanup: list[Release]
@@ -46,7 +53,9 @@ def state_at(sequence: EventSequence, tick: int) -> SequenceState:
     if type(tick) is not int or not sequence.start <= tick <= sequence.end:
         raise ValueError('seek tick must be an integer within the sequence extent')
     triggers: dict[tuple[str, str], Trigger] = {}
-    controls: dict[tuple[str, str | None, str | None, str], ControlChange] = {}
+    controls: dict[
+        tuple[str, str | None, str | None, str | int], ControlChange | KeyPressure
+    ] = {}
     for event in sequence.events:
         if event.tick >= tick:
             break
@@ -63,7 +72,11 @@ def state_at(sequence: EventSequence, tick: int) -> SequenceState:
             controls = {
                 k: v
                 for k, v in controls.items()
-                if not (v.scope == 'trigger' and (v.part, v.trigger_id) == key)
+                if not (
+                    isinstance(v, ControlChange)
+                    and v.scope == 'trigger'
+                    and (v.part, v.trigger_id) == key
+                )
             }
         elif isinstance(event, ControlChange):
             if (
@@ -72,6 +85,8 @@ def state_at(sequence: EventSequence, tick: int) -> SequenceState:
             ):
                 raise ValueError('control change has no active trigger')
             controls[(event.scope, event.part, event.trigger_id, event.control)] = event
+        elif isinstance(event, KeyPressure):
+            controls[('key_pressure', event.part, None, event.key)] = event
     return SequenceState(
         triggers=list(triggers.values()), controls=list(controls.values())
     )
@@ -108,7 +123,7 @@ def _playback_iterations(
         controls = [
             c.model_copy(update={'tick': start, 'ordinal': i})
             for i, c in enumerate(initial.controls)
-            if c.scope != 'trigger'
+            if not isinstance(c, ControlChange) or c.scope != 'trigger'
         ]
 
         if selection.active_notes == 'retrigger_active':
@@ -116,7 +131,7 @@ def _playback_iterations(
                 active[(trigger.part, trigger.trigger_id)] = trigger
                 _append_event(events, trigger, start, prefix)
             for control in initial.controls:
-                if control.scope == 'trigger':
+                if isinstance(control, ControlChange) and control.scope == 'trigger':
                     _append_event(events, control, start, prefix)
         for event in selected:
             tick = start + event.tick - left
@@ -131,7 +146,7 @@ def _playback_iterations(
                     and (event.part, event.trigger_id) not in active
                 ):
                     continue
-            else:
+            elif not isinstance(event, KeyPressure):
                 captured.append(event.model_copy(update={'tick': tick}))
                 continue
             _append_event(events, event, tick, prefix)

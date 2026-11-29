@@ -5421,6 +5421,7 @@
                 "control_change": "#/$defs/ControlChange",
                 "envelfo_change": "#/$defs/EnvelfoChange",
                 "key": "#/$defs/KeyEvent",
+                "key_pressure": "#/$defs/KeyPressure",
                 "lfo_change": "#/$defs/LFOChange",
                 "midi": "#/$defs/MidiEvent",
                 "osc": "#/$defs/OscEvent",
@@ -5448,6 +5449,9 @@
               },
               {
                 "$ref": "#/$defs/Release"
+              },
+              {
+                "$ref": "#/$defs/KeyPressure"
               },
               {
                 "$ref": "#/$defs/ControlChange"
@@ -5571,6 +5575,7 @@
               "key",
               "trigger",
               "release",
+              "key_pressure",
               "control_change",
               "lfo_change",
               "envelfo_change"
@@ -7967,6 +7972,82 @@
       "title": "KeyEvent",
       "type": "object"
     },
+    "KeyPressure": {
+      "additionalProperties": false,
+      "description": "Set the normalized pressure of a key in one part.",
+      "properties": {
+        "tick": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Tick"
+        },
+        "ordinal": {
+          "minimum": 0,
+          "title": "Ordinal",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "key_pressure",
+          "default": "key_pressure",
+          "title": "Kind",
+          "type": "string"
+        },
+        "part": {
+          "title": "Part",
+          "type": "string"
+        },
+        "key": {
+          "title": "Key",
+          "type": "integer"
+        },
+        "value": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "tick",
+        "ordinal",
+        "part",
+        "key",
+        "value"
+      ],
+      "title": "KeyPressure",
+      "type": "object"
+    },
+    "KeyPressureRange": {
+      "additionalProperties": false,
+      "description": "Inclusive bounds on the latest pressure for the triggering key.",
+      "properties": {
+        "minimum": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Minimum",
+          "type": "number"
+        },
+        "maximum": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Maximum",
+          "type": "number"
+        }
+      },
+      "title": "KeyPressureRange",
+      "type": "object"
+    },
     "KeySwitch": {
       "additionalProperties": false,
       "properties": {
@@ -9067,6 +9148,11 @@
           ],
           "default": null,
           "title": "Channel Pressure"
+        },
+        "polyphonic_pressure": {
+          "default": false,
+          "title": "Polyphonic Pressure",
+          "type": "boolean"
         }
       },
       "required": [
@@ -13693,6 +13779,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/RandomRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "key_pressure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeyPressureRange"
             },
             {
               "type": "null"

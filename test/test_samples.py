@@ -797,6 +797,21 @@ def test_prepare_preserves_logical_release_selection_for_each_trigger() -> None:
     assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
 
 
+def test_key_pressure_is_local_to_part_and_key_and_captured_at_note_off() -> None:
+    case = json.loads(Path('conformance/key-pressure.json').read_text())
+    instrument = SampleInstrument.model_validate(case['instrument'])
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    result = trace.prepare(instrument, events, seed=1)
+    assert [
+        [a.tick, a.trigger_id, a.template]
+        for a in result.actions
+        if isinstance(a, trace.VoiceStart)
+    ] == case['starts']
+    selection = result.snapshots[0].selection
+    assert selection.model_dump(mode='json')['key_pressures'] == case['key_pressures']
+    assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
+
+
 def test_note_voice_pools_retire_selected_onset_layers() -> None:
     data = json.loads(Path('conformance/note-voice-pools.json').read_text())
     for case in data['cases']:

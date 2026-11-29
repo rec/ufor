@@ -20,6 +20,8 @@ pub struct SelectionSnapshot {
     pub controls: BTreeMap<Identifier, BTreeMap<Identifier, f64>>,
     pub held_keys: BTreeMap<Identifier, BTreeMap<Identifier, i64>>,
     pub previous_keys: BTreeMap<Identifier, i64>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub key_pressures: BTreeMap<Identifier, BTreeMap<i64, f64>>,
 }
 
 /// Selection and event facts owned by one trace preparation.
@@ -51,6 +53,7 @@ impl<'a> SelectionState<'a> {
                 controls: BTreeMap::new(),
                 held_keys: BTreeMap::new(),
                 previous_keys: BTreeMap::new(),
+                key_pressures: BTreeMap::new(),
             },
         })
     }
@@ -115,6 +118,14 @@ impl<'a> SelectionState<'a> {
             .insert(control.clone(), value);
     }
 
+    pub fn observe_key_pressure(&mut self, part: &Identifier, key: i64, value: f64) {
+        self.state
+            .key_pressures
+            .entry(part.clone())
+            .or_default()
+            .insert(key, value);
+    }
+
     /// Match slots and advance take choice using the source event's identity and coordinates.
     pub fn select(
         &mut self,
@@ -155,7 +166,7 @@ impl<'a> SelectionState<'a> {
             Action::Release { trigger_id, .. } | Action::EnvelfoChange { trigger_id, .. } => {
                 (Some(trigger_id), None)
             }
-            Action::LfoChange { .. } => (None, None),
+            Action::LfoChange { .. } | Action::KeyPressure { .. } => (None, None),
         };
         let draw = DrawEvent {
             seed: self.state.seed,
@@ -191,6 +202,10 @@ impl<'a> SelectionState<'a> {
                 .copied()
                 .unwrap_or_default(),
             random_value: draw.random_range_value(),
+            key_pressure: key
+                .and_then(|key| self.state.key_pressures.get(part)?.get(&key))
+                .copied()
+                .unwrap_or_default(),
         };
         let eligible = self.slots.eligibility().matching_slots(&context)?;
         let names: Vec<_> = eligible.into_iter().cloned().collect();

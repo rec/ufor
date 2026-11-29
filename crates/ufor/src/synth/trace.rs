@@ -230,6 +230,7 @@ impl<'a> State<'a> {
             events::Action::Release { part, trigger_id } => {
                 self.key_release(point, part, trigger_id)?
             }
+            events::Action::KeyPressure { .. } => {}
             events::Action::ControlChange {
                 control,
                 value,

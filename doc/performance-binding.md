@@ -53,6 +53,11 @@ Optional `channel_pressure` names a control that accepts 0 through 1.
 MIDI 1 channel pressure sends a part-scoped control value of `pressure / 127`
 to that destination. An input without this binding ignores channel pressure.
 
+Set `polyphonic_pressure = true` to emit a `key_pressure` performance event
+from each MIDI 1 polyphonic pressure message. The event uses the mapped part,
+the supplied key and the normalized value `pressure / 127`. The default is
+false.
+
 safaz can produce this binding score during SFZ import. Its conversion
 contract and source-specific diagnostics live in the
 [safaz documentation](https://github.com/rec/safaz/blob/main/doc/conversion.md).

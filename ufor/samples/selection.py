@@ -55,6 +55,19 @@ class RandomRange(Model):
         return self.minimum <= value < self.maximum
 
 
+class KeyPressureRange(Model):
+    """Inclusive bounds on the latest pressure for the triggering key."""
+
+    minimum: UnitInterval = 0
+    maximum: UnitInterval = 1
+
+    @model_validator(mode='after')
+    def ordered_range(self) -> Self:
+        if self.minimum > self.maximum:
+            raise ValueError('key pressure minimum must not exceed its maximum')
+        return self
+
+
 class SelectionSequence(Model):
     """One state partition for a named selection set and eligible slot IDs."""
 
@@ -90,6 +103,9 @@ class SelectionState(Model):
     controls: dict[Identifier, dict[Identifier, Bipolar]] = Field(default_factory=dict)
     held_keys: dict[Identifier, dict[Identifier, NoteKey]] = Field(default_factory=dict)
     previous_keys: dict[Identifier, NoteKey] = Field(default_factory=dict)
+    key_pressures: dict[Identifier, dict[int, UnitInterval]] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
 
     @model_validator(mode='after')
     def unique_sequences(self) -> Self:

@@ -44,6 +44,7 @@ from .selection import (
     ControlCondition,
     ControlTrigger,
     KeyCondition,
+    KeyPressureRange,
     NoteVoicePool,
     RandomRange,
     Selection,
@@ -119,6 +120,9 @@ class SampleSlot(SoundSettings):
     selection: Identifier | Literal[False] | None = None
     sequence: SequencePosition | None = None
     random_range: RandomRange | None = None
+    key_pressure: KeyPressureRange | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     take: Identifier | None = None
     microphone: Identifier | None = None
     alignment_frames: Annotated[int, units.unit_validator('frame')] = Field(
@@ -174,6 +178,12 @@ class SampleSlot(SoundSettings):
 
     @model_validator(mode='after')
     def slot_values(self) -> Self:
+        if self.key_pressure is not None and self.trigger not in (
+            enums.TriggerKind.start,
+            enums.TriggerKind.release,
+            enums.TriggerKind.logical_release,
+        ):
+            raise ValueError('key pressure requires a note trigger')
         if self.sequence is not None and self.trigger != enums.TriggerKind.start:
             raise ValueError('sequence position requires a start trigger')
         unique(self.tags, 'tag')
@@ -558,12 +568,20 @@ class SampleInstrumentScore(InterfaceScore):
         if not isinstance(output, AudioType):
             raise ValueError('instrument audio must be an audio output')
         events = performance[0].stream
-        if not isinstance(events, EventType) or set(events.kinds) != {
+        standard_events = {
             'trigger',
             'release',
             'control_change',
-        }:
+        }
+        if not isinstance(events, EventType) or set(events.kinds) not in (
+            standard_events,
+            standard_events | {'key_pressure'},
+        ):
             raise ValueError('instrument input must accept native performance events')
+        if 'key_pressure' not in events.kinds and any(
+            s.key_pressure is not None for s in self.body.slots
+        ):
+            raise ValueError('key pressure conditions require a key_pressure input')
         if output.timebase not in clocks or any(
             a.audio.timebase not in clocks for a in self.assets
         ):
