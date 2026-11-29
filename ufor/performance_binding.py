@@ -44,6 +44,9 @@ class MidiPerformanceInput(Model):
     tuning: ScoreReference | None = None
     controllers: list[MidiController] = Field(default_factory=list)
     pitch_bend: MidiPitchBend | None = None
+    channel_pressure: Identifier | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode='after')
     def distinct_sources(self) -> Self:

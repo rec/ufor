@@ -9055,6 +9055,18 @@
             }
           ],
           "default": null
+        },
+        "channel_pressure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Channel Pressure"
         }
       },
       "required": [

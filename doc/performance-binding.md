@@ -49,6 +49,10 @@ and tuning, validate declared controls, and emit native performance events.
 The [portable example](../conformance/performance-binding.json) records one
 explicit repeated-key rule, a sustain-pedal mapping and an explicit bend target.
 
+Optional `channel_pressure` names a control that accepts 0 through 1.
+MIDI 1 channel pressure sends a part-scoped control value of `pressure / 127`
+to that destination. An input without this binding ignores channel pressure.
+
 safaz can produce this binding score during SFZ import. Its conversion
 contract and source-specific diagnostics live in the
 [safaz documentation](https://github.com/rec/safaz/blob/main/doc/conversion.md).
