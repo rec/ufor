@@ -1,10 +1,12 @@
 //! Typed scalar routes and their stateless reference mathematics.
 #![doc = include_str!("../../../doc/rust-modulation.md")]
 pub mod math;
+mod prepared;
 use crate::control::Scope;
 use crate::error::Error;
 use crate::identifier::Identifier;
 use crate::quantity::{self, finite, records};
+pub use prepared::PreparedEvaluation;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -425,74 +427,39 @@ pub fn evaluate(
 ) -> Result<Vec<ParameterValue>, Error> {
     records(values.len())?;
     records(base_values.len())?;
-    let sources: BTreeMap<_, _> = modulation.sources.iter().map(|s| (&s.name, s)).collect();
+    let evaluation = PreparedEvaluation::new(modulation);
+    let mut sources = vec![None; modulation.sources.len()];
     for (name, value) in values {
-        let source = sources
-            .get(name)
+        let index = evaluation
+            .source_index(name.as_str())
             .ok_or_else(|| invalid("unknown supplied source"))?;
-        if value.value < source.minimum || value.value > source.maximum {
-            return Err(invalid("source value outside domain"));
-        }
+        sources[index] = Some(*value);
     }
-    let parameters: BTreeSet<_> = modulation.parameters.iter().map(|p| &p.target).collect();
-    let mut overrides = BTreeMap::new();
+    let mut bases = vec![None; modulation.parameters.len()];
     for value in base_values {
-        if !parameters.contains(&value.target)
-            || overrides.insert(&value.target, value.value).is_some()
-        {
+        let index = evaluation
+            .parameter_index(
+                value.target.name().as_str(),
+                value.target.parameter().as_str(),
+            )
+            .ok_or_else(|| invalid("unknown or duplicate base value"))?;
+        if bases[index].replace(value.value).is_some() {
             return Err(invalid("unknown or duplicate base value"));
         }
     }
-    let mut routes: Vec<_> = modulation.routes.iter().collect();
-    routes.sort_by_key(|r| (&r.source, &r.name));
-    let mut contributions: BTreeMap<&Target, Vec<(Operation, f64)>> = BTreeMap::new();
-    for route in routes {
-        let source = values
-            .get(&route.source)
-            .ok_or_else(|| invalid("missing routed source"))?;
-        let amount = map_value(route, source.value)?;
-        let neutral = if route.operation == Operation::Add {
-            0.0
-        } else {
-            1.0
-        };
-        let amount = finite(neutral + finite(source.weight * finite(amount - neutral)?)?)?;
-        contributions
-            .entry(&route.target)
-            .or_default()
-            .push((route.operation, amount));
-    }
-    let mut result = Vec::with_capacity(modulation.parameters.len());
-    for parameter in &modulation.parameters {
-        let base = overrides
-            .get(&parameter.target)
-            .copied()
-            .unwrap_or(parameter.default);
-        if base < parameter.minimum || base > parameter.maximum {
-            return Err(invalid("base value outside domain"));
-        }
-        let terms = contributions
-            .get(&parameter.target)
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-        let mut partials = vec![0.0; terms.len()];
-        let mut count = 0;
-        for (_, value) in terms.iter().filter(|(o, _)| *o == Operation::Add) {
-            math::add_partial(&mut partials, &mut count, *value)
-                .map_err(|_| Error::ArithmeticRange)?;
-        }
-        let sum = math::sum_partials(&partials[..count]).map_err(|_| Error::ArithmeticRange)?;
-        let mut product = 1.0;
-        for (_, value) in terms.iter().filter(|(o, _)| *o == Operation::Multiply) {
-            product = finite(product * value)?;
-        }
-        let value = finite(finite(base + sum)? * product)?;
-        if value < parameter.minimum || value > parameter.maximum {
-            return Err(invalid("modulated value outside domain"));
-        }
-        result.push(ParameterValue::new(parameter.target.clone(), value)?);
-    }
-    Ok(result)
+    let mut result = vec![0.0; modulation.parameters.len()];
+    evaluation.evaluate_frame(
+        &sources,
+        &bases,
+        &mut result,
+        &mut vec![0.0; evaluation.scratch_len()],
+    )?;
+    modulation
+        .parameters
+        .iter()
+        .zip(result)
+        .map(|(parameter, value)| ParameterValue::new(parameter.target.clone(), value))
+        .collect()
 }
 
 fn invalid(message: &str) -> Error {

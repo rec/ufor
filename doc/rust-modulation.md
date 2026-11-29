@@ -64,6 +64,13 @@ equivalence of those policies. Enge's migration retains its category order and
 existing direct full-weight contributions, while adopting finite-intermediate
 checks. The general `evaluate` API still allocates and is not a callback API.
 
+`PreparedEvaluation` indexes a validated declaration for repeated sampling.
+`evaluate_frame` accepts source observations and base overrides in declaration
+order, with reusable output and accurate-sum storage supplied by its caller.
+It evaluates each target's routes in `(source, route)` order and returns target
+values in parameter declaration order. The named scalar API uses the same
+evaluation after resolving its supplied names.
+
 ```rust
 use std::collections::BTreeMap;
 use ufor::codec::{self, Format};
