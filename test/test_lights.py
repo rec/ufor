@@ -103,6 +103,15 @@ def test_every_extracted_effect_has_a_portable_valid_default(
     )
 
 
+def test_shared_rgb_effect_defaults_track_the_python_declarations() -> None:
+    path = Path(__file__).parents[1] / 'conformance/lights/effect-defaults.json'
+    defaults = json.loads(path.read_text())
+    assert defaults == [
+        e().model_dump(mode='json', exclude_none=True)
+        for e in get_args(get_args(effects.EffectValue)[0])
+    ]
+
+
 def test_serpentine_wiring_preserves_logical_geometry() -> None:
     fixture = json.loads(Path('conformance/lights/layouts.json').read_text())
     layout = lights.matrix(3, 2)

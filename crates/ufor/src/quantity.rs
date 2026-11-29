@@ -85,6 +85,7 @@ pub fn scalar(text: &str, unit: &str) -> Result<f64, Error> {
             | "seconds"
             | "beats"
             | "radians"
+            | "pixels"
     ) {
         return Err(invalid());
     }
@@ -131,6 +132,8 @@ pub fn exact(text: &str, unit: &str) -> Result<Rational, Error> {
             | "ratio"
             | "ticks"
             | "semitones"
+            | "pixels"
+            | "frames"
             | "per_second"
             | "per_beat"
     ) {
@@ -309,6 +312,8 @@ fn factor(unit: &str, alias: &str) -> Result<Rational, Error> {
         | ("beats", "beat" | "beats")
         | ("radians", "rad" | "radian" | "radians")
         | ("ticks", "tick" | "ticks")
+        | ("pixels", "pixel" | "pixels" | "px")
+        | ("frames", "frame" | "frames")
         | ("semitones", "semitone" | "semitones") => (1, 1),
         ("phase", "turn" | "turns" | "cycle" | "cycles") => (1, 1),
         ("phase", "deg" | "degree" | "degrees") => (1, 360),

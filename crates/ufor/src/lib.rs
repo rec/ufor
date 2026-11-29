@@ -25,6 +25,7 @@ mod graph;
 pub mod identifier;
 mod identifier_ranges;
 pub mod interface;
+pub mod light_effects;
 pub mod modulation;
 pub mod musical;
 pub mod number;
