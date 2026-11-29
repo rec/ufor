@@ -166,7 +166,7 @@ struct Definition {
 #[serde(deny_unknown_fields)]
 pub(super) struct Selection {
     pub(super) name: Identifier,
-    mode: Mode,
+    pub(super) mode: Mode,
 }
 
 #[derive(Deserialize)]

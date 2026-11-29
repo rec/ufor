@@ -1,4 +1,7 @@
 mod parameters;
+mod performance;
+pub use performance::EventDelivery;
+use performance::Instrument;
 
 use super::{
     ArrangementScore, PartScore, invalid,
@@ -151,6 +154,7 @@ where
                     downstream: std::iter::once(child.contract.rate)
                         .chain(child.downstream.iter().copied())
                         .collect(),
+                    consumer: child.consumer,
                 },
             );
         }
@@ -161,7 +165,10 @@ where
                 .contract
                 .check(target.contract, source.events.is_some())?;
             if let Some(events) = &source.events {
-                events.check_delivery(target)?;
+                events.check_delivery(
+                    target,
+                    &format!("{path}/{}", edge.destination.part.as_str()),
+                )?;
             }
             supplied.insert((&edge.destination.part, &edge.destination.input));
         }
@@ -283,11 +290,19 @@ where
     ) -> Result<Ports<'a>, Error> {
         let ports = match score {
             Score::Arrangement(score) => return self.arrangement(score, identity, path, depth),
-            Score::SynthInstrument(score) => {
-                instrument(score.timebases(), score.input(), score.output())
-            }
+            Score::SynthInstrument(score) => instrument(
+                score.timebases(),
+                score.input(),
+                score.output(),
+                Instrument::Synth(score.body()),
+            ),
             Score::Instrument(score) => {
-                let mut ports = instrument(score.timebases(), score.input(), score.output());
+                let mut ports = instrument(
+                    score.timebases(),
+                    score.input(),
+                    score.output(),
+                    Instrument::Sampler(score.slots()),
+                );
                 for export in score.parameters() {
                     ports
                         .parameters
@@ -485,6 +500,7 @@ impl<'a> Ports<'a> {
 struct Input<'a> {
     contract: Contract<'a>,
     downstream: Vec<Rate>,
+    consumer: Instrument<'a>,
 }
 
 struct Output<'a> {
@@ -543,17 +559,6 @@ impl EventPositions<'_> {
                 )
                 .map(|(tick, _)| tick)
         })
-    }
-
-    fn check_delivery(&self, target: &Input<'_>) -> Result<(), Error> {
-        for tick in self.converted_ticks(
-            std::iter::once(target.contract.rate).chain(target.downstream.iter().copied()),
-        ) {
-            if tick? < 0 {
-                return Err(invalid("negative performance positions are unsupported"));
-            }
-        }
-        Ok(())
     }
 }
 
@@ -617,6 +622,7 @@ fn instrument<'a>(
     clocks: &[Timebase],
     input: &'a PerformanceInput,
     output: &'a AudioOutput,
+    consumer: Instrument<'a>,
 ) -> Ports<'a> {
     Ports {
         inputs: BTreeMap::from([(
@@ -627,6 +633,7 @@ fn instrument<'a>(
                     rate: rate(clocks, &input.stream.timebase),
                 },
                 downstream: Vec::new(),
+                consumer,
             },
         )]),
         outputs: BTreeMap::from([(

@@ -223,6 +223,12 @@ struct RandomRange {
 pub struct Eligibility(Vec<Slot>);
 
 impl Eligibility {
+    pub(crate) fn requires_pitch(&self, key: i64, velocity: f64) -> bool {
+        self.0
+            .iter()
+            .any(|slot| slot.mapping.pitch_tracking() && slot.mapping.accepts_note(key, velocity))
+    }
+
     pub(crate) fn decode(value: serde_json::Value, maximum: usize) -> Result<Self, Error> {
         let slots: Vec<Slot> =
             serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;

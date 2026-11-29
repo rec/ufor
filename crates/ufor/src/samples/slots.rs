@@ -7,7 +7,7 @@ use super::eligibility::{Eligibility, Slot, Trigger};
 use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
 use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
 use super::routing::SpatialTarget;
-use super::selection::Selection;
+use super::selection::{Mode, Selection};
 use crate::modulation::Parameter;
 use crate::voice_admission::{Choke, VoicePool};
 use crate::voice_release::Sustain;
@@ -32,6 +32,7 @@ pub struct PreparedSlots {
     limits: PreparationLimits,
     instrument_parameters: Vec<Parameter>,
     spatial_targets: BTreeMap<Identifier, [bool; 2]>,
+    pub(crate) has_random_or_shuffled_selection: bool,
 }
 
 impl PreparedSlots {
@@ -226,6 +227,10 @@ impl PreparedSlots {
             limits,
             instrument_parameters: common.modulation().parameters().to_vec(),
             spatial_targets,
+            has_random_or_shuffled_selection: authored_settings
+                .selections
+                .iter()
+                .any(|selection| matches!(selection.mode, Mode::Random | Mode::Shuffle)),
         })
     }
 

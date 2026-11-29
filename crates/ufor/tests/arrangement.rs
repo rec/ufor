@@ -5,6 +5,7 @@ use ufor::{
     codec::{Format, parse_score, score_text},
     envelfo::PreparationLimits,
     error::Error,
+    events::Action,
     identifier::Identifier,
     interface::ParameterValue,
     score::Score,
@@ -16,6 +17,113 @@ const DRUMS: &str = include_str!("../../../conformance/composition/mixes/drums.t
 const REHEARSAL: &str = include_str!("../../../conformance/composition/recordings/rehearsal.toml");
 const NOTES: &str = include_str!("../../../conformance/composition/sequences/piano.toml");
 const PIANO: &str = include_str!("../../../conformance/composition/instruments/piano.toml");
+
+#[test]
+fn performance_trace_follows_forwarded_inputs_and_orders_native_clocks() {
+    let limits = PreparationLimits::default();
+    let piano = parse_score(PIANO, Format::Toml, limits).unwrap();
+    let notes = parse_score(NOTES, Format::Toml, limits).unwrap();
+    let mut faster = toml_json(PIANO);
+    faster["timebases"].as_array_mut().unwrap().push(json!({
+        "name":"fast", "rate":{"numerator":96000}
+    }));
+    faster["inputs"][0]["stream"]["timebase"] = json!("fast");
+    let wrapper = json!({
+        "kind":"arrangement","name":"wrapper","title":"Wrapped piano",
+        "timebases":[{"name":"output","rate":{"numerator":48000}}],
+        "inputs":[{
+            "name":"incoming",
+            "stream":{"family":"event","timebase":"output","kinds":["trigger","release"]},
+            "binding":{"part":"inside","input":"performance"}
+        }],
+        "outputs":[{
+            "name":"audio","stream":faster["outputs"][0]["stream"],
+            "binding":{"part":"inside","output":"audio"}
+        }],
+        "body":{"timebase":"output","parts":[{"name":"inside","score":faster}]}
+    });
+    let mut concert = fixture();
+    concert["body"]["parts"] = json!([
+        {"name":"notes","score":{"path":"notes.toml"}},
+        {"name":"piano","score":{"path":"piano.toml"}},
+        {"name":"wrapped","score":wrapper}
+    ]);
+    concert["body"]["clips"] = json!([concert["body"]["clips"][2].clone(), {
+        "name":"wrapped","source":{"part":"wrapped","output":"audio"},
+        "track":"mix","source_start":0,"source_end":480000,"timeline_start":0
+    }]);
+    concert["body"]["connections"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "source":{"part":"notes","output":"performance"},
+            "destination":{"part":"wrapped","input":"incoming"}
+        }));
+    let Score::Arrangement(concert) =
+        parse_score(&concert.to_string(), Format::Json, limits).unwrap()
+    else {
+        panic!("expected an arrangement");
+    };
+    let graph = concert
+        .resolve_streams("concert.toml", limits, |_, reference| {
+            match reference.path() {
+                Some("piano.toml") => Ok(("piano.toml", &piano)),
+                Some("notes.toml") => Ok(("notes.toml", &notes)),
+                _ => Err(Error::Invalid("missing reference".into())),
+            }
+        })
+        .unwrap();
+    let range = |start, end| TickRange::new(start, end).unwrap();
+    let deliveries = graph.performance_trace(range(48, 480_000), None).unwrap();
+    let positions: Vec<_> = deliveries
+        .iter()
+        .map(|delivery| {
+            (
+                delivery.part.as_str(),
+                delivery.input.as_str(),
+                delivery.event.tick,
+            )
+        })
+        .collect();
+    assert_eq!(
+        positions,
+        [
+            ("root/piano", "performance", 0),
+            ("root/wrapped/inside", "performance", 0),
+            ("root/piano", "performance", 432_000),
+            ("root/wrapped/inside", "performance", 864_000),
+        ]
+    );
+    assert!(matches!(
+        deliveries[0].event.payload.action(),
+        Action::Trigger {
+            pitch_hz: Some(440.0),
+            ..
+        }
+    ));
+    assert_eq!(
+        graph.performance_trace(range(48, 432_000), None).unwrap(),
+        deliveries[..2]
+    );
+
+    let Score::Arrangement(wrapper) =
+        parse_score(&wrapper.to_string(), Format::Json, limits).unwrap()
+    else {
+        panic!("expected an arrangement");
+    };
+    let graph = wrapper
+        .resolve_streams("wrapper.toml", limits, |_, _| {
+            panic!("instrument score is inline")
+        })
+        .unwrap();
+    assert!(
+        graph
+            .performance_trace(range(0, 48_000), None)
+            .unwrap_err()
+            .to_string()
+            .contains("supplied root input events")
+    );
+}
 
 #[test]
 fn arrangement_configures_exported_parameters_and_validates_automation_endpoints() {
@@ -319,6 +427,22 @@ fn resolved_concert_checks_nested_sources_and_performance_clocks() {
             .contains("exact integer tick")
     );
     notes["body"]["events"][1]["tick"] = json!(432_000);
+    notes["body"]["events"][0]["pitch_hz"] = Value::Null;
+    assert!(
+        check(&concert, &notes)
+            .unwrap_err()
+            .to_string()
+            .contains("requires pitch_hz")
+    );
+    notes["body"]["events"][0]["pitch_hz"] = json!(440.0);
+    notes["body"]["events"][0]["controls"] = json!({"missing":0.5});
+    assert!(
+        check(&concert, &notes)
+            .unwrap_err()
+            .to_string()
+            .contains("Unknown control")
+    );
+    notes["body"]["events"][0]["controls"] = json!({});
     concert["body"]["clips"][0]["source_end"] = json!(480_001);
     assert!(
         check(&concert, &notes)
