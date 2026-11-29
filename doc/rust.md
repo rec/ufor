@@ -95,9 +95,11 @@ relative paths and digest pins, detects ambiguous selectors and dependency
 cycles, and reports invalid or blocked entries while keeping usable scores
 available. Preset entries retain their authored declaration and the content
 origin of the resolved body. Pass `Library::resolve_reference` to a composition
-resolver to use those origins for nested references. Hosts provide discovered
-scores and exact source digests. Directory discovery, Python score loading,
-and materializing Envelfo uses remain separate operations.
+resolver to use those origins for nested references. `Library::materialize`
+instantiates Envelfo uses in the selected score and revalidates it. Each use
+keeps the selected entry's identity and digest, including when it selects a
+preset. Hosts provide discovered scores and exact source digests. Directory
+discovery and execution of Python score declarations belong to the host.
 
 Arrangement scores validate local part references, clip extents, track and
 bus layouts, route and connection cycles, public ports, and render

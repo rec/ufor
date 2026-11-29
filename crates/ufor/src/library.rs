@@ -1,5 +1,6 @@
 //! In-memory resolution of authored score libraries supplied by a host.
 
+mod materialization;
 mod references;
 
 use crate::{
@@ -279,15 +280,19 @@ impl Library {
             return Vec::new();
         };
         let mut dependencies = Vec::new();
-        let result = references::visit_score(score, "", &mut |field, reference| match self
-            .reference_index(entry, reference)
-        {
-            Ok(target) => {
-                dependencies.push(Dependency { field, target });
-                Ok(())
-            }
-            Err(error) => Err((Some(field), error)),
-        });
+        let result = serde_json::to_string(score)
+            .map_err(|error| (None, invalid(error.to_string())))
+            .and_then(|text| {
+                references::visit_score(&text, |field, reference, _| {
+                    match self.reference_index(entry, reference) {
+                        Ok(target) => {
+                            dependencies.push(Dependency { field, target });
+                            Ok(())
+                        }
+                        Err(error) => Err((Some(field), error)),
+                    }
+                })
+            });
         if let Err((field, error)) = result {
             self.fail(index, "reference", error.to_string(), field, Vec::new());
         }
