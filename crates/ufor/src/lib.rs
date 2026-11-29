@@ -15,6 +15,7 @@ pub mod envelope;
 pub mod error;
 pub mod events;
 pub mod expression;
+pub mod fixture;
 pub mod fm;
 pub mod identifier;
 mod identifier_ranges;

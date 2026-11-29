@@ -124,7 +124,7 @@ pub fn exact_seconds(text: &str) -> Result<Rational, Error> {
 pub fn exact(text: &str, unit: &str) -> Result<Rational, Error> {
     if !matches!(
         unit,
-        "seconds" | "beats" | "hz" | "phase" | "ratio" | "per_second" | "per_beat"
+        "seconds" | "beats" | "hz" | "phase" | "ratio" | "ticks" | "per_second" | "per_beat"
     ) {
         return Err(invalid());
     }
@@ -299,7 +299,8 @@ fn factor(unit: &str, alias: &str) -> Result<Rational, Error> {
         | ("volts", "V" | "volt" | "volts")
         | ("seconds", "s" | "second" | "seconds")
         | ("beats", "beat" | "beats")
-        | ("radians", "rad" | "radian" | "radians") => (1, 1),
+        | ("radians", "rad" | "radian" | "radians")
+        | ("ticks", "tick" | "ticks") => (1, 1),
         ("phase", "turn" | "turns" | "cycle" | "cycles") => (1, 1),
         ("phase", "deg" | "degree" | "degrees") => (1, 360),
         ("hz", "kHz" | "kilohertz") => (1000, 1),

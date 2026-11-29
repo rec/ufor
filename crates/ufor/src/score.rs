@@ -2,6 +2,7 @@
 use crate::arrangement::{ArrangementScore, ScoreWire as ArrangementScoreWire};
 use crate::automation::AutomationScore;
 use crate::envelfo::{self, EnvelfoScore, PreparationLimits};
+use crate::fixture::{FixtureScore, ScoreWire as FixtureScoreWire};
 use crate::musical::{OscillatorScore, ScaleScore, TuningScore};
 use crate::performance_binding::PerformanceBindingScore;
 use crate::preset::{PresetScore, ScoreWire as PresetScoreWire};
@@ -25,6 +26,7 @@ pub enum Score {
     Recording(Box<RecordingScore>),
     Preset(PresetScore),
     Arrangement(Box<ArrangementScore>),
+    Fixture(Box<FixtureScore>),
 }
 impl Score {
     pub fn name(&self) -> &str {
@@ -41,6 +43,7 @@ impl Score {
             Self::Recording(v) => v.name(),
             Self::Preset(v) => v.name(),
             Self::Arrangement(v) => v.name(),
+            Self::Fixture(v) => v.name(),
         }
     }
     pub fn title(&self) -> &str {
@@ -57,6 +60,7 @@ impl Score {
             Self::Recording(v) => v.title(),
             Self::Preset(v) => v.title(),
             Self::Arrangement(v) => v.title(),
+            Self::Fixture(v) => v.title(),
         }
     }
     pub fn tags(&self) -> &[String] {
@@ -73,6 +77,7 @@ impl Score {
             Self::Recording(v) => v.tags(),
             Self::Preset(v) => v.tags(),
             Self::Arrangement(v) => v.tags(),
+            Self::Fixture(v) => v.tags(),
         }
     }
     pub(crate) fn decode<'de, D: Deserializer<'de>>(
@@ -126,6 +131,11 @@ impl Score {
                 .map(Box::new)
                 .map(Self::Arrangement)
                 .map_err(serde::de::Error::custom),
+            ScoreDefinition::Fixture(v) => v
+                .prepare(limits)
+                .map(Box::new)
+                .map(Self::Fixture)
+                .map_err(serde::de::Error::custom),
         }
     }
 }
@@ -149,6 +159,7 @@ impl Serialize for Score {
             Self::Recording(v) => v.serialize(s),
             Self::Preset(v) => v.serialize(s),
             Self::Arrangement(v) => v.serialize(s),
+            Self::Fixture(v) => v.serialize(s),
         }
     }
 }
@@ -167,4 +178,5 @@ enum ScoreDefinition {
     Recording(RecordingScoreWire),
     Preset(PresetScoreWire),
     Arrangement(Box<ArrangementScoreWire<serde_json::Value>>),
+    Fixture(Box<FixtureScoreWire>),
 }

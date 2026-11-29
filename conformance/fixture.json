@@ -1,0 +1,38 @@
+{
+  "format": "recs",
+  "version": 4,
+  "kind": "fixture",
+  "name": "moving",
+  "title": "Moving fixtures",
+  "timebase": {"name": "frames", "rate": {"numerator": 20}},
+  "body": {
+    "profile": {
+      "name": "moving",
+      "parameters": [
+        {"name": "pan", "unit": "radians", "minimum": "-1 rad", "maximum": "1 rad"},
+        {"name": "gobo", "choices": ["open", "dots"]}
+      ],
+      "channels": [
+        {"parameter": "pan", "slots": [1, 2], "minimum": "-1 rad", "maximum": "1 rad", "byte_order": "fine_coarse"},
+        {"parameter": "gobo", "slots": [3], "values": {"open": 0, "dots": 255}}
+      ],
+      "stop": {"kind": "fade", "duration": "2 ticks"}
+    },
+    "fixtures": ["left", "right"],
+    "compositors": [{"parameter": "pan", "rule": "override"}],
+    "cues": [
+      {"tick": 0, "ordinal": 0, "fixture": "left", "parameter": "pan", "value": "-0.5 rad", "source": "first"},
+      {"tick": 0, "ordinal": 1, "fixture": "left", "parameter": "pan", "value": "0.5 rad", "source": "second"},
+      {"tick": "5 ticks", "ordinal": 2, "fixture": "right", "parameter": "gobo", "value": "dots"}
+    ],
+    "raw_dmx": {
+      "patch_contract": "club-rig",
+      "synchronization": "artnet_sync",
+      "measured_skew_ticks": "1 tick",
+      "frames": [
+        {"tick": 0, "universe": 1, "slots": [0, 255], "sequence": 255},
+        {"tick": 0, "universe": 2, "slots": [42]}
+      ]
+    }
+  }
+}
