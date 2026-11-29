@@ -23,7 +23,7 @@ declarations.
 | `instrument` | JSON/TOML sampler score, asset inventory, authored slot predicates and settings, selection, and traversal |
 | `recording` | JSON/TOML recording score, native capture extents, gaps and discontinuities, and public stream exports |
 | `performance_binding` | JSON/TOML score, MIDI channel assignments, and contextual preparation against supplied controls and resolved tunings |
-| `preset` | JSON/TOML score and application to resolved sampler and EnveLFO parameter contracts |
+| `preset` | JSON/TOML score and application to resolved sampler, EnveLFO, arrangement, and animation parameter contracts |
 | `arrangement` | JSON/TOML score, local part and mixer graphs, public port contracts, and control clip placement |
 | `fixture` | JSON/TOML score, fixture profiles, semantic cues, raw DMX captures, and offline patch validation |
 | `slideshow` | JSON/TOML score, finite assets, slide and caption timelines, directory selection, and run observations |
@@ -81,7 +81,14 @@ to the host.
 public parameter defaults, and applies the preset's name, title, and tags.
 Sampler exports honor both the internal modulation range and the export's
 own restrictions. Metadata-only presets can alias any resolved score.
-Reference resolution and integrity checks belong to the caller.
+`PresetScore::apply_with_resolver` uses the composition resolver to apply
+arrangement and animation presets, including limits inherited from child
+exports. The caller supplies the target's content identity to resolve its
+relative references and checks reference integrity.
+
+`selector::ScoreSelector` parses and matches literal library names, score
+names, tags, and addresses. Score references and arpeggiator selectors use the
+same canonical syntax and the Rust tests read the [shared selector cases](../conformance/selectors.json).
 
 Arrangement scores validate local part references, clip extents, track and
 bus layouts, route and connection cycles, public ports, and render

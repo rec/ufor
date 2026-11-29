@@ -3,7 +3,6 @@
 
 mod validation;
 pub(crate) mod wire;
-pub(crate) use validation::selector;
 
 use crate::control::{Polarity, Scope};
 use crate::error::Error;

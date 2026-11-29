@@ -1,7 +1,9 @@
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use ufor::{
     codec::{Format, parse_score, score_text},
     envelfo::PreparationLimits,
+    identifier::Identifier,
     interface::ParameterValue,
     preset::PresetScore,
     score::Score,
@@ -144,6 +146,94 @@ fn a_parameterless_preset_can_alias_a_resolved_recording() {
     assert_eq!(alias.name(), "configured");
     assert_eq!(alias.body(), original.body());
     assert_eq!(alias.assets(), original.assets());
+}
+
+#[test]
+fn composition_presets_change_resolved_defaults_through_nested_exports() {
+    let limits = PreparationLimits::default();
+    let parse = |text| parse_score(text, Format::Toml, limits).unwrap();
+    let pretty = parse(include_str!(
+        "../../../conformance/library/scores/pretty.toml"
+    ));
+    let white = parse(include_str!(
+        "../../../conformance/library/scores/white.toml"
+    ));
+    let Score::Preset(quiet) = parse(include_str!(
+        "../../../conformance/library/scores/quiet.toml"
+    )) else {
+        panic!("expected preset");
+    };
+    let Score::Preset(half) = parse(include_str!(
+        "../../../conformance/library/scores/half.toml"
+    )) else {
+        panic!("expected preset");
+    };
+    let quiet = quiet
+        .apply_with_resolver(&pretty, "/pretty.toml", limits, |identity, reference| {
+            assert_eq!(identity, "/pretty.toml");
+            assert_eq!(reference.selector(), Some("white"));
+            Ok(("/white.toml", &white))
+        })
+        .unwrap();
+    let half = half
+        .apply_with_resolver(&quiet, "/pretty.toml", limits, |identity, reference| {
+            assert_eq!(identity, "/pretty.toml");
+            assert_eq!(reference.selector(), Some("white"));
+            Ok(("/white.toml", &white))
+        })
+        .unwrap();
+    let Score::Animation(animation) = &half else {
+        panic!("expected animation");
+    };
+    assert_eq!(animation.name(), "half frogs");
+    assert_eq!(
+        animation.parameters()[0].default_value(),
+        Some(&ParameterValue::Number(0.5))
+    );
+
+    let mut output = serde_json::to_value(animation.output()).unwrap();
+    output["binding"] = json!({"part":"animation", "output":"light"});
+    let arrangement = json!({
+        "kind":"arrangement", "name":"parent", "title":"Parent",
+        "timebases":[animation.timebase()], "outputs":[output],
+        "parameters":[{"name":"view", "binding":{"name":"animation", "parameter":"brightness"}, "maximum":1.0}],
+        "body":{"timebase":"frames", "media_types":["light"], "parts":[{"name":"animation", "score":{"path":"half.toml"}}]}
+    });
+    let arrangement = parse_score(&arrangement.to_string(), Format::Json, limits).unwrap();
+    let lookup = |_: &str, reference: &ufor::envelfo::ScoreReference| match reference.path() {
+        Some("half.toml") => Ok(("/half.toml", &half)),
+        _ => {
+            assert_eq!(reference.selector(), Some("white"));
+            Ok(("/white.toml", &white))
+        }
+    };
+    let applied = preset(json!({"view":"3/4"}))
+        .apply_with_resolver(&arrangement, "/parent.toml", limits, lookup)
+        .unwrap();
+    let Score::Arrangement(applied) = &applied else {
+        panic!("expected arrangement");
+    };
+    let configured = applied
+        .resolve_streams("/parent.toml", limits, lookup)
+        .unwrap()
+        .configure_parameters(&BTreeMap::new())
+        .unwrap();
+    let public = Identifier::new("brightness".into()).unwrap();
+    assert_eq!(configured["root/animation"][&public], 0.75);
+    for (values, expected) in [
+        (json!({"view":1.5}), "outside public range"),
+        (json!({"missing":0.75}), "unknown public parameter"),
+    ] {
+        let error = preset(values)
+            .apply_with_resolver(&arrangement, "/parent.toml", limits, lookup)
+            .unwrap_err();
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+    assert!(
+        preset(json!({"view":0.75}))
+            .apply(&arrangement, limits)
+            .is_err()
+    );
 }
 
 fn preset(parameters: Value) -> PresetScore {

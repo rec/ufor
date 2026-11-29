@@ -42,6 +42,7 @@ pub mod samples;
 pub mod scala;
 pub mod scale;
 pub mod score;
+pub mod selector;
 pub mod sequence;
 pub mod slideshow;
 pub mod synth;

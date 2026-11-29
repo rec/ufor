@@ -1,6 +1,6 @@
 //! Authored wire records. Only Generator exposes a validated Serde boundary.
 use super::*;
-use crate::quantity;
+use crate::{quantity, selector::ScoreSelector};
 use serde::de::{MapAccess, Visitor};
 use serde::ser::SerializeMap;
 use std::marker::PhantomData;
@@ -309,7 +309,10 @@ impl TryFrom<ReferenceWire> for ScoreReference {
             selector: value
                 .selector
                 .as_deref()
-                .map(validation::selector)
+                .map(|text| {
+                    text.parse::<ScoreSelector>()
+                        .map(|selector| selector.to_string())
+                })
                 .transpose()?,
             sha256: value.sha256,
         };

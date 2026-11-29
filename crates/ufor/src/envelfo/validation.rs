@@ -20,68 +20,6 @@ pub(super) fn hash(value: Option<&str>) -> Result<(), Error> {
     }
     Ok(())
 }
-fn whitespace(c: char) -> bool {
-    c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
-}
-fn name(value: &str, score: bool) -> Result<(), Error> {
-    if value.is_empty()
-        || value.trim_matches(whitespace) != value
-        || value.contains([':', '#', '/'])
-        || (score && value.contains(".*"))
-    {
-        return Err(invalid("invalid selector name"));
-    }
-    Ok(())
-}
-pub(crate) fn selector(value: &str) -> Result<String, Error> {
-    text(value)?;
-    let mut rest = value.trim_matches(whitespace);
-    let mut result = String::new();
-    if let Some((library, tail)) = rest.split_once(':') {
-        let library = library.trim_matches(whitespace);
-        name(library, false)?;
-        result.push_str(library);
-        result.push(':');
-        rest = tail;
-    }
-    let (words, path) = match rest.split_once('/') {
-        Some((w, p)) => (w, Some(p.trim_matches(whitespace))),
-        None => (rest, None),
-    };
-    let mut words = words.split('#');
-    let first = words.next().unwrap_or("").trim_matches(whitespace);
-    if !first.is_empty() {
-        name(first, true)?;
-        result.push_str(first);
-    }
-    let mut tags = BTreeSet::new();
-    for word in words {
-        let tag = word.trim_matches(whitespace);
-        if tag.is_empty()
-            || tag
-                .chars()
-                .any(|c| whitespace(c) || matches!(c, ':' | '#' | '/'))
-        {
-            return Err(invalid("invalid selector tag"));
-        }
-        if tags.insert(tag) {
-            result.push('#');
-            result.push_str(tag);
-        }
-    }
-    if let Some(path) = path {
-        if path.contains([':', '#', '\\'])
-            || path
-                .split('/')
-                .any(|p| p.is_empty() || matches!(p, "." | "..") || p.trim_matches(whitespace) != p)
-        {
-            return Err(invalid("invalid selector address"));
-        }
-        result.push('/');
-        result.push_str(path);
-    }
-    Ok(result)
-}
 pub(super) fn score_reference(r: &ScoreReference) -> Result<(), Error> {
     if r.path.is_some() == r.selector.is_some() {
         return Err(invalid("reference requires one path or selector"));

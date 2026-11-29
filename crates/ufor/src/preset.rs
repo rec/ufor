@@ -9,7 +9,6 @@ use crate::{
     modulation::Unit,
     musical::header,
     quantity,
-    samples::assets::SampleInstrumentScore,
     score::Score,
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -43,6 +42,23 @@ impl PresetScore {
 
     /// Apply the preset to the score already resolved by the caller.
     pub fn apply(&self, target: &Score, limits: PreparationLimits) -> Result<Score, Error> {
+        self.apply_with_resolver(target, "", limits, |_, _| {
+            Err(invalid(
+                "composition preset requires a resolver for its score references",
+            ))
+        })
+    }
+
+    /// Apply a preset with access to the target's authored child references.
+    /// `identity` is the target document's identity for relative paths. The
+    /// resolver supplies canonical identities and validates reference pins.
+    pub fn apply_with_resolver<'a>(
+        &self,
+        target: &'a Score,
+        identity: &'a str,
+        limits: PreparationLimits,
+        resolve: impl FnMut(&str, &ScoreReference) -> Result<(&'a str, &'a Score), Error>,
+    ) -> Result<Score, Error> {
         if matches!(target, Score::Preset(_)) {
             return Err(invalid("preset requires its resolved target score"));
         }
@@ -61,7 +77,29 @@ impl PresetScore {
         } else {
             let applied = match target {
                 Score::Envelfo(score) => self.envelfo_defaults(score, fields["parameters"])?,
-                Score::Instrument(score) => raw(&self.instrument_defaults(score)?)?,
+                Score::Instrument(score) => raw(&self.interface_defaults(
+                    score.parameters(),
+                    |export, value| {
+                        let contract = score.parameter_contract(export)?;
+                        let value = value.resolve(contract.unit)?;
+                        require_in_range(export.name(), contract.minimum, contract.maximum, value)?;
+                        Ok(value)
+                    },
+                )?)?,
+                Score::Arrangement(score) => {
+                    let resolved = score.resolve_streams(identity, limits, resolve)?;
+                    let configured = resolved.configure_parameters(self.parameters())?;
+                    raw(&self.interface_defaults(score.parameters(), |export, _| {
+                        Ok(configured["root"][export.name()])
+                    })?)?
+                }
+                Score::Animation(score) => {
+                    let resolved = score.resolve_streams(identity, limits, resolve)?;
+                    let configured = resolved.configure_parameters(self.parameters())?;
+                    raw(&self.interface_defaults(score.parameters(), |export, _| {
+                        Ok(configured["root"][export.name()])
+                    })?)?
+                }
                 _ => return Err(invalid("selected score has no supported public parameters")),
             };
             Some(applied)
@@ -102,20 +140,18 @@ impl PresetScore {
         raw(&exports)
     }
 
-    fn instrument_defaults(
+    fn interface_defaults(
         &self,
-        target: &SampleInstrumentScore,
+        parameters: &[ParameterExport],
+        mut default: impl FnMut(&ParameterExport, &ParameterValue) -> Result<f64, Error>,
     ) -> Result<Vec<ParameterExport>, Error> {
-        let mut exports = target.parameters().to_vec();
+        let mut exports = parameters.to_vec();
         for (name, value) in self.parameters() {
             let export = exports
                 .iter_mut()
                 .find(|export| export.name() == name)
                 .ok_or_else(|| invalid(format!("unknown public parameter {}", name.as_str())))?;
-            let contract = target.parameter_contract(export)?;
-            let value = value.resolve(contract.unit)?;
-            require_in_range(name, contract.minimum, contract.maximum, value)?;
-            export.set_default(value);
+            export.set_default(default(export, value)?);
         }
         Ok(exports)
     }
