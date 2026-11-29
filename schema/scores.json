@@ -5122,6 +5122,10 @@
           "exclusiveMinimum": 0,
           "title": "Resonance",
           "type": "number"
+        },
+        "response": {
+          "$ref": "#/$defs/EqualizerResponse",
+          "default": "peaking"
         }
       },
       "required": [
@@ -5132,6 +5136,15 @@
       ],
       "title": "EqualizerBand",
       "type": "object"
+    },
+    "EqualizerResponse": {
+      "enum": [
+        "peaking",
+        "low_shelf",
+        "high_shelf"
+      ],
+      "title": "EqualizerResponse",
+      "type": "string"
     },
     "Euclidean": {
       "additionalProperties": false,

@@ -33,6 +33,38 @@ fn peaking_eq_has_unity_dc_and_authored_center_gain() {
 }
 
 #[test]
+fn shelf_eq_applies_gain_on_its_side_of_the_center() {
+    for gain in [-12.0, 0.0, 12.0] {
+        for (response, dc_gain, nyquist_gain) in
+            [("low_shelf", gain, 0.0), ("high_shelf", 0.0, gain)]
+        {
+            let band: EqualizerBand = serde_json::from_value(json!({
+                "name": "shelf", "frequency_hz": 7500.0, "gain_db": gain,
+                "resonance": 0.8, "response": response,
+            }))
+            .unwrap();
+            let rate = 48000.0;
+            let c = band.biquad_coefficients(rate).unwrap();
+            for (omega, expected) in [
+                (0.0, dc_gain),
+                (
+                    std::f64::consts::TAU * band.frequency_hz() / rate,
+                    gain / 2.0,
+                ),
+                (std::f64::consts::PI, nyquist_gain),
+            ] {
+                let magnitude = |a: f64, b: f64, c: f64| {
+                    (a + b * omega.cos() + c * (2.0 * omega).cos())
+                        .hypot(b * omega.sin() + c * (2.0 * omega).sin())
+                };
+                let actual = magnitude(c.b0, c.b1, c.b2) / magnitude(1.0, c.a1, c.a2);
+                assert!((actual - 10_f64.powf(expected / 20.0)).abs() < 1e-12);
+            }
+        }
+    }
+}
+
+#[test]
 fn biquad_respects_authored_cutoff_policy() {
     let vectors: Vec<Value> =
         serde_json::from_str(include_str!("../../../conformance/filter-cutoff.json")).unwrap();

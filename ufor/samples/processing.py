@@ -81,16 +81,23 @@ class _ProcessingDeclaration(Model):
         return handler(data)
 
 
+class EqualizerResponse(StrEnum):
+    peaking = auto()
+    low_shelf = auto()
+    high_shelf = auto()
+
+
 class EqualizerBand(_ProcessingDeclaration):
     name: Identifier
     frequency_hz: Frequency
     gain_db: Annotated[FiniteScalar, units.unit_validator('decibel')]
     resonance: Positive
+    response: EqualizerResponse = EqualizerResponse.peaking
     _quantity_fields = {'frequency_hz': 'hz', 'gain_db': 'db'}
     _numeric_fields = ('resonance',)
 
     def biquad_coefficients(self, rate_hz: float) -> 'BiquadCoefficients':
-        """Return the normalized RBJ peaking EQ with resonance expressed as Q."""
+        """Return normalized RBJ EQ coefficients with resonance expressed as Q."""
         if not isfinite(rate_hz) or not 0 < self.frequency_hz < rate_hz / 2:
             raise ValueError('EQ frequency must lie strictly below Nyquist')
         try:
@@ -103,6 +110,19 @@ class EqualizerBand(_ProcessingDeclaration):
             raise ValueError('EQ gain cannot be represented by finite coefficients')
         omega = 2 * pi * (self.frequency_hz / rate_hz)
         alpha = (sin(omega) / 2) / self.resonance
+        if self.response != EqualizerResponse.peaking:
+            direction = 1 if self.response == EqualizerResponse.low_shelf else -1
+            cosine = direction * cos(omega)
+            plus, minus = gain + 1, gain - 1
+            beta = 2 * gain**0.5 * alpha
+            a0 = plus + minus * cosine + beta
+            return BiquadCoefficients(
+                b0=gain * (plus - minus * cosine + beta) / a0,
+                b1=2 * direction * gain * (minus - plus * cosine) / a0,
+                b2=gain * (plus - minus * cosine - beta) / a0,
+                a1=-2 * direction * (minus + plus * cosine) / a0,
+                a2=(plus + minus * cosine - beta) / a0,
+            )
         a0 = 1 + alpha / gain
         b1 = -2 * cos(omega) / a0
         return BiquadCoefficients(

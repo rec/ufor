@@ -569,10 +569,11 @@ add/multiply operations, mapping knots, and runtime result checks.
 Instrument and slot processing both run per voice, before mixing. Instrument
 settings affect every voice; they are not a single post-mix effect. Their
 volume and tuning add in dB/cents, while polarity inversion composes by XOR.
-Slot EQ bands precede instrument EQ bands,
-with IDs local to each scope. EQ means bell-shaped peaking biquads with positive
-Hz/Q, not arbitrary filters. The eventual prepared player must check effective
-frequency against output Nyquist and retain independent filter state per voice.
+Slot EQ bands precede instrument EQ bands, with IDs local to each scope.
+EQ bands are RBJ biquads with a positive center frequency and Q. Their
+`response` is `peaking` by default, or `low_shelf` or `high_shelf`. The
+prepared player checks the frequency against output Nyquist and retains
+independent filter state per voice.
 A shared post-mix effect belongs to a separate processor graph.
 
 Channel routes explicitly name input/output channels and linear gains. There is

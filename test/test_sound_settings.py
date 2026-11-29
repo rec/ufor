@@ -12,6 +12,7 @@ from ufor.modulation import Target
 from ufor.samples.controls import ControlDeclaration
 from ufor.samples.processing import (
     EqualizerBand,
+    EqualizerResponse,
     ResolvedTarget,
     ResonantFilter,
     SoundSettings,
@@ -33,6 +34,29 @@ def test_peaking_eq_has_unity_dc_and_authored_center_gain(rate: int, gain: int) 
     assert abs(response) == pytest.approx(10 ** (gain / 20))
     with pytest.raises(ValueError, match='Nyquist'):
         band.biquad_coefficients(15000)
+
+
+@pytest.mark.parametrize('gain', [-12, 0, 12])
+@pytest.mark.parametrize(
+    'response', [EqualizerResponse.low_shelf, EqualizerResponse.high_shelf]
+)
+def test_shelf_eq_applies_gain_on_its_side_of_the_center(
+    gain: int, response: EqualizerResponse
+) -> None:
+    band = EqualizerBand(
+        name='shelf', frequency_hz=7500, gain_db=gain, resonance=0.8, response=response
+    )
+    c = band.biquad_coefficients(48000)
+    dc_gain, nyquist_gain = (
+        (gain, 0) if response == EqualizerResponse.low_shelf else (0, gain)
+    )
+    for z, expected in [
+        (1, dc_gain),
+        (exp(-1j * tau * 7500 / 48000), gain / 2),
+        (-1, nyquist_gain),
+    ]:
+        actual = (c.b0 + c.b1 * z + c.b2 * z**2) / (1 + c.a1 * z + c.a2 * z**2)
+        assert abs(actual) == pytest.approx(10 ** (expected / 20), abs=1e-12)
 
 
 @pytest.mark.parametrize(

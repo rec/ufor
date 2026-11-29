@@ -58,6 +58,15 @@ pub enum FilterOrder {
     AfterAmplitude,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EqualizerResponse {
+    #[default]
+    Peaking,
+    LowShelf,
+    HighShelf,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EqualizerBand {
@@ -68,6 +77,8 @@ pub struct EqualizerBand {
     gain_db: f64,
     #[serde(deserialize_with = "positive")]
     resonance: f64,
+    #[serde(default)]
+    response: EqualizerResponse,
 }
 
 impl EqualizerBand {
@@ -84,7 +95,11 @@ impl EqualizerBand {
         self.resonance
     }
 
-    /// Return the normalized RBJ peaking EQ with resonance expressed as Q.
+    pub fn response(&self) -> EqualizerResponse {
+        self.response
+    }
+
+    /// Return normalized RBJ EQ coefficients with resonance expressed as Q.
     pub fn biquad_coefficients(&self, rate_hz: f64) -> Result<BiquadCoefficients, Error> {
         if !rate_hz.is_finite() || !(0.0 < self.frequency_hz && self.frequency_hz < rate_hz / 2.0) {
             return Err(invalid("EQ frequency must lie strictly below Nyquist"));
@@ -97,6 +112,24 @@ impl EqualizerBand {
         }
         let omega = std::f64::consts::TAU * (self.frequency_hz / rate_hz);
         let alpha = (omega.sin() / 2.0) / self.resonance;
+        if self.response != EqualizerResponse::Peaking {
+            let direction = if self.response == EqualizerResponse::LowShelf {
+                1.0
+            } else {
+                -1.0
+            };
+            let cosine = direction * omega.cos();
+            let (plus, minus) = (gain + 1.0, gain - 1.0);
+            let beta = 2.0 * gain.sqrt() * alpha;
+            let a0 = plus + minus * cosine + beta;
+            return Ok(BiquadCoefficients {
+                b0: quantity::finite(gain * (plus - minus * cosine + beta) / a0)?,
+                b1: quantity::finite(2.0 * direction * gain * (minus - plus * cosine) / a0)?,
+                b2: quantity::finite(gain * (plus - minus * cosine - beta) / a0)?,
+                a1: quantity::finite(-2.0 * direction * (minus + plus * cosine) / a0)?,
+                a2: quantity::finite((plus + minus * cosine - beta) / a0)?,
+            });
+        }
         let a0 = 1.0 + alpha / gain;
         let b1 = quantity::finite(-2.0 * omega.cos() / a0)?;
         Ok(BiquadCoefficients {
