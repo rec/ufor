@@ -109,31 +109,48 @@ class EqualizerBand(_ProcessingDeclaration):
             )
         return self
 
-    def biquad_coefficients(self, rate_hz: float) -> 'BiquadCoefficients':
-        """Return normalized RBJ EQ coefficients at the requested sample rate."""
-        if not isfinite(rate_hz) or not 0 < self.frequency_hz < rate_hz / 2:
+    def biquad_coefficients(
+        self,
+        rate_hz: float,
+        *,
+        frequency_hz: float | None = None,
+        gain_db: float | None = None,
+        width: float | None = None,
+    ) -> 'BiquadCoefficients':
+        """Return normalized RBJ coefficients, using resolved settings if supplied."""
+        frequency_hz = self.frequency_hz if frequency_hz is None else frequency_hz
+        gain_db = self.gain_db if gain_db is None else gain_db
+        if width is None:
+            width = (
+                self.bandwidth_octaves
+                if self.bandwidth_octaves is not None
+                else self.resonance
+            )
+        assert width is not None
+        if not isfinite(rate_hz) or not 0 < frequency_hz < rate_hz / 2:
             raise ValueError('EQ frequency must lie strictly below Nyquist')
+        if not isfinite(width) or width <= 0:
+            raise ValueError('EQ width must be finite and positive')
         try:
-            gain = 10 ** (self.gain_db / 40)
+            gain = 10 ** (gain_db / 40)
         except OverflowError:
             raise ValueError(
                 'EQ gain cannot be represented by finite coefficients'
             ) from None
-        if not gain:
+        if not gain or not isfinite(gain):
             raise ValueError('EQ gain cannot be represented by finite coefficients')
-        omega = 2 * pi * (self.frequency_hz / rate_hz)
+        omega = 2 * pi * (frequency_hz / rate_hz)
         sine = sin(omega)
         if self.bandwidth_octaves is not None:
             try:
                 warp = omega / sine if omega else 1
-                alpha = sine * sinh(log(2) / 2 * self.bandwidth_octaves * warp)
+                alpha = sine * sinh(log(2) / 2 * width * warp)
             except OverflowError:
                 raise ValueError(
                     'EQ width cannot be represented by finite coefficients'
                 ) from None
         else:
-            assert self.resonance is not None
-            alpha = (sine / 2) / self.resonance
+            alpha = (sine / 2) / width
         if not isfinite(alpha):
             raise ValueError('EQ width cannot be represented by finite coefficients')
         if self.response != EqualizerResponse.peaking:
@@ -142,6 +159,10 @@ class EqualizerBand(_ProcessingDeclaration):
             plus, minus = gain + 1, gain - 1
             beta = 2 * gain**0.5 * alpha
             a0 = plus + minus * cosine + beta
+            if not a0 or not isfinite(a0):
+                raise ValueError(
+                    'EQ shelf cannot be represented by finite coefficients'
+                )
             return BiquadCoefficients(
                 b0=gain * (plus - minus * cosine + beta) / a0,
                 b1=2 * direction * gain * (minus - plus * cosine) / a0,

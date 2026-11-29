@@ -80,6 +80,14 @@ def test_eq_octave_width_matches_the_digital_q_at_each_center(
     assert by_octaves.biquad_coefficients(rate).model_dump() == pytest.approx(
         by_q.biquad_coefficients(rate).model_dump(), abs=1e-14
     )
+    template = by_octaves.model_copy(
+        update={'frequency_hz': 400, 'gain_db': -3, 'bandwidth_octaves': 2}
+    )
+    assert template.biquad_coefficients(
+        rate, frequency_hz=frequency, gain_db=9, width=bandwidth
+    ) == by_octaves.biquad_coefficients(rate)
+    with pytest.raises(ValueError, match='width'):
+        template.biquad_coefficients(rate, width=0)
 
 
 @pytest.mark.parametrize('fields', [{}, {'resonance': 1, 'bandwidth_octaves': 1}])
