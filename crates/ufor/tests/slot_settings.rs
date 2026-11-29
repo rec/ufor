@@ -287,6 +287,58 @@ fn sampler_layers_match_shared_spatial_bounds() {
 }
 
 #[test]
+fn toml_sampler_slots_keep_authored_generator_order_and_explicit_clears() {
+    let text = r#"
+kind = "sample_instrument"
+[[slices]]
+name = "audio"
+asset = "clip"
+end_frame = 16
+[[groups]]
+name = "kit"
+[groups.envelope]
+segments = [{duration = "1/3 s", to = 1}]
+[groups.envelfos.z-held]
+kind = "envelope"
+segments = [{}]
+[groups.envelfos.a-held]
+kind = "envelope"
+segments = [{}]
+[[slots]]
+name = "voice"
+group = "kit"
+slice = "audio"
+envelope = false
+[slots.mapping]
+lowest_key = 60
+highest_key = 72
+reference_pitch_hz = 440
+[slots.playback]
+start_delay_seconds = "1/100000 s"
+"#;
+    let limits = PreparationLimits::default();
+    let prepared = codec::parse_sample_slots(text, Format::Toml, limits).unwrap();
+    let resolved = prepared.settings().values().next().unwrap();
+    let sound = serde_json::to_string(&resolved.settings).unwrap();
+    let sound = codec::parse_sound_settings(&sound, Format::Json, limits).unwrap();
+    assert!(sound.envelope().is_none());
+    let names: Vec<_> = sound
+        .envelfos()
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(names, ["z-held", "a-held"]);
+    assert_eq!(
+        prepared
+            .playback("voice")
+            .unwrap()
+            .delay_frames(0.into(), 48000)
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
 fn sampler_layers_reject_conflicting_filters_and_uncovered_keys() {
     let filter = json!({"name": "tone", "response": "lowpass", "cutoff_hz": 1000});
     let body = json!({

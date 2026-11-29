@@ -113,8 +113,8 @@ phase wraps and block boundaries. Both values are in sample-rate units.
 [Portable SoundSettings](rust-sound-settings.md) adds processing declarations,
 base target resolution and contextual validation for the settings body.
 
-`samples::slots::PreparedSlots::from_json` reads the slots and groups
-directly from an authored sampler body. It prepares the eligibility
+`codec::parse_sample_slots` reads the slots and groups directly from an
+authored sampler body in JSON or TOML. It prepares the eligibility
 predicates and resolves each slot's settings and selection with its group.
 It resolves each slot's playback against the instrument defaults and checks
 trigger and loop compatibility against the referenced slice.
@@ -317,11 +317,13 @@ performance seed and voice ID. It preserves an absent pitch and rejects
 arithmetic overflow. The [shared vectors](../conformance/voice-start.json)
 pin both hash domains and the existing EnveLFO graph identity format.
 
-`codec::parse_slot_playback` resolves slot direction and mode overrides against
-instrument defaults. The prepared declaration sums slot and variation delays
-with checked 64-bit rational arithmetic and rounds up once to an output frame.
-JSON preserves totals through `2^64` plays by storing the additional-play
-count. TOML integers use their signed 64-bit format domain.
+`codec::parse_slot_playback` reads slot direction and mode overrides for
+resolution against instrument defaults. `codec::slot_playback_text` writes
+exact delay text and leaves inherited overrides omitted. The prepared
+declaration sums slot and variation delays with checked 64-bit rational
+arithmetic and rounds up once to an output frame. JSON preserves totals
+through `2^64` plays by storing the additional-play count. Use JSON for
+totals above TOML's signed 64-bit integer range.
 
 `codec::parse_sample_score_inventory` prepares the asset inventory directly
 from an authored sampler score in JSON or TOML. It checks the public

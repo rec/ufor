@@ -2,7 +2,7 @@
 use super::crossfade::Crossfade;
 use crate::modulation::Parameter;
 use crate::{error::Error, identifier::Identifier, number::Rational, quantity};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer, ser::SerializeStruct};
 use serde_json::value::RawValue;
 
 /// Combine latched onset crossfades with instrument, slot and variation volume.
@@ -226,6 +226,32 @@ impl Default for SlotPlayback {
     }
 }
 
+impl Serialize for SlotPlayback {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut fields = serializer.serialize_struct(
+            "SlotPlayback",
+            2 + usize::from(self.direction.is_some())
+                + usize::from(self.mode.is_some())
+                + usize::from(self.additional_plays.is_some()),
+        )?;
+        if let Some(direction) = self.direction {
+            fields.serialize_field("direction", &direction)?;
+        }
+        if let Some(mode) = self.mode {
+            fields.serialize_field("mode", &mode)?;
+        }
+        if let Some(additional) = self.additional_plays {
+            match additional.checked_add(1) {
+                Some(total) => fields.serialize_field("play_count", &total)?,
+                None => fields.serialize_field("play_count", &(u128::from(additional) + 1))?,
+            }
+        }
+        fields.serialize_field("start_delay_seconds", &format!("{} s", self.start_delay))?;
+        fields.serialize_field("end_fade_seconds", &self.end_fade_seconds)?;
+        fields.end()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ResolvedSlotPlayback {
     pub playback: Playback,
@@ -235,6 +261,18 @@ pub struct ResolvedSlotPlayback {
 }
 
 impl SlotPlayback {
+    pub(crate) fn check_toml(&self) -> Result<(), Error> {
+        if self
+            .additional_plays
+            .is_some_and(|count| count >= i64::MAX as u64)
+        {
+            return Err(invalid(
+                "TOML cannot represent play_count above 2^63 - 1; use JSON",
+            ));
+        }
+        Ok(())
+    }
+
     pub fn resolve(&self, defaults: Playback) -> Result<ResolvedSlotPlayback, Error> {
         let playback = Playback {
             direction: self.direction.unwrap_or(defaults.direction),

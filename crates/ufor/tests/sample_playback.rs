@@ -267,3 +267,28 @@ fn slot_playback_resolves_overrides_and_rounds_the_combined_delay_once() {
         assert!(codec::parse_slot_playback(raw, Format::Json).is_err());
     }
 }
+
+#[test]
+fn slot_playback_writes_exact_delays_and_preserves_inherited_overrides() {
+    assert!(codec::parse_slot_playback("start_delay_seconds = nan", Format::Toml).is_err());
+    let raw = r#"{"start_delay_seconds":"9007199254740993/9007199254740994 s","play_count":9223372036854775807}"#;
+    let slot = codec::parse_slot_playback(raw, Format::Json).unwrap();
+    for format in [Format::Json, Format::Toml] {
+        let output = codec::slot_playback_text(&slot, format).unwrap();
+        assert_eq!(codec::parse_slot_playback(&output, format).unwrap(), slot);
+        assert!(!output.contains("direction"));
+        assert!(!output.contains("mode"));
+    }
+    for total in [9223372036854775808_u128, 18446744073709551616] {
+        let raw = format!(r#"{{"play_count":{total}}}"#);
+        let slot = codec::parse_slot_playback(&raw, Format::Json).unwrap();
+        let output = codec::slot_playback_text(&slot, Format::Json).unwrap();
+        assert!(output.contains(&total.to_string()));
+        assert_eq!(
+            codec::parse_slot_playback(&output, Format::Json).unwrap(),
+            slot
+        );
+        let error = codec::slot_playback_text(&slot, Format::Toml).unwrap_err();
+        assert!(error.to_string().contains("use JSON"));
+    }
+}

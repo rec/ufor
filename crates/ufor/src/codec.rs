@@ -24,6 +24,7 @@ use crate::samples::eligibility::{Context as EligibilityContext, Eligibility, Vo
 use crate::samples::playback::{Mapping, Playback, Slice, SlotPlayback};
 use crate::samples::processing::{ResolvedTarget, SoundSettings};
 use crate::samples::selection::{Sequence, TakeSelector};
+use crate::samples::slots::PreparedSlots;
 use crate::samples::variation::Variation;
 use crate::samples::{assets::Inventory, crossfade::Crossfade};
 use crate::scale::Scale;
@@ -251,6 +252,25 @@ pub fn parse_sample_score_inventory(
     Inventory::decode_score(parse_value(text, format)?, limits)
 }
 
+/// Prepare slot inheritance, eligibility and playback from an authored sampler body.
+pub fn parse_sample_slots(
+    text: &str,
+    format: Format,
+    limits: PreparationLimits,
+) -> Result<PreparedSlots, Error> {
+    match format {
+        Format::Json => PreparedSlots::from_json(text, limits),
+        Format::Toml => {
+            parse_value(text, format)?;
+            let ordered: toml::Value =
+                toml::from_str(text).map_err(|error| Error::Invalid(error.to_string()))?;
+            let json = serde_json::to_string(&ordered)
+                .map_err(|error| Error::Invalid(error.to_string()))?;
+            PreparedSlots::decode(&json, limits)
+        }
+    }
+}
+
 pub fn parse_sample_mapping(text: &str, format: Format) -> Result<Mapping, Error> {
     serde_json::from_value(parse_value(text, format)?)
         .map_err(|error| Error::Invalid(error.to_string()))
@@ -402,6 +422,13 @@ pub fn parse_slot_playback(text: &str, format: Format) -> Result<SlotPlayback, E
         }
     };
     serde_json::from_str(text).map_err(|error| Error::Invalid(error.to_string()))
+}
+
+pub fn slot_playback_text(value: &SlotPlayback, format: Format) -> Result<String, Error> {
+    if matches!(format, Format::Toml) {
+        value.check_toml()?;
+    }
+    write(value, format)
 }
 
 pub fn tempo_map_text(value: &TempoMap, format: Format) -> Result<String, Error> {
@@ -586,6 +613,10 @@ pub fn parse_value(text: &str, format: Format) -> Result<Value, Error> {
         match item {
             Value::Array(values) => pending.extend(values.iter().map(|v| (v, depth + 1))),
             Value::Object(values) => pending.extend(values.values().map(|v| (v, depth + 1))),
+            // TOML has no null literal. The JSON conversion uses null for nonfinite floats.
+            Value::Null if matches!(format, Format::Toml) => {
+                return Err(Error::Invalid("TOML numbers must be finite".into()));
+            }
             _ => (),
         }
     }
