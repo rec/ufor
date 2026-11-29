@@ -6,7 +6,46 @@ use ufor::envelfo::PreparationLimits;
 use ufor::score::Score;
 use ufor::synth::VoiceSource;
 use ufor::yamaha::dx7::algorithm;
+use ufor::yamaha::tx81z;
 use ufor::yamaha::{FourOperatorAdditionalGlobals, FourOperatorGlobals, FourOperatorModel};
+
+#[test]
+fn tx81z_algorithms_preserve_carriers_and_evaluate_sources_first() {
+    for (number, carriers) in (1..=8).zip([
+        &[1][..],
+        &[1],
+        &[1],
+        &[1],
+        &[1, 3],
+        &[1, 2, 3],
+        &[1, 2, 3],
+        &[1, 2, 3, 4],
+    ]) {
+        let algorithm = tx81z::algorithm(number).unwrap();
+        assert_eq!(algorithm.carriers, carriers);
+        for &(source, destination) in algorithm.edges {
+            assert!(
+                tx81z::OPERATOR_ORDER
+                    .iter()
+                    .position(|&n| n == source)
+                    .unwrap()
+                    < tx81z::OPERATOR_ORDER
+                        .iter()
+                        .position(|&n| n == destination)
+                        .unwrap()
+            );
+        }
+    }
+    assert_eq!(tx81z::algorithm(5).unwrap().edges, &[(4, 3), (2, 1)]);
+    assert_eq!(
+        tx81z::algorithm(6).unwrap().edges,
+        &[(4, 3), (4, 2), (4, 1)]
+    );
+    assert!(tx81z::algorithm(8).unwrap().edges.is_empty());
+    assert_eq!(tx81z::FEEDBACK_OPERATOR, 4);
+    assert!(tx81z::algorithm(0).is_err());
+    assert!(tx81z::algorithm(9).is_err());
+}
 
 #[test]
 fn decodes_aced_reverb_and_foot_assignments() {

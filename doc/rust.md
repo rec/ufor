@@ -190,6 +190,8 @@ including each model's breath pitch-bias range.
 controller pitch and amplitude depths.
 `yamaha::dx7::algorithm` exposes the 32 DX7 topologies in front-panel order,
 including carriers, delayed feedback and current-sample operator order.
+`yamaha::tx81z::algorithm` exposes the eight shared TX81Z and WT11 topologies
+and their fixed operator order and delayed-feedback operator.
 `yamaha::Wt11Voice` exposes validated pitch-envelope and aftertouch fields.
 It can also copy the VCED and ACED operator blocks into TX81Z order while
 retaining the WT11 global fields and original edit buffers.

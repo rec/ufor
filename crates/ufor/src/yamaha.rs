@@ -3,6 +3,7 @@
 pub mod bulk;
 pub mod dx7;
 pub mod performance;
+pub mod tx81z;
 pub mod wt11;
 
 use crate::error::Error;
