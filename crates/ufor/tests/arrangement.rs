@@ -4,7 +4,9 @@ use ufor::{
     codec::{Format, parse_score, score_text},
     envelfo::PreparationLimits,
     error::Error,
+    identifier::Identifier,
     score::Score,
+    time::TickRange,
 };
 
 const CONCERT: &str = include_str!("../../../conformance/composition/concert.toml");
@@ -12,6 +14,152 @@ const DRUMS: &str = include_str!("../../../conformance/composition/mixes/drums.t
 const REHEARSAL: &str = include_str!("../../../conformance/composition/recordings/rehearsal.toml");
 const NOTES: &str = include_str!("../../../conformance/composition/sequences/piano.toml");
 const PIANO: &str = include_str!("../../../conformance/composition/instruments/piano.toml");
+
+#[test]
+fn forwarded_event_windows_use_exact_native_ticks() {
+    let limits = PreparationLimits::default();
+    let notes = parse_score(NOTES, Format::Toml, limits).unwrap();
+    let arrangement = json!({
+        "kind":"arrangement", "name":"forwarded", "title":"Forwarded notes",
+        "timebases":[{"name":"export","rate":{"numerator":96000}}],
+        "outputs":[{
+            "name":"performance",
+            "stream":{"family":"event","timebase":"export","kinds":["trigger","release"]},
+            "binding":{"part":"sequence","output":"performance"}
+        }],
+        "body":{"timebase":"export","parts":[{
+            "name":"sequence","score":{"path":"sequences/piano.toml"}
+        }]}
+    });
+    let Score::Arrangement(arrangement) =
+        parse_score(&arrangement.to_string(), Format::Json, limits).unwrap()
+    else {
+        panic!("expected an arrangement");
+    };
+    let graph = arrangement
+        .resolve_streams("forwarded.toml", limits, |_, _| Ok(("notes.toml", &notes)))
+        .unwrap();
+    let range = |start, end| TickRange::new(start, end).unwrap();
+    let windows = graph.evaluation_windows(range(20, 40), None).unwrap();
+    let port = Identifier::new("performance".into()).unwrap();
+    assert_eq!(windows[&("root/sequence".into(), port)], range(10, 20));
+    assert!(
+        graph
+            .evaluation_windows(range(21, 40), None)
+            .unwrap_err()
+            .to_string()
+            .contains("exact integer tick")
+    );
+    assert!(
+        graph
+            .evaluation_windows(range(20, 960_001), None)
+            .unwrap_err()
+            .to_string()
+            .contains("exceeds output extent")
+    );
+}
+
+#[test]
+fn arrangement_windows_follow_nested_buses_clips_and_control_history() {
+    let limits = PreparationLimits::default();
+    let drums = parse_score(DRUMS, Format::Toml, limits).unwrap();
+    let rehearsal = parse_score(REHEARSAL, Format::Toml, limits).unwrap();
+    let piano = parse_score(PIANO, Format::Toml, limits).unwrap();
+    let notes = parse_score(NOTES, Format::Toml, limits).unwrap();
+    let fade = parse_score(
+        include_str!("../../../examples/automation/gain.toml"),
+        Format::Toml,
+        limits,
+    )
+    .unwrap();
+    let control: Value =
+        serde_json::from_str(include_str!("../../../conformance/control-clips.json")).unwrap();
+    let mut concert = fixture();
+    let stereo = concert["body"]["tracks"][0]["stream"].clone();
+    concert["body"]["buses"] = json!([
+        {"name":"bus", "stream":stereo}, {"name":"master", "stream":stereo}
+    ]);
+    concert["body"]["routes"] = json!([
+        {"source":"mix","destination":"bus"}, {"source":"bus","destination":"master"}
+    ]);
+    concert["outputs"][0]["binding"] = json!({"bus":"master","end":576000});
+    concert["body"]["clips"][0]["timeline_start"] = json!(4800);
+    concert["body"]["clips"][1]["source_start"] = json!(4800);
+    concert["body"]["clips"][2]["source_end"] = json!(576000);
+    concert["body"]["parts"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "name":"fade","score":{"path":"fade.toml"}
+        }));
+    concert["body"]["control_clips"] = json!([{
+        "name":"fade","source":{"part":"fade","output":"control"},
+        "source_start":control["source_interval"][0],
+        "source_end":control["source_interval"][1],
+        "timeline_start":control["timeline_start"]
+    }]);
+    concert["outputs"].as_array_mut().unwrap().push(json!({
+        "name":"empty","stream":stereo,"binding":{"bus":"master","start":575999}
+    }));
+    let Score::Arrangement(concert) =
+        parse_score(&concert.to_string(), Format::Json, limits).unwrap()
+    else {
+        panic!("expected an arrangement");
+    };
+    let resolved = concert
+        .resolve_streams("concert.toml", limits, |origin, reference| {
+            match (origin, reference.path()) {
+                ("concert.toml", Some("mixes/drums.toml")) => Ok(("mixes/drums.toml", &drums)),
+                ("concert.toml", Some("recordings/rehearsal.toml"))
+                | ("mixes/drums.toml", Some("../recordings/rehearsal.toml")) => {
+                    Ok(("recordings/rehearsal.toml", &rehearsal))
+                }
+                ("concert.toml", Some("sequences/piano.toml")) => {
+                    Ok(("sequences/piano.toml", &notes))
+                }
+                ("concert.toml", Some("instruments/piano.toml")) => {
+                    Ok(("instruments/piano.toml", &piano))
+                }
+                ("concert.toml", Some("fade.toml")) => Ok(("fade.toml", &fade)),
+                _ => Err(Error::Invalid("missing reference".into())),
+            }
+        })
+        .unwrap();
+    let main = Identifier::new("main".into()).unwrap();
+    let select = Some(std::slice::from_ref(&main));
+    let range = |start, end| TickRange::new(start, end).unwrap();
+    let short = range(48, control["requested_timeline"][1].as_i64().unwrap());
+    let windows = resolved.evaluation_windows(short, select).unwrap();
+    let key = |path: &str, name: &str| (path.to_owned(), Identifier::new(name.to_owned()).unwrap());
+    assert_eq!(windows[&key("root", "main")], short);
+    assert_eq!(windows[&key("root/rehearsal", "desk")], range(0, 91_200));
+    assert_eq!(
+        windows[&key("root/drums/take", "desk")],
+        range(4_848, 100_800)
+    );
+    let [start, end]: [i64; 2] =
+        serde_json::from_value(control["requested_source"].clone()).unwrap();
+    assert_eq!(windows[&key("root/fade", "control")], range(start, end));
+    let long = resolved
+        .evaluation_windows(range(0, 576_000), select)
+        .unwrap();
+    assert_eq!(long[&key("root/piano", "audio")], range(0, 576_000));
+    assert_eq!(long[&key("root/rehearsal", "desk")], range(0, 480_000));
+    assert!(
+        resolved
+            .evaluation_windows(short, None)
+            .unwrap_err()
+            .to_string()
+            .contains("exceeds output extent")
+    );
+    assert!(
+        resolved
+            .evaluation_windows(range(0, 49), select)
+            .unwrap_err()
+            .to_string()
+            .contains("exact integer tick")
+    );
+}
 
 #[test]
 fn resolved_concert_checks_nested_sources_and_performance_clocks() {

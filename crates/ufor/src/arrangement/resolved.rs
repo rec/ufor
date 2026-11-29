@@ -1,17 +1,22 @@
 use super::{
     ArrangementScore, PartScore, invalid,
-    ports::{LightStream, OutputBinding, Stream},
+    ports::{LightStream, MixBinding, OutputBinding, Stream},
 };
 use crate::{
+    automation::{
+        AutomationScore,
+        placement::{ControlClip, Placement},
+    },
     envelfo::{PreparationLimits, ScoreReference},
     error::Error,
     events::StoredEvent,
     identifier::Identifier,
+    interface::OutputSelection,
     recording::{self, RecordingScore},
     score::Score,
     sequence::EventStream,
     synth::score::{AudioOutput, AudioStream, PerformanceInput},
-    time::{Rate, Timebase, convert_exact_distance},
+    time::{Rate, TickRange, Timebase, convert_exact_distance},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,18 +31,59 @@ impl ArrangementScore {
         &'a self,
         identity: &'a str,
         limits: PreparationLimits,
-        mut resolve: impl FnMut(&str, &ScoreReference) -> Result<(&'a str, &'a Score), Error>,
+        resolve: impl FnMut(&str, &ScoreReference) -> Result<(&'a str, &'a Score), Error>,
     ) -> Result<(), Error> {
+        self.resolve_streams(identity, limits, resolve).map(|_| ())
+    }
+
+    /// Resolve child scores once for stream validation and subsequent window requests.
+    ///
+    /// The resolver follows the same identity and integrity contract as
+    /// [Self::validate_resolved_streams].
+    pub fn resolve_streams<'a>(
+        &'a self,
+        identity: &'a str,
+        limits: PreparationLimits,
+        resolve: impl FnMut(&str, &ScoreReference) -> Result<(&'a str, &'a Score), Error>,
+    ) -> Result<ResolvedArrangement<'a>, Error> {
         let mut context = Resolution {
-            resolve: &mut resolve,
+            resolve,
             ancestry: vec![identity],
             remaining: limits
                 .max_records()
                 .checked_sub(1)
                 .ok_or(Error::Limit("resolved arrangement parts"))?,
         };
-        context.arrangement(self, identity, self.name(), 0)?;
-        Ok(())
+        context
+            .arrangement(self, identity, "root", 0)
+            .map(ResolvedArrangement)
+    }
+}
+
+/// A resolved arrangement stream graph that can serve multiple requests.
+pub struct ResolvedArrangement<'a>(Ports<'a>);
+
+impl ResolvedArrangement<'_> {
+    /// Request native tick windows for selected public outputs or all outputs.
+    ///
+    /// Keys identify an instance path and a public output. Repeated requests
+    /// for an output are reported as one enclosing window. Clip intersections
+    /// are propagated individually so gaps do not request unrelated sources.
+    pub fn evaluation_windows(
+        &self,
+        window: TickRange,
+        outputs: Option<&[Identifier]>,
+    ) -> Result<BTreeMap<(String, Identifier), TickRange>, Error> {
+        if window.start() < 0 {
+            return Err(invalid("evaluation requires a nonnegative interval"));
+        }
+        let mut requests = BTreeMap::new();
+        let mut request = |name: &Identifier| self.0.request("root", name, window, &mut requests);
+        match outputs {
+            Some(outputs) => outputs.iter().try_for_each(&mut request)?,
+            None => self.0.outputs.keys().copied().try_for_each(&mut request)?,
+        };
+        Ok(requests)
     }
 }
 
@@ -145,7 +191,7 @@ where
                 rate,
             };
             source.contract.check(destination, false)?;
-            let (start, end) = source.extent;
+            let (start, end) = source.extent(&children[&clip.source.part], path)?;
             if clip.source_start < start || end.is_some_and(|end| clip.source_end > end) {
                 return Err(invalid(format!(
                     "{path}/{}: clip exceeds source extent",
@@ -171,7 +217,7 @@ where
         let mut outputs = BTreeMap::new();
         for output in score.outputs() {
             let contract = Contract::new(&output.stream, rate);
-            let (extent, events) = match &output.binding {
+            let (evaluation, events) = match &output.binding {
                 OutputBinding::Part(binding) => {
                     let child = children[&binding.part].output(&binding.output, path)?;
                     child.contract.check(contract, child.events.is_some())?;
@@ -182,7 +228,7 @@ where
                         }
                         events.rates.push(rate);
                     }
-                    (child.extent, events)
+                    (Evaluation::Forward(binding), events)
                 }
                 OutputBinding::Mix(binding) => {
                     let source = binding
@@ -191,9 +237,12 @@ where
                         .or(binding.bus.as_ref())
                         .expect("validated mix source");
                     (
-                        (
-                            binding.start.unwrap_or(0),
-                            binding.end.or(Some(mix_ends[source])),
+                        Evaluation::Mix(
+                            binding,
+                            (
+                                binding.start.unwrap_or(0),
+                                binding.end.or(Some(mix_ends[source])),
+                            ),
                         ),
                         None,
                     )
@@ -203,12 +252,35 @@ where
                 &output.name,
                 Output {
                     contract,
-                    extent,
+                    evaluation,
                     events,
                 },
             );
         }
-        Ok(Ports { inputs, outputs })
+        let controls = score
+            .body()
+            .control_clips
+            .iter()
+            .map(|clip| {
+                let source = clip.source();
+                let Body::Automation(automation) = children[&source.part].body else {
+                    return Err(invalid(format!(
+                        "{path}/{}: source is not automation",
+                        clip.name().as_str()
+                    )));
+                };
+                Ok((clip, clip.prepare(automation, score.timebase())?))
+            })
+            .collect::<Result<_, Error>>()?;
+        Ok(Ports {
+            inputs,
+            outputs,
+            body: Body::Arrangement {
+                score,
+                children,
+                controls,
+            },
+        })
     }
 
     fn part(
@@ -239,7 +311,7 @@ where
                                 stream: StreamRef::Event(&output.stream),
                                 rate,
                             },
-                            extent: (0, None),
+                            evaluation: Evaluation::Leaf((body.start(), Some(body.end()))),
                             events: Some(EventPositions {
                                 events: body.events(),
                                 rates: vec![rate],
@@ -251,7 +323,10 @@ where
             }
             Score::Automation(score) => {
                 let output = score.output();
-                let mut ports = Ports::default();
+                let mut ports = Ports {
+                    body: Body::Automation(score),
+                    ..Ports::default()
+                };
                 ports.outputs.insert(
                     &output.name,
                     Output {
@@ -259,7 +334,7 @@ where
                             stream: StreamRef::Control,
                             rate: score.timebase().rate(),
                         },
-                        extent: (0, None),
+                        evaluation: Evaluation::Leaf((0, None)),
                         events: None,
                     },
                 );
@@ -279,6 +354,19 @@ where
 struct Ports<'a> {
     inputs: BTreeMap<&'a Identifier, Input<'a>>,
     outputs: BTreeMap<&'a Identifier, Output<'a>>,
+    body: Body<'a>,
+}
+
+#[derive(Default)]
+enum Body<'a> {
+    #[default]
+    Leaf,
+    Automation(&'a AutomationScore),
+    Arrangement {
+        score: &'a ArrangementScore,
+        children: BTreeMap<&'a Identifier, Ports<'a>>,
+        controls: Vec<(&'a ControlClip, Placement)>,
+    },
 }
 
 impl<'a> Ports<'a> {
@@ -293,6 +381,107 @@ impl<'a> Ports<'a> {
             .get(name)
             .ok_or_else(|| invalid(format!("{path}: unknown public output {}", name.as_str())))
     }
+
+    fn request(
+        &self,
+        path: &str,
+        name: &Identifier,
+        window: TickRange,
+        requests: &mut BTreeMap<(String, Identifier), TickRange>,
+    ) -> Result<(), Error> {
+        let port = self.output(name, path)?;
+        if !matches!(self.body, Body::Automation(_)) {
+            let (start, end) = port.extent(self, path)?;
+            if window.start() < start || end.is_some_and(|end| window.end() > end) {
+                return Err(invalid(format!(
+                    "{path}.{}: request exceeds output extent",
+                    name.as_str()
+                )));
+            }
+        }
+        let request = requests
+            .entry((path.into(), name.clone()))
+            .or_insert(window);
+        *request = TickRange::new(
+            request.start().min(window.start()),
+            request.end().max(window.end()),
+        )?;
+
+        let Body::Arrangement {
+            score,
+            children,
+            controls,
+        } = &self.body
+        else {
+            return Ok(());
+        };
+        match &port.evaluation {
+            Evaluation::Leaf(_) => unreachable!("arrangements export forwarded or mix outputs"),
+            Evaluation::Forward(selection) => {
+                let child = &children[&selection.part];
+                let child_path = format!("{path}/{}", selection.part.as_str());
+                let source = child.output(&selection.output, &child_path)?;
+                let convert = |tick| exact_tick(tick, port.contract.rate, source.contract.rate);
+                let native_window =
+                    TickRange::new(convert(window.start())?, convert(window.end())?)?;
+                child.request(&child_path, &selection.output, native_window, requests)?;
+            }
+            Evaluation::Mix(mix, _) => {
+                let source = mix
+                    .track
+                    .as_ref()
+                    .or(mix.bus.as_ref())
+                    .expect("validated mix source");
+                let mut relevant = BTreeSet::from([source]);
+                for bus in score.body().bus_order().iter().rev() {
+                    if relevant.contains(bus) {
+                        relevant.extend(
+                            score
+                                .body()
+                                .routes
+                                .iter()
+                                .filter(|route| route.destination == *bus)
+                                .map(|route| &route.source),
+                        );
+                    }
+                }
+                for clip in &score.body().clips {
+                    if !relevant.contains(&clip.track) {
+                        continue;
+                    }
+                    let start = window.start().max(clip.timeline_start);
+                    let timeline_end = clip.timeline_start + (clip.source_end - clip.source_start);
+                    let end = window.end().min(timeline_end);
+                    if start < end {
+                        let native_window = TickRange::new(
+                            clip.source_start + (start - clip.timeline_start),
+                            clip.source_start + (end - clip.timeline_start),
+                        )?;
+                        let child_path = format!("{path}/{}", clip.source.part.as_str());
+                        children[&clip.source.part].request(
+                            &child_path,
+                            &clip.source.output,
+                            native_window,
+                            requests,
+                        )?;
+                    }
+                }
+                for (clip, placement) in controls {
+                    if let Some(native_window) = placement.source_request(window)? {
+                        let source = clip.source();
+                        let child_path = format!("{path}/{}", source.part.as_str());
+                        children[&source.part].request(
+                            &child_path,
+                            &source.output,
+                            native_window,
+                            requests,
+                        )?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 struct Input<'a> {
@@ -302,8 +491,34 @@ struct Input<'a> {
 
 struct Output<'a> {
     contract: Contract<'a>,
-    extent: (i64, Option<i64>),
+    evaluation: Evaluation<'a>,
     events: Option<EventPositions<'a>>,
+}
+
+impl Output<'_> {
+    fn extent(&self, node: &Ports<'_>, path: &str) -> Result<Extent, Error> {
+        match self.evaluation {
+            Evaluation::Leaf(extent) | Evaluation::Mix(_, extent) => Ok(extent),
+            Evaluation::Forward(selection) => {
+                let Body::Arrangement { children, .. } = &node.body else {
+                    unreachable!("only arrangements forward scores")
+                };
+                let child = &children[&selection.part];
+                let source = child.output(&selection.output, path)?;
+                let (start, end) = source.extent(child, path)?;
+                let convert = |tick| exact_tick(tick, source.contract.rate, self.contract.rate);
+                Ok((convert(start)?, end.map(convert).transpose()?))
+            }
+        }
+    }
+}
+
+type Extent = (i64, Option<i64>);
+
+enum Evaluation<'a> {
+    Leaf(Extent),
+    Forward(&'a OutputSelection),
+    Mix(&'a MixBinding, Extent),
 }
 
 #[derive(Clone)]
@@ -423,10 +638,11 @@ fn instrument<'a>(
                     stream: StreamRef::Audio(&output.stream),
                     rate: rate(clocks, &output.stream.timebase),
                 },
-                extent: (0, None),
+                evaluation: Evaluation::Leaf((0, None)),
                 events: None,
             },
         )]),
+        body: Body::Leaf,
     }
 }
 
@@ -445,9 +661,26 @@ fn recording(score: &RecordingScore) -> Ports<'_> {
                 &stream.timebase,
                 (0, Some(track.end)),
             ),
-            (recording::OutputStream::Events(stream), recording::Stream::Events(_)) => {
-                (StreamRef::Event(stream), &stream.timebase, (0, None))
-            }
+            (recording::OutputStream::Events(stream), recording::Stream::Events(track)) => (
+                StreamRef::Event(stream),
+                &stream.timebase,
+                (
+                    track
+                        .fragments
+                        .iter()
+                        .filter_map(|fragment| fragment.start)
+                        .min()
+                        .unwrap_or(0),
+                    Some(
+                        track
+                            .fragments
+                            .iter()
+                            .filter_map(|fragment| fragment.end)
+                            .max()
+                            .unwrap_or(0),
+                    ),
+                ),
+            ),
             _ => unreachable!("validated recording stream family"),
         };
         ports.outputs.insert(
@@ -457,7 +690,7 @@ fn recording(score: &RecordingScore) -> Ports<'_> {
                     stream,
                     rate: rate(score.timebases(), clock),
                 },
-                extent,
+                evaluation: Evaluation::Leaf(extent),
                 events: None,
             },
         );
