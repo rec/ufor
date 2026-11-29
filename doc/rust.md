@@ -30,7 +30,7 @@ declarations.
 | `arpeggiator` | JSON/TOML score, typed banks and ranks, exact rhythm declarations, pitch transforms, and grammar expansion |
 | `broadcast` | JSON/TOML score, source and timing declarations, provisional sections, and as-aired observations |
 | `binding` | JSON/TOML host-adapter score, numeric and enum parameter maps, and stream/control declarations |
-| `animation` | Standalone RGB effect declarations, envelope curves, and LFO definitions |
+| `animation` | JSON/TOML score, typed composition operations, RGB effects, envelope and LFO controls, and public light layout |
 
 ## Preparation and evaluation APIs
 
@@ -39,8 +39,13 @@ effect declarations as JSON or TOML. The Rust types preserve the effect
 family, validate RGB bytes and effect-specific domains, and normalize portable
 frequency, time, pixel, and frame quantities. The
 [shared defaults](../conformance/lights/effect-defaults.json) can be refreshed
-with `uv run python schema/generate_light_effect_defaults.py`. Animation score
-composition and effect rendering are separate layers.
+with `uv run python schema/generate_light_effect_defaults.py`.
+
+Animation scores validate cue timing, local part and control references,
+public light contracts, and numeric parameter bounds. Inline animation
+parts use the same versioned codec and relative references as arrangements.
+Resolved light composition, frame evaluation, and host effect rendering
+are separate layers.
 
 `codec::parse_captured_phrase` reads arpeggiator source material in JSON or
 TOML. It retains original event order, note identities, control entry state,

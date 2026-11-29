@@ -6,19 +6,17 @@ pub use resolved::{EventDelivery, ResolvedArrangement};
 
 use crate::{
     automation::placement::ControlClip,
-    codec::{self, Format},
-    envelfo::{PreparationLimits, ScoreReference},
+    envelfo::PreparationLimits,
     error::Error,
     graph::dependency_order,
     identifier::Identifier,
     interface::{
-        InputSelection, OutputSelection, ParameterExport, ParameterValue,
+        InputSelection, OutputSelection, ParameterExport, decode_part, parts_to_toml,
         validate_parameter_exports,
     },
     musical::header,
     quantity,
     samples::routing::check_layout,
-    score::Score,
     synth::score::AudioStream,
     time::Timebase,
 };
@@ -26,6 +24,8 @@ use ports::{Input, Output, OutputBinding, Stream};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, value::RawValue};
 use std::collections::{BTreeMap, BTreeSet};
+
+pub use crate::interface::{Part, PartScore};
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(transparent)]
@@ -74,19 +74,7 @@ impl ArrangementScore {
     }
 
     pub(crate) fn to_toml(&self) -> Result<toml::Value, Error> {
-        let mut document = serde_json::to_value(self).map_err(serde_error)?;
-        let parts = document["body"]["parts"]
-            .as_array_mut()
-            .expect("serialized arrangement parts");
-        for (wire, part) in parts.iter_mut().zip(&self.body().parts) {
-            if let PartScore::Inline(score) = &part.score {
-                let text = codec::score_text(score, Format::Toml)?;
-                let score: toml::Value =
-                    toml::from_str(&text).map_err(|error| invalid(error.to_string()))?;
-                wire["score"] = serde_json::to_value(score).map_err(serde_error)?;
-            }
-        }
-        codec::toml_value(document, false)
+        parts_to_toml(self, &self.body().parts)
     }
 }
 
@@ -96,22 +84,6 @@ impl<'de> Deserialize<'de> for ArrangementScore {
             .prepare(PreparationLimits::default())
             .map_err(serde::de::Error::custom)
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(untagged)]
-pub enum PartScore {
-    Reference(ScoreReference),
-    Inline(Box<Score>),
-}
-
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Part<T = PartScore> {
-    pub name: Identifier,
-    pub score: T,
-    #[serde(default)]
-    pub parameters: BTreeMap<Identifier, ParameterValue>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -322,18 +294,7 @@ impl<T> ScoreWire<T> {
         let parts = body
             .parts
             .into_iter()
-            .map(|part| {
-                for value in part.parameters.values() {
-                    if let ParameterValue::Number(value) = value {
-                        quantity::finite(*value)?;
-                    }
-                }
-                Ok(Part {
-                    name: part.name,
-                    score: decode(part.score)?,
-                    parameters: part.parameters,
-                })
-            })
+            .map(|part| part.prepare(&decode))
             .collect::<Result<Vec<_>, Error>>()?;
         Ok(ArrangementScore(ScoreWire {
             format: self.format,
@@ -545,23 +506,6 @@ fn names<'a>(
         }
     }
     Ok(distinct)
-}
-
-fn decode_part(text: &str, limits: PreparationLimits) -> Result<PartScore, Error> {
-    #[derive(Deserialize)]
-    struct Kind {
-        kind: Option<String>,
-    }
-    let shape: Kind = serde_json::from_str(text).map_err(serde_error)?;
-    if shape.kind.is_some() {
-        codec::parse_score(text, Format::Json, limits)
-            .map(Box::new)
-            .map(PartScore::Inline)
-    } else {
-        serde_json::from_str(text)
-            .map(PartScore::Reference)
-            .map_err(serde_error)
-    }
 }
 
 fn serde_error(error: serde_json::Error) -> Error {

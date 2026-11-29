@@ -6,6 +6,7 @@ use crate::binding::{BindingScore, ScoreWire as BindingScoreWire};
 use crate::broadcast::{BroadcastScore, ScoreWire as BroadcastScoreWire};
 use crate::envelfo::{self, EnvelfoScore, PreparationLimits};
 use crate::fixture::{FixtureScore, ScoreWire as FixtureScoreWire};
+use crate::light_animation::{AnimationScore, ScoreWire as AnimationScoreWire};
 use crate::musical::{OscillatorScore, ScaleScore, TuningScore};
 use crate::performance_binding::PerformanceBindingScore;
 use crate::preset::{PresetScore, ScoreWire as PresetScoreWire};
@@ -35,6 +36,7 @@ pub enum Score {
     Arpeggiator(Box<ArpeggiatorScore>),
     Broadcast(Box<BroadcastScore>),
     Binding(Box<BindingScore>),
+    Animation(Box<AnimationScore>),
 }
 impl Score {
     pub fn name(&self) -> &str {
@@ -56,6 +58,7 @@ impl Score {
             Self::Arpeggiator(v) => v.name(),
             Self::Broadcast(v) => v.name(),
             Self::Binding(v) => v.name(),
+            Self::Animation(v) => v.name(),
         }
     }
     pub fn title(&self) -> &str {
@@ -77,6 +80,7 @@ impl Score {
             Self::Arpeggiator(v) => v.title(),
             Self::Broadcast(v) => v.title(),
             Self::Binding(v) => v.title(),
+            Self::Animation(v) => v.title(),
         }
     }
     pub fn tags(&self) -> &[String] {
@@ -98,6 +102,7 @@ impl Score {
             Self::Arpeggiator(v) => v.tags(),
             Self::Broadcast(v) => v.tags(),
             Self::Binding(v) => v.tags(),
+            Self::Animation(v) => v.tags(),
         }
     }
     pub(crate) fn decode<'de, D: Deserializer<'de>>(
@@ -176,6 +181,11 @@ impl Score {
                 .map(Box::new)
                 .map(Self::Binding)
                 .map_err(serde::de::Error::custom),
+            ScoreDefinition::Animation(v) => v
+                .prepare(limits)
+                .map(Box::new)
+                .map(Self::Animation)
+                .map_err(serde::de::Error::custom),
         }
     }
 }
@@ -204,6 +214,7 @@ impl Serialize for Score {
             Self::Arpeggiator(v) => v.serialize(s),
             Self::Broadcast(v) => v.serialize(s),
             Self::Binding(v) => v.serialize(s),
+            Self::Animation(v) => v.serialize(s),
         }
     }
 }
@@ -227,4 +238,5 @@ enum ScoreDefinition {
     Arpeggiator(Box<ArpeggiatorScoreWire>),
     Broadcast(Box<BroadcastScoreWire>),
     Binding(Box<BindingScoreWire>),
+    Animation(Box<AnimationScoreWire>),
 }
