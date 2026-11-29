@@ -6,6 +6,7 @@
 pub mod accidentals;
 pub mod arpeggiator;
 pub mod arpeggiator_capture;
+pub mod arpeggiator_ports;
 pub mod arrangement;
 pub mod assets;
 pub mod audio_features;

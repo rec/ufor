@@ -1,10 +1,12 @@
 //! Captured note material and lossless references into a source event ledger.
 
 use crate::{
-    envelfo::PreparationLimits,
+    envelfo::{Clock, PreparationLimits},
     error::Error,
     events::StoredEvent,
     identifier::Identifier,
+    number::Rational,
+    quantity::{ExactInput, serialize_exact},
     samples::playback::Slice,
     time::{Timebase, deserialize_tick},
 };
@@ -96,6 +98,81 @@ pub struct EntryState {
     pub value: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_event: Option<u64>,
+}
+
+/// One output lifetime selected from a captured source note.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "OccurrenceDefinition")]
+pub struct Occurrence {
+    pub source_capture: Identifier,
+    pub source_note: Identifier,
+    pub bank_revision: u64,
+    pub decision: u64,
+    pub destination: Identifier,
+    pub trigger_id: Identifier,
+    pub clock: Clock,
+    #[serde(serialize_with = "serialize_exact")]
+    pub onset: Rational,
+    #[serde(serialize_with = "serialize_exact")]
+    pub gate_end: Rational,
+    #[serde(serialize_with = "serialize_exact")]
+    pub transposition_cents: Rational,
+}
+
+impl Occurrence {
+    pub fn validate(&self) -> Result<(), Error> {
+        if self.onset < 0.into() || self.gate_end < self.onset {
+            return Err(invalid(
+                "output gate end must be at or after its nonnegative onset",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OccurrenceDefinition {
+    source_capture: Identifier,
+    source_note: Identifier,
+    bank_revision: u64,
+    decision: u64,
+    destination: Identifier,
+    trigger_id: Identifier,
+    clock: Clock,
+    onset: ExactInput,
+    gate_end: ExactInput,
+    #[serde(default = "zero")]
+    transposition_cents: ExactInput,
+}
+
+impl TryFrom<OccurrenceDefinition> for Occurrence {
+    type Error = Error;
+
+    fn try_from(value: OccurrenceDefinition) -> Result<Self, Error> {
+        let unit = match value.clock {
+            Clock::Seconds => "seconds",
+            Clock::Beats => "beats",
+        };
+        let occurrence = Self {
+            source_capture: value.source_capture,
+            source_note: value.source_note,
+            bank_revision: value.bank_revision,
+            decision: value.decision,
+            destination: value.destination,
+            trigger_id: value.trigger_id,
+            clock: value.clock,
+            onset: value.onset.resolve(unit)?,
+            gate_end: value.gate_end.resolve(unit)?,
+            transposition_cents: value.transposition_cents.resolve("cents")?,
+        };
+        occurrence.validate()?;
+        Ok(occurrence)
+    }
+}
+
+fn zero() -> ExactInput {
+    ExactInput::Integer(0)
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]

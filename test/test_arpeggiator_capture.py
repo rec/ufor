@@ -1,4 +1,5 @@
 from fractions import Fraction
+from json import loads
 from pathlib import Path
 
 import pytest
@@ -75,6 +76,22 @@ def test_occurrences_have_distinct_output_identities_for_one_source() -> None:
     assert first.source_note == second.source_note
     assert first.trigger_id != second.trigger_id
     assert first.gate_end < second.onset
+
+
+def test_occurrences_preserve_exact_clock_quantities() -> None:
+    cases = loads(Path('conformance/arpeggiator/ports.json').read_text())
+    for record, expected in zip(
+        cases['occurrences'], cases['resolved_occurrences'], strict=True
+    ):
+        occurrence = Occurrence.model_validate(record)
+        assert [
+            str(occurrence.onset),
+            str(occurrence.gate_end),
+            str(occurrence.transposition_cents),
+        ] == expected
+        assert (
+            Occurrence.model_validate_json(occurrence.model_dump_json()) == occurrence
+        )
 
 
 def test_phrase_rejects_event_references_outside_its_ledger() -> None:

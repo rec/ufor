@@ -1,0 +1,54 @@
+{
+  "controls": [
+    {"port":"gate", "value":"3/2"},
+    {"port":"density", "value":"2/3"},
+    {"port":"transposition", "value":"-12"},
+    {"port":"selection_offset", "value":"-1"},
+    {"port":"transposition", "value":"-9223372036854775808"},
+    {"port":"breath", "value":"1/127"},
+    {"port":"pressure", "value":"1"},
+    {"port":"bend", "value":"-1/8192"}
+  ],
+  "invalid_controls": [
+    {"port":"gate", "value":"-1"},
+    {"port":"gate", "value":0.5},
+    {"port":"gate", "value":"1/2/3"},
+    {"port":"density", "value":"-1"},
+    {"port":"density", "value":"2"},
+    {"port":"other", "value":"1"},
+    {"port":"transposition", "value":"1/2"},
+    {"port":"transposition", "value":"9223372036854775808"},
+    {"port":"selection_offset", "value":"1/2"},
+    {"port":"selection_offset", "value":"9223372036854775808"},
+    {"port":"breath", "value":"-1/100"},
+    {"port":"pressure", "value":"101/100"},
+    {"port":"bend", "value":"-101/100"},
+    {"port":"bend", "value":"101/100"}
+  ],
+  "batch": {
+    "events": [
+      {"at":"1/4", "port":"capture_ready", "index":1, "revision":2},
+      {"at":"1/4", "port":"cycle", "index":1, "revision":2},
+      {"at":"1/4", "port":"step", "index":1, "revision":2},
+      {"at":"1/4", "port":"hit", "index":1, "revision":2}
+    ],
+    "notes": [
+      {"at":"1/4", "port":"note_start", "occurrence":0, "source":"input:0", "key":60, "velocity":100},
+      {"at":"1/2", "port":"note_end", "occurrence":0, "source":"input:0", "key":60, "velocity":20}
+    ],
+    "exhausted":true
+  },
+  "occurrences": [
+    {
+      "source_capture":"held", "source_note":"c", "bank_revision":0,
+      "decision":0, "destination":"midi", "trigger_id":"first", "clock":"beats",
+      "onset":"1/4 beat", "gate_end":"1/2 beat", "transposition_cents":"-3/2 cents"
+    },
+    {
+      "source_capture":"held", "source_note":"c", "bank_revision":0,
+      "decision":1, "destination":"midi", "trigger_id":"second", "clock":"seconds",
+      "onset":"125 ms", "gate_end":"250 ms"
+    }
+  ],
+  "resolved_occurrences": [["1/4", "1/2", "-3/2"], ["1/8", "1/4", "0"]]
+}

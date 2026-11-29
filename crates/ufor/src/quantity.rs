@@ -2,10 +2,33 @@
 use crate::error::Error;
 use crate::expression::evaluate;
 use crate::number::Rational;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serializer};
 
 pub const MAX_RECORDS: usize = 10_000;
 pub const MAX_TEXT: usize = 4096;
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(crate) enum ExactInput {
+    Integer(i64),
+    Text(String),
+}
+
+impl ExactInput {
+    pub(crate) fn resolve(self, unit: &str) -> Result<Rational, Error> {
+        match self {
+            Self::Integer(value) => Ok(value.into()),
+            Self::Text(text) => exact(&text, unit),
+        }
+    }
+}
+
+pub(crate) fn serialize_exact<S: Serializer>(
+    value: &Rational,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_str(value)
+}
 
 pub(crate) fn deserialize_scalar<'de, D: Deserializer<'de>>(
     d: D,
@@ -132,6 +155,7 @@ pub fn exact(text: &str, unit: &str) -> Result<Rational, Error> {
             | "ratio"
             | "ticks"
             | "semitones"
+            | "cents"
             | "pixels"
             | "frames"
             | "per_second"
