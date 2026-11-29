@@ -409,6 +409,12 @@ after each layer. The [shared cases](../conformance/voice-release.json)
 cover deferred releases, duplicate releases, part isolation and threshold
 crossings.
 
+`instrument_trace::LifecycleSnapshot` reads and writes the ordered active
+voices and triggers shared by Python sampler and synth traces. It checks
+decoded snapshots for duplicate voice IDs. `reusable_trigger_index` resolves
+whether a part can reuse a trigger ID after logical release and after all of
+its voices have retired. The index refers to the original trigger order.
+
 `codec::parse_sustain` reads the named sustain control and its positive
 threshold. `Sustain::initially_pressed` checks the resolved unipolar control
 declaration and compares its default to the threshold, including equality.
