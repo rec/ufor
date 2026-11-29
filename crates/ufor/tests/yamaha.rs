@@ -69,6 +69,12 @@ fn dx7_packed_and_unpacked_voices_decode_the_same_fields() {
     for data in [packed.as_slice(), unpacked.as_slice()] {
         let voice = Dx7Voice::new(data).unwrap();
         assert_eq!(voice.operator(1), Ok(expected));
+        let operators = voice.operators().unwrap();
+        assert_eq!(
+            operators.map(|operator| operator.number),
+            [1, 2, 3, 4, 5, 6]
+        );
+        assert_eq!(operators[0], expected);
         assert_eq!(voice.operator(6).unwrap().rates, [0; 4]);
         assert!(voice.operator(0).is_err());
         assert!(voice.operator(7).is_err());

@@ -36,7 +36,7 @@ impl Patch {
     /// Return the first invalid decoded parameter, even when the dump can be stored.
     pub fn parameter_diagnostic(&self) -> Option<String> {
         match self {
-            Self::Dx7(voice) => voice.parameter_diagnostic(),
+            Self::Dx7(voice) => voice.operators().err(),
             Self::Tx81z(voice) => voice.parameter_diagnostic(),
             Self::Wt11(voice) => voice.parameter_diagnostic(),
         }
@@ -201,16 +201,25 @@ impl Dx7Voice {
         Ok(parameters)
     }
 
-    fn parameter_diagnostic(&self) -> Option<String> {
+    /// Validate the algorithm and feedback and decode all six operators.
+    /// Operator envelope values retain their raw wire range for inspection.
+    pub fn operators(&self) -> Result<[Dx7Operator; 6], String> {
         let algorithm = self.algorithm();
         if algorithm > 32 {
-            return Some(format!("DX7 algorithm {algorithm} is outside 1 through 32"));
+            return Err(format!("DX7 algorithm {algorithm} is outside 1 through 32"));
         }
         let feedback = self.feedback();
         if feedback > 7 {
-            return Some(format!("DX7 feedback {feedback} is outside 0 through 7"));
+            return Err(format!("DX7 feedback {feedback} is outside 0 through 7"));
         }
-        (1..=6).find_map(|number| self.operator(number).err())
+        Ok([
+            self.operator(1)?,
+            self.operator(2)?,
+            self.operator(3)?,
+            self.operator(4)?,
+            self.operator(5)?,
+            self.operator(6)?,
+        ])
     }
 }
 
