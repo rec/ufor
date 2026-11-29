@@ -98,8 +98,16 @@ origin of the resolved body. Pass `Library::resolve_reference` to a composition
 resolver to use those origins for nested references. `Library::materialize`
 instantiates Envelfo uses in the selected score and revalidates it. Each use
 keeps the selected entry's identity and digest, including when it selects a
-preset. Hosts provide discovered scores and exact source digests. Directory
-discovery and execution of Python score declarations belong to the host.
+preset.
+
+`library::files::read` loads an explicit `library.toml`, resolves relative
+roots against its directory, and discovers local TOML scores in registration
+and address order. It computes SHA-256 from each file's original bytes. The
+loader skips symlinked entries and Windows directory reparse points. It
+applies discovery, file-count and byte limits alongside the portable score
+limits. Python score files reserve their address and digest. A Python host
+can supply executed declarations through `Library::new`.
+
 `Library::prepare_midi_bindings` resolves a binding's instrument and tuning
 scores and validates MIDI control maps against the instrument declarations.
 The result uses the same `MidiBindings` and `HeldNotes` APIs as the codec

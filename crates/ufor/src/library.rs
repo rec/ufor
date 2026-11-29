@@ -1,5 +1,6 @@
 //! In-memory resolution of authored score libraries supplied by a host.
 
+pub mod files;
 mod materialization;
 mod references;
 
@@ -301,6 +302,9 @@ impl Library {
 
     fn bind(&mut self, index: usize) -> Vec<Dependency> {
         let entry = &self.entries[index];
+        if entry.state == State::Rejected {
+            return Vec::new();
+        }
         let Some(score) = entry.authored() else {
             self.fail(
                 index,
