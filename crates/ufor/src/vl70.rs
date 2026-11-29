@@ -1,6 +1,7 @@
 //! Lossless VL70m dump inspection and relocation.
 
 use crate::error::Error;
+use crate::sysex::{checksum, framed, seven_bit_interior, split};
 
 const MESSAGE_LEN: usize = 174;
 
@@ -48,7 +49,7 @@ impl Vl70Patch {
         if let Some(device) = device_number {
             data[2] = device;
         }
-        data[172] = 0_u8.wrapping_sub(sum_seven_bit(&data[4..172])) & 0x7f;
+        data[172] = checksum(&data[4..172]);
         Ok(Self(data))
     }
 }
@@ -76,34 +77,14 @@ impl Vl70Entry<'_> {
 /// Partition a dump in occurrence order. A new F0 resynchronizes an
 /// unterminated message. Concatenating the entries reproduces the dump.
 pub fn parse_vl70(data: &[u8]) -> Vec<Vl70Entry<'_>> {
-    let mut entries = Vec::new();
-    let mut start = 0;
-    for (index, value) in data.iter().copied().enumerate() {
-        let end = match value {
-            0xf0 if index > start => index,
-            0xf7 => index + 1,
-            _ => continue,
-        };
-        entries.push(Vl70Entry {
-            offset: start,
-            data: &data[start..end],
-        });
-        start = end;
-    }
-    if start < data.len() {
-        entries.push(Vl70Entry {
-            offset: start,
-            data: &data[start..],
-        });
-    }
-    entries
+    split(data, |offset, data| Vl70Entry { offset, data })
 }
 
 fn diagnostic(data: &[u8]) -> Option<&'static str> {
-    if data.first() != Some(&0xf0) || data.last() != Some(&0xf7) {
+    if !framed(data) {
         return Some("missing SysEx framing (F0 ... F7)");
     }
-    if data[1..data.len() - 1].iter().any(|byte| *byte >= 128) {
+    if !seven_bit_interior(data) {
         return Some("SysEx interior contains non-seven-bit data");
     }
     if data.len() != MESSAGE_LEN {
@@ -121,12 +102,8 @@ fn diagnostic(data: &[u8]) -> Option<&'static str> {
     if data[8] > 63 {
         return Some("source slot is outside the supported range 0–63");
     }
-    if sum_seven_bit(&data[4..173]) != 0 {
+    if data[172] != checksum(&data[4..172]) {
         return Some("invalid VL70m checksum");
     }
     None
-}
-
-fn sum_seven_bit(bytes: &[u8]) -> u8 {
-    bytes.iter().copied().fold(0, u8::wrapping_add) & 0x7f
 }

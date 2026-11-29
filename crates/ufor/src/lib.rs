@@ -51,6 +51,7 @@ pub mod sequence;
 pub mod slideshow;
 pub mod synth;
 pub mod synth_pitch;
+mod sysex;
 pub mod time;
 pub mod tuning;
 pub mod units;
