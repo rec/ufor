@@ -1,6 +1,6 @@
 //! Literal score selection by library, name, tags, and address.
 
-use crate::error::Error;
+use crate::{error::Error, musical::whitespace};
 use std::{collections::BTreeSet, fmt, str::FromStr};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -127,11 +127,7 @@ impl fmt::Display for ScoreSelector {
     }
 }
 
-fn whitespace(c: char) -> bool {
-    c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
-}
-
-fn validate_name(value: &str, score: bool) -> Result<(), Error> {
+pub(crate) fn validate_name(value: &str, score: bool) -> Result<(), Error> {
     if value.is_empty()
         || value.trim_matches(whitespace) != value
         || value.contains([':', '#', '/'])
@@ -142,7 +138,7 @@ fn validate_name(value: &str, score: bool) -> Result<(), Error> {
     Ok(())
 }
 
-fn validate_address(address: &str) -> Result<(), Error> {
+pub(crate) fn validate_address(address: &str) -> Result<(), Error> {
     let path = address
         .strip_prefix('/')
         .ok_or_else(|| invalid("invalid selector address"))?;
