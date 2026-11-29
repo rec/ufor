@@ -57,8 +57,10 @@ segment boundaries. Its `configure_parameters` method applies root overrides
 and authored defaults to independent part instances, using the exported
 units and ranges. Its `evaluation_windows` method maps requests through
 forwarded outputs, audio clips, bus routes and control clips, preserving
-source clocks and including control history. Event payload delivery remains
-in Python.
+source clocks and including control history. `performance_trace` delivers
+stored sequence events at each requested instrument's native clock, including
+pre-roll. It validates controls and required `pitch_hz` and sorts deliveries
+by physical time, ordinal, and receiver. External event data requires a host.
 
 `codec::parse_yamaha_patch` and `codec::yamaha_patch_text` read and write the
 hexadecimal edit buffers used by DX7, TX81Z, and WT11 voice declarations.

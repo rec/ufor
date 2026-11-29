@@ -78,7 +78,7 @@ impl Mapping {
         self.0.pitch_tracking
     }
 
-    pub(super) fn accepts_note(&self, key: i64, velocity: f64) -> bool {
+    pub(crate) fn accepts_note(&self, key: i64, velocity: f64) -> bool {
         self.note_range().contains(&key)
             && (self.0.minimum_velocity..=self.0.maximum_velocity).contains(&velocity)
     }
