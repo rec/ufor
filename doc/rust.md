@@ -201,6 +201,9 @@ format and checksum diagnostics independently of parameter validity. Each
 entry borrows its original byte span, and a supported entry also exposes its
 record or bank payload.
 
+`yamaha::dx7::voices` reads a single DX7 edit voice or iterates the 32 packed
+voices in a bank. Each decoded voice retains the original bytes for inspection.
+
 `yamaha::wt11::Bank::new` accepts a WT11 bank message from the bulk parser.
 Its 32 records retain their one-based slot numbers and original packed bytes.
 `Record::decode` yields a WT11 patch for VMEM, a typed PCED buffer for PMEM,

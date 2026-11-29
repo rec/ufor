@@ -1,6 +1,30 @@
-//! DX7 operator routing in front-panel numbering.
+//! DX7 bulk voice access and operator routing in front-panel numbering.
 
+use super::Dx7Voice;
+use super::bulk::{Kind, Message};
+use super::seven_bit;
 use crate::{error::Error, graph::indexed_execution_order};
+
+/// Read a single edit-buffer voice or all 32 packed voices in bank order.
+/// Each voice retains its original bytes, including invalid parameters.
+pub fn voices(
+    message: Message<'_>,
+) -> Result<impl ExactSizeIterator<Item = Dx7Voice> + DoubleEndedIterator, Error> {
+    let (size, width) = match message.kind {
+        Kind::Dx7Voice => (155, 155),
+        Kind::Dx7VoiceBank => (4096, 128),
+        _ => return Err(Error::Invalid("expected a DX7 voice or voice bank".into())),
+    };
+    if message.payload.len() != size || !seven_bit(message.payload) {
+        return Err(Error::Invalid(format!(
+            "DX7 bulk payload must contain {size} seven-bit bytes"
+        )));
+    }
+    Ok(message
+        .payload
+        .chunks_exact(width)
+        .map(|data| Dx7Voice::new(data).expect("validated DX7 bulk voice payload")))
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Algorithm {
