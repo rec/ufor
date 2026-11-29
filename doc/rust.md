@@ -182,6 +182,8 @@ bytes. `yamaha::Patch::parameter_diagnostic` reports invalid decoded parameters
 in front-panel operator order. Structurally valid buffers retain their raw
 bytes even when they have a diagnostic. The patch codec covers the Yamaha
 discriminator and edit buffers within an authored voice.
+`Tx81zVoice::operators` and `Wt11Voice::operators` pair VCED and ACED fields in
+each model's front-panel order, retaining raw flag values.
 `yamaha::dx7::algorithm` exposes the 32 DX7 topologies in front-panel order,
 including carriers, delayed feedback and current-sample operator order.
 `yamaha::Wt11Voice` exposes validated pitch-envelope and aftertouch fields.
