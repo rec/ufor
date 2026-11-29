@@ -408,6 +408,9 @@ indices to apply release layers in order, updating the active voice state
 after each layer. The [shared cases](../conformance/voice-release.json)
 cover deferred releases, duplicate releases, part isolation and threshold
 crossings.
+`voice_release::ReleaseEvent::plan` uses the same planner directly on typed
+active triggers. This lets native trace preparation pass its current state
+without serializing or copying the trigger records.
 
 `instrument_trace::LifecycleSnapshot` reads and writes the ordered active
 voices and triggers shared by Python sampler and synth traces. It checks
