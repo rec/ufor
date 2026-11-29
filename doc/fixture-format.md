@@ -23,3 +23,10 @@ discrete encodings must cover every choice using exactly one byte slot.
 `patch_fixtures` rejects placements extending past slot 512 or sharing encoded
 slots in the same wire universe. Slot aliasing is unsupported. A profile without
 channel encodings has no declared physical footprint to check.
+
+Rust reads and writes version 4 fixture scores in JSON and TOML. It resolves
+numeric cue values in the parameter's unit and normalizes positions to signed
+64-bit ticks. The [shared fixture score](../conformance/fixture.json) exercises
+numeric and discrete encodings, composited cues, and synchronized capture.
+`fixture::patch_fixtures` checks a physical patch against the validated logical
+show without sending or changing any frames.

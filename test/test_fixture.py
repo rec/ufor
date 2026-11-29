@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -63,57 +65,18 @@ def test_cues_survive_a_repatch() -> None:
 
 
 def test_profile_encoding_raw_capture_and_compositing_are_explicit() -> None:
-    score = FixtureScore.model_validate(
-        {
-            'name': 'moving',
-            'title': 'Moving',
-            'timebase': {'name': 'seconds', 'rate': {'numerator': 1}},
-            'body': {
-                'profile': {
-                    'name': 'moving',
-                    'parameters': [
-                        {'name': 'pan', 'unit': 'logical', 'minimum': 0, 'maximum': 1}
-                    ],
-                    'channels': [
-                        {
-                            'parameter': 'pan',
-                            'slots': [1, 2],
-                            'minimum': 0,
-                            'maximum': 1,
-                        }
-                    ],
-                    'stop': {'kind': 'fade', 'duration': 2},
-                },
-                'fixtures': ['left'],
-                'compositors': [{'parameter': 'pan', 'rule': 'override'}],
-                'cues': [
-                    {
-                        'tick': 0,
-                        'ordinal': 0,
-                        'fixture': 'left',
-                        'parameter': 'pan',
-                        'value': 0.2,
-                        'source': 'a',
-                    },
-                    {
-                        'tick': 0,
-                        'ordinal': 1,
-                        'fixture': 'left',
-                        'parameter': 'pan',
-                        'value': 0.8,
-                        'source': 'b',
-                    },
-                ],
-                'raw_dmx': {
-                    'patch_contract': 'club-rig',
-                    'synchronization': 'artnet_sync',
-                    'measured_skew_ticks': 1,
-                    'frames': [{'tick': 0, 'universe': 1, 'slots': [0, 255]}],
-                },
-            },
-        }
+    score = FixtureScore.model_validate_json(
+        (Path(__file__).parents[1] / 'conformance/fixture.json').read_text(),
+        context={'portable': True},
     )
     assert score.body.profile.stop.kind == 'fade'
+    assert score.body.profile.stop.duration == 2
+    assert score.body.cues[0].value == -0.5
+    assert score.body.cues[2].tick == 5
+    assert score.body.cues[2].value == 'dots'
+    assert score.body.raw_dmx is not None
+    assert score.body.raw_dmx.measured_skew_ticks == 1
+    assert score.body.raw_dmx.frames[0].slots == [0, 255]
     with pytest.raises(ValidationError):
         RawDmxCapture(
             patch_contract='x', frames=[{'tick': 0, 'universe': 1, 'slots': [256]}]

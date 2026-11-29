@@ -25,8 +25,9 @@ declarations.
 | `performance_binding` | JSON/TOML score, MIDI channel assignments, and contextual preparation against supplied controls and resolved tunings |
 | `preset` | JSON/TOML score and application to resolved sampler and EnveLFO parameter contracts |
 | `arrangement` | JSON/TOML score, local part and mixer graphs, public port contracts, and control clip placement |
+| `fixture` | JSON/TOML score, fixture profiles, semantic cues, raw DMX captures, and offline patch validation |
 | `animation` | Standalone envelope curves and LFO definitions |
-| `arpeggiator`, `binding`, `broadcast`, `fixture`, `slideshow` | Python score models |
+| `arpeggiator`, `binding`, `broadcast`, `slideshow` | Python score models |
 
 ## Preparation and evaluation APIs
 
