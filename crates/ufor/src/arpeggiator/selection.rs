@@ -1,7 +1,7 @@
 //! Arpeggiator note banks, rank selection, and bounded grammar expansion.
 
 use super::{invalid, positive_one};
-use crate::{envelfo, error::Error};
+use crate::{error::Error, selector::ScoreSelector};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::{
     collections::BTreeMap,
@@ -303,7 +303,10 @@ impl Grammar {
 }
 
 fn reference<'de, D: Deserializer<'de>>(decoder: D) -> Result<String, D::Error> {
-    envelfo::selector(&String::deserialize(decoder)?).map_err(serde::de::Error::custom)
+    String::deserialize(decoder)?
+        .parse::<ScoreSelector>()
+        .map(|selector| selector.to_string())
+        .map_err(serde::de::Error::custom)
 }
 
 fn history_length() -> NonZeroU64 {
