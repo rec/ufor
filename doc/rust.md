@@ -34,6 +34,11 @@ declarations.
 
 ## Preparation and evaluation APIs
 
+`envelope::frame_spans` prepares half-open render intervals for a resolved
+forward envelope phase. Boundaries remain rational until they are assigned
+to frames. Later spans override earlier spans, including terminal silence
+after a release.
+
 `envelfo::lfo_block::sample` evaluates forward seconds-clock LFO blocks from
 an exact event anchor. It resolves duty and activation boundaries before
 converting to binary64 and supports an event-anchored sine interpolation

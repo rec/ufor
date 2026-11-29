@@ -1,8 +1,8 @@
 use serde::Deserialize;
 use serde_json::Value;
-use ufor::codec::{Format, curve_text, parse_curve};
-use ufor::envelfo::PreparationLimits;
-use ufor::envelope::curve_progress;
+use ufor::codec::{Format, curve_text, parse_curve, parse_generator};
+use ufor::envelfo::{Body, PreparationLimits};
+use ufor::envelope::{curve_progress, frame_spans};
 use ufor::quantity::exact;
 
 #[test]
@@ -70,4 +70,31 @@ fn shapes_progress_with_exact_endpoints_and_stable_extreme_curves() {
     let extreme = curve_progress(0.999, 1000.0);
     assert!((extreme - (-1.0_f64).exp()).abs() < 1e-14);
     assert_eq!(curve_progress(0.5, -1000.0), 1.0);
+}
+
+#[test]
+fn release_spans_end_on_the_first_frame_at_or_after_the_boundary() {
+    let generator = parse_generator(
+        r#"{"kind":"envelope","segments":[{"duration":"1 s","to":1}],"release":[{"duration":"3/16 s","to":0.25}]}"#,
+        Format::Json,
+        PreparationLimits::default(),
+    ).unwrap();
+    let Body::Envelope(envelope) = generator.body() else {
+        panic!("expected Envelope");
+    };
+    let spans = frame_spans(
+        1.0,
+        envelope.release(),
+        exact("1/16", "seconds").unwrap(),
+        1.into(),
+        4,
+        8,
+        true,
+    )
+    .unwrap();
+    assert_eq!(spans.len(), 3);
+    assert_eq!((spans[1].first, spans[1].end), (0, 1));
+    assert_eq!(spans[1].origin, 1.0 / 3.0);
+    assert_eq!(spans[1].duration_frames, 1.5);
+    assert_eq!((spans[2].first, spans[2].end, spans[2].entry), (1, 4, 0.0),);
 }

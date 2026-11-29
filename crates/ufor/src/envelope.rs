@@ -1,10 +1,91 @@
 //! Autonomous scalar envelope curves and shared segment interpolation.
 
-use crate::envelfo::Segment;
+use crate::envelfo::{EnvelopeSegment, Segment};
 use crate::error::Error;
 use crate::number::Rational;
 use crate::quantity::finite;
 use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameSpan {
+    pub first: i64,
+    pub end: i64,
+    pub entry: f64,
+    pub delta: f64,
+    pub origin: f64,
+    pub duration_frames: f64,
+    pub curve: f64,
+}
+
+/// Resolve half-open frame spans for a forward, already materialized envelope
+/// phase. Later spans override earlier spans. Release tails settle to silence.
+pub fn frame_spans(
+    initial: f64,
+    segments: &[EnvelopeSegment],
+    elapsed: Rational,
+    speed: Rational,
+    frames: i64,
+    sample_rate: i64,
+    release: bool,
+) -> Result<Vec<FrameSpan>, Error> {
+    finite(initial)?;
+    if frames < 0 || sample_rate <= 0 || speed <= 0.into() {
+        return Err(Error::Invalid("invalid envelope frame span clock".into()));
+    }
+    let rate = Rational::from(sample_rate);
+    let boundary_frame = |boundary: Rational| -> Result<i64, Error> {
+        let offset = boundary.checked_sub(elapsed)?;
+        let numerator = i128::from(offset.numerator()) * i128::from(sample_rate);
+        let denominator = i128::from(offset.denominator());
+        let ceil =
+            numerator.div_euclid(denominator) + i128::from(numerator.rem_euclid(denominator) != 0);
+        Ok(ceil.clamp(0, i128::from(frames)) as i64)
+    };
+    let mut spans = vec![constant_span(0, frames, initial)];
+    let mut boundary = Rational::from(0);
+    let mut entry = initial;
+    for segment in segments {
+        let segment = match segment {
+            EnvelopeSegment::Definite(segment) => segment,
+            EnvelopeSegment::Indefinite => {
+                spans.push(constant_span(boundary_frame(boundary)?, frames, entry));
+                spans[0].entry = entry;
+                return Ok(spans);
+            }
+            EnvelopeSegment::Approach(_) => {
+                return Err(Error::Invalid(
+                    "captured envelope must be resolved before sampling".into(),
+                ));
+            }
+        };
+        let duration = segment.duration().checked_div(speed)?;
+        let end = boundary.checked_add(duration)?;
+        let first = boundary_frame(boundary)?;
+        let last = boundary_frame(end)?;
+        let target = segment.to().value();
+        if first < last {
+            spans.push(FrameSpan {
+                first,
+                end: last,
+                entry,
+                delta: target - entry,
+                origin: elapsed
+                    .checked_sub(boundary)?
+                    .checked_div(duration)?
+                    .to_f64(),
+                duration_frames: duration.checked_mul(rate)?.to_f64(),
+                curve: segment.curve(),
+            });
+        }
+        boundary = end;
+        entry = target;
+    }
+    spans[0].entry = entry;
+    if release {
+        spans.push(constant_span(boundary_frame(boundary)?, frames, 0.0));
+    }
+    Ok(spans)
+}
 
 /// A finite scalar initial level followed by one or more shared segments.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -87,6 +168,18 @@ pub fn curve_progress(progress: f64, curve: f64) -> f64 {
         (curve * (progress - 1.0)).exp() * (-curve * progress).exp_m1() / (-curve).exp_m1()
     } else {
         (curve * progress).exp_m1() / curve.exp_m1()
+    }
+}
+
+fn constant_span(first: i64, end: i64, entry: f64) -> FrameSpan {
+    FrameSpan {
+        first,
+        end,
+        entry,
+        delta: 0.0,
+        origin: 0.0,
+        duration_frames: 1.0,
+        curve: 0.0,
     }
 }
 
