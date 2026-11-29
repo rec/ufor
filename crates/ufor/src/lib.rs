@@ -25,6 +25,7 @@ mod graph;
 pub mod identifier;
 mod identifier_ranges;
 pub mod interface;
+pub mod library;
 pub mod light_animation;
 pub mod light_effects;
 pub mod light_math;

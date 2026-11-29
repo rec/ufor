@@ -47,10 +47,18 @@ impl PerformanceBindingScore {
     }
 
     pub fn tuning_references(&self) -> impl Iterator<Item = &ScoreReference> {
+        self.indexed_tuning_references()
+            .map(|(_, reference)| reference)
+    }
+
+    pub(crate) fn indexed_tuning_references(
+        &self,
+    ) -> impl Iterator<Item = (usize, &ScoreReference)> {
         self.body
             .midi
             .iter()
-            .filter_map(|input| input.tuning.as_ref())
+            .enumerate()
+            .filter_map(|(index, input)| input.tuning.as_ref().map(|reference| (index, reference)))
     }
 
     pub(crate) fn check_records(&self, limits: PreparationLimits) -> Result<(), Error> {

@@ -90,6 +90,15 @@ relative references and checks reference integrity.
 names, tags, and addresses. Score references and arpeggiator selectors use the
 same canonical syntax and the Rust tests read the [shared selector cases](../conformance/selectors.json).
 
+`library::Library` resolves supplied entries in registration order. It checks
+relative paths and digest pins, detects ambiguous selectors and dependency
+cycles, and reports invalid or blocked entries while keeping usable scores
+available. Preset entries retain their authored declaration and the content
+origin of the resolved body. Pass `Library::resolve_reference` to a composition
+resolver to use those origins for nested references. Hosts provide discovered
+scores and exact source digests. Directory discovery, Python score loading,
+and materializing Envelfo uses remain separate operations.
+
 Arrangement scores validate local part references, clip extents, track and
 bus layouts, route and connection cycles, public ports, and render
 destinations. Rust keeps relative score references and supports inline scores
