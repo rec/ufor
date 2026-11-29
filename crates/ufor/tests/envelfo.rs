@@ -199,6 +199,26 @@ fn shared_generator_definitions_and_roundtrips() {
                 .collect();
             same(&serde_json::to_value(ranges).unwrap(), expected);
         }
+        if let Some(selections) = case["dependencies"].as_array() {
+            let Body::Patch(patch) = value.body() else {
+                panic!("expected Patch")
+            };
+            for selection in selections {
+                let outputs: Vec<ufor::identifier::Identifier> =
+                    serde_json::from_value(selection["outputs"].clone()).unwrap();
+                let result = patch.generator_dependencies(&outputs.iter().collect::<Vec<_>>());
+                if selection["rejected"] == true {
+                    assert!(
+                        result
+                            .unwrap_err()
+                            .to_string()
+                            .contains("unknown patch output")
+                    );
+                } else {
+                    assert_eq!(json!(result.unwrap()), selection["expected"]);
+                }
+            }
+        }
         for format in [Format::Json, Format::Toml] {
             let text = codec::generator_text(&value, format)
                 .unwrap_or_else(|e| panic!("{} write: {e}", case["id"]));
