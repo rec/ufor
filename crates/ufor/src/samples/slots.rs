@@ -7,7 +7,7 @@ use super::eligibility::{Eligibility, Slot, Trigger};
 use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
 use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
 use super::routing::SpatialTarget;
-use super::selection::{Mode, Selection};
+use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
 use crate::modulation::Parameter;
 use crate::voice_admission::{Choke, VoicePool};
 use crate::voice_release::Sustain;
@@ -32,6 +32,8 @@ pub struct PreparedSlots {
     limits: PreparationLimits,
     instrument_parameters: Vec<Parameter>,
     spatial_targets: BTreeMap<Identifier, [bool; 2]>,
+    selections: Vec<Selection>,
+    take_ids: BTreeMap<Identifier, Identifier>,
     pub(crate) has_random_or_shuffled_selection: bool,
 }
 
@@ -136,6 +138,7 @@ impl PreparedSlots {
             .filter_map(|slot| slot.choke_group.clone())
             .collect();
         let mut takes = TakeReferences::default();
+        let mut take_ids = BTreeMap::new();
         for (raw, slot) in instrument.slots.into_iter().zip(declarations) {
             slot.predicate
                 .validate_references(controls, articulations)?;
@@ -212,6 +215,9 @@ impl PreparedSlots {
                 return Err(invalid("sustain triggers require a sustain control"));
             }
             takes.add(&slot, resolved.selection.as_ref())?;
+            if let Some(take) = slot.take {
+                take_ids.insert(slot.predicate.name.clone(), take);
+            }
             settings.insert(slot.predicate.name.clone(), resolved);
             playback.insert(slot.predicate.name.as_str().to_owned(), traversal);
             slots.push(slot.predicate);
@@ -227,10 +233,12 @@ impl PreparedSlots {
             limits,
             instrument_parameters: common.modulation().parameters().to_vec(),
             spatial_targets,
+            take_ids,
             has_random_or_shuffled_selection: authored_settings
                 .selections
                 .iter()
                 .any(|selection| matches!(selection.mode, Mode::Random | Mode::Shuffle)),
+            selections: authored_settings.selections,
         })
     }
 
@@ -264,6 +272,30 @@ impl PreparedSlots {
 
     pub fn sustain_pressed(&self) -> bool {
         self.sustain_pressed
+    }
+
+    pub(super) fn take_selector(&self, seed: u64) -> Result<TakeSelector, Error> {
+        TakeSelector::prepare(
+            selection::Definition {
+                selections: self.selections.clone(),
+                slots: self
+                    .settings
+                    .iter()
+                    .map(|(name, settings)| SlotSelection {
+                        name: name.clone(),
+                        selection: settings.selection.clone(),
+                        take: self.take_ids.get(name).cloned(),
+                    })
+                    .collect(),
+            },
+            seed,
+        )
+    }
+
+    pub(super) fn default_articulation(&self) -> Option<&Identifier> {
+        self.articulations
+            .as_ref()
+            .and_then(Articulations::default_articulation)
     }
 
     pub fn latched_keys(&self) -> Result<&[KeySwitch], Error> {
