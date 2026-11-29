@@ -5,7 +5,7 @@ use ufor::codec::{
 use ufor::envelfo::PreparationLimits;
 use ufor::score::Score;
 use ufor::synth::VoiceSource;
-use ufor::yamaha::{Patch, Wt11Aftertouch, Wt11PitchEnvelope};
+use ufor::yamaha::{Dx7Operator, Dx7Voice, Patch, Wt11Aftertouch, Wt11PitchEnvelope};
 
 #[test]
 fn shared_instrument_patches_round_trip_as_yamaha_edit_buffers() {
@@ -33,6 +33,61 @@ fn shared_instrument_patches_round_trip_as_yamaha_edit_buffers() {
         let toml = yamaha_patch_text(&patch, Format::Toml).unwrap();
         assert_eq!(parse_yamaha_patch(&toml, Format::Toml).unwrap(), patch);
     }
+}
+
+#[test]
+fn dx7_packed_and_unpacked_voices_decode_the_same_fields() {
+    let mut packed = [0; 128];
+    let mut unpacked = [0; 155];
+    packed[85..102].copy_from_slice(&[
+        99, 80, 60, 50, 10, 20, 30, 40, 48, 78, 87, 14, 118, 29, 97, 63, 95,
+    ]);
+    unpacked[105..126].copy_from_slice(&[
+        99, 80, 60, 50, 10, 20, 30, 40, 48, 78, 87, 2, 3, 6, 1, 7, 97, 1, 31, 95, 14,
+    ]);
+    packed[111..118].copy_from_slice(&[13, 95, 90, 99, 87, 123, 48]);
+    let globals = [1, 95, 90, 99, 87, 1, 5, 7, 48];
+    unpacked[136..145].copy_from_slice(&globals);
+    let expected = Dx7Operator {
+        number: 1,
+        rates: [99, 80, 60, 50],
+        levels: [10, 20, 30, 40],
+        breakpoint: 48,
+        left_depth: 78,
+        right_depth: 87,
+        left_curve: 2,
+        right_curve: 3,
+        rate_scaling: 6,
+        amplitude_modulation_sensitivity: 1,
+        key_velocity_sensitivity: 7,
+        output_level: 97,
+        fixed_frequency: true,
+        coarse: 31,
+        fine: 95,
+        detune: 14,
+    };
+    for data in [packed.as_slice(), unpacked.as_slice()] {
+        let voice = Dx7Voice::new(data).unwrap();
+        assert_eq!(voice.operator(1), Ok(expected));
+        assert_eq!(voice.operator(6).unwrap().rates, [0; 4]);
+        assert!(voice.operator(0).is_err());
+        assert!(voice.operator(7).is_err());
+        assert_eq!(voice.global_parameters(), Ok(globals));
+        assert_eq!(voice.data(), data);
+    }
+    packed[116] = (packed[116] & !14) | 6 << 1;
+    let voice = Dx7Voice::new(&packed).unwrap();
+    assert_eq!(
+        voice.global_parameters().unwrap_err(),
+        "DX7 parameter 142 must be from 0 through 5"
+    );
+    unpacked[122] = 2;
+    let voice = Dx7Voice::new(&unpacked).unwrap();
+    assert!(voice.operator(1).unwrap().fixed_frequency);
+    assert_eq!(
+        voice.global_parameters().unwrap_err(),
+        "DX7 oscillator mode must be 0 or 1"
+    );
 }
 
 #[test]

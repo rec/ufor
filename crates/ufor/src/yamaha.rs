@@ -18,16 +18,7 @@ pub enum Patch {
 
 impl Patch {
     pub fn dx7(patch: &[u8]) -> Result<Self, Error> {
-        let data = match patch.len() {
-            128 => Dx7Data::Packed(buffer("DX7 packed voice", patch)?),
-            155 => Dx7Data::Unpacked(buffer("DX7 unpacked voice", patch)?),
-            _ => {
-                return Err(Error::Invalid(
-                    "DX7 voice data must contain 128 or 155 seven-bit bytes".into(),
-                ));
-            }
-        };
-        Ok(Self::Dx7(Dx7Voice(data)))
+        Dx7Voice::new(patch).map(Self::Dx7)
     }
 
     pub fn tx81z(patch: &[u8], additional: &[u8]) -> Result<Self, Error> {
@@ -62,6 +53,19 @@ enum Dx7Data {
 }
 
 impl Dx7Voice {
+    pub fn new(patch: &[u8]) -> Result<Self, Error> {
+        match patch.len() {
+            128 => Ok(Self(Dx7Data::Packed(buffer("DX7 packed voice", patch)?))),
+            155 => Ok(Self(Dx7Data::Unpacked(buffer(
+                "DX7 unpacked voice",
+                patch,
+            )?))),
+            _ => Err(Error::Invalid(
+                "DX7 voice data must contain 128 or 155 seven-bit bytes".into(),
+            )),
+        }
+    }
+
     pub fn data(&self) -> &[u8] {
         match &self.0 {
             Dx7Data::Packed(data) => data,
@@ -90,6 +94,113 @@ impl Dx7Voice {
         ascii(&self.data()[start..start + 10])
     }
 
+    /// Decode one operator in front-panel order, preserving the original bytes.
+    pub fn operator(&self, number: usize) -> Result<Dx7Operator, String> {
+        if !(1..=6).contains(&number) {
+            return Err("DX7 operator number must be from 1 through 6".into());
+        }
+        let width = if self.packed() { 17 } else { 21 };
+        let offset = (6 - number) * width;
+        let data = &self.data()[offset..offset + width];
+        let ranges = if self.packed() {
+            DX7_PACKED
+        } else {
+            DX7_UNPACKED
+        };
+        if let Some(field) = outside(data, ranges)
+            .or_else(|| (self.packed() && data[12] >> 3 > 14).then_some("detune"))
+        {
+            return Err(format!("DX7 operator {number} has invalid {field}"));
+        }
+        let [
+            left_curve,
+            right_curve,
+            rate_scaling,
+            amplitude_modulation_sensitivity,
+            key_velocity_sensitivity,
+            output_level,
+            mode,
+            coarse,
+            fine,
+            detune,
+        ] = if self.packed() {
+            [
+                data[11] & 3,
+                (data[11] >> 2) & 3,
+                data[12] & 7,
+                data[13] & 3,
+                (data[13] >> 2) & 7,
+                data[14],
+                data[15] & 1,
+                (data[15] >> 1) & 31,
+                data[16],
+                data[12] >> 3,
+            ]
+        } else {
+            data[11..].try_into().expect("DX7 unpacked operator width")
+        };
+        Ok(Dx7Operator {
+            number,
+            rates: data[..4].try_into().expect("DX7 rate count"),
+            levels: data[4..8].try_into().expect("DX7 level count"),
+            breakpoint: data[8],
+            left_depth: data[9],
+            right_depth: data[10],
+            left_curve,
+            right_curve,
+            rate_scaling,
+            amplitude_modulation_sensitivity,
+            key_velocity_sensitivity,
+            output_level,
+            fixed_frequency: mode != 0,
+            coarse,
+            fine,
+            detune,
+        })
+    }
+
+    /// Decode globals in canonical VCED order (offsets 136 through 144).
+    /// Also verify that unpacked operator modes are valid hardware flags.
+    pub fn global_parameters(&self) -> Result<[u8; 9], String> {
+        let data = self.data();
+        let parameters = if self.packed() {
+            [
+                (data[111] >> 3) & 1,
+                data[112],
+                data[113],
+                data[114],
+                data[115],
+                data[116] & 1,
+                (data[116] >> 1) & 7,
+                data[116] >> 4,
+                data[117],
+            ]
+        } else {
+            if data[..126]
+                .chunks_exact(21)
+                .any(|operator| operator[17] > 1)
+            {
+                return Err("DX7 oscillator mode must be 0 or 1".into());
+            }
+            data[136..145]
+                .try_into()
+                .expect("DX7 global parameter count")
+        };
+        for (index, (&value, maximum)) in parameters
+            .iter()
+            .zip([1, 99, 99, 99, 99, 1, 5, 7, 48])
+            .enumerate()
+        {
+            if value > maximum {
+                return Err(format!(
+                    "DX7 parameter {} must be from 0 through {maximum}",
+                    136 + index
+                ));
+            }
+        }
+        Ok(parameters)
+    }
+
     fn parameter_diagnostic(&self) -> Option<String> {
         let algorithm = self.algorithm();
         if algorithm > 32 {
@@ -99,20 +210,28 @@ impl Dx7Voice {
         if feedback > 7 {
             return Some(format!("DX7 feedback {feedback} is outside 0 through 7"));
         }
-        let width = if self.packed() { 17 } else { 21 };
-        let ranges = if self.packed() {
-            DX7_PACKED
-        } else {
-            DX7_UNPACKED
-        };
-        (1..=6).find_map(|number| {
-            let offset = (6 - number) * width;
-            let data = &self.data()[offset..offset + width];
-            let field = outside(data, ranges)
-                .or_else(|| (self.packed() && data[12] >> 3 > 14).then_some("detune"))?;
-            Some(format!("DX7 operator {number} has invalid {field}"))
-        })
+        (1..=6).find_map(|number| self.operator(number).err())
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Dx7Operator {
+    pub number: usize,
+    pub rates: [u8; 4],
+    pub levels: [u8; 4],
+    pub breakpoint: u8,
+    pub left_depth: u8,
+    pub right_depth: u8,
+    pub left_curve: u8,
+    pub right_curve: u8,
+    pub rate_scaling: u8,
+    pub amplitude_modulation_sensitivity: u8,
+    pub key_velocity_sensitivity: u8,
+    pub output_level: u8,
+    pub fixed_frequency: bool,
+    pub coarse: u8,
+    pub fine: u8,
+    pub detune: u8,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
