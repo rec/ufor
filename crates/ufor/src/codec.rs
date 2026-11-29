@@ -26,7 +26,10 @@ use crate::samples::processing::{ResolvedTarget, SoundSettings};
 use crate::samples::selection::{Sequence, TakeSelector};
 use crate::samples::slots::PreparedSlots;
 use crate::samples::variation::Variation;
-use crate::samples::{assets::Inventory, crossfade::Crossfade};
+use crate::samples::{
+    assets::{Inventory, SampleInstrumentScore},
+    crossfade::Crossfade,
+};
 use crate::scale::Scale;
 use crate::score::Score;
 use crate::sequence::EventSequence;
@@ -552,8 +555,13 @@ pub fn generator_text(value: &Generator, format: Format) -> Result<String, Error
 }
 
 pub fn parse_score(text: &str, format: Format, limits: PreparationLimits) -> Result<Score, Error> {
-    parse_value(text, format)?;
+    let document = parse_value(text, format)?;
     match format {
+        Format::Json if document["kind"] == "instrument" => {
+            SampleInstrumentScore::decode_json(text, limits)
+                .map(Box::new)
+                .map(Score::Instrument)
+        }
         Format::Json => {
             let mut decoder = serde_json::Deserializer::from_str(text);
             let value =
@@ -580,17 +588,21 @@ pub fn parse_score(text: &str, format: Format, limits: PreparationLimits) -> Res
 }
 
 pub fn score_text(value: &Score, format: Format) -> Result<String, Error> {
-    if let (Format::Toml, Score::Sequence(sequence)) = (format, value) {
-        sequence.body().check_toml()?;
+    match (format, value) {
+        (Format::Toml, Score::Sequence(sequence)) => sequence.body().check_toml()?,
+        (Format::Toml, Score::Instrument(instrument)) => {
+            return write(&instrument.to_toml()?, format);
+        }
+        _ => (),
     }
     write(value, format)
 }
 
 /// Decode a generic value with the shared character, value-count and depth limits.
 ///
-/// This checks document budgets, not domain validity. Object declaration order is
-/// not retained in `Value`; use `parse_generator` or `parse_score` on the original
-/// text for order-sensitive definitions.
+/// This checks document budgets, not domain validity. Use `parse_generator`
+/// or `parse_score` on the original text for numeric lexemes that require
+/// exact decoding.
 pub fn parse_value(text: &str, format: Format) -> Result<Value, Error> {
     if text.chars().take(MAX_SCORE_CHARACTERS + 1).count() > MAX_SCORE_CHARACTERS {
         return Err(Error::Limit("score characters"));

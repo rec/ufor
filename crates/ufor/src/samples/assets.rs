@@ -1,9 +1,9 @@
 //! Resolve declared sample extents and timebases before using decoded audio.
 
 use super::{
-    playback::Slice,
+    playback::{Slice, SlotPlayback},
     routing::{ChannelRoute, check_layout},
-    slots::Kind,
+    slots::{Kind, PreparedSlots},
 };
 use crate::{
     envelfo::PreparationLimits,
@@ -13,10 +13,16 @@ use crate::{
     synth::score::{AudioOutput, PerformanceInput, validate_instrument_ports},
     time::{Rate, Timebase},
 };
-use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+use serde_json::value::{RawValue, to_raw_value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 /// Validated playback metadata for the output and all referenced assets.
+#[derive(Debug, Clone)]
 pub struct Inventory {
     output_rate: Rate,
     required: BTreeMap<String, AssetExtent>,
@@ -36,52 +42,11 @@ impl Inventory {
         value: serde_json::Value,
         limits: PreparationLimits,
     ) -> Result<Self, Error> {
-        let authored: ScoreInventory =
+        let authored: SampleScoreWire =
             serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
-        if authored.format != "recs" || authored.version != 4 || authored.kind != "instrument" {
-            return Err(invalid("expected a recs version 4 sample instrument score"));
-        }
-        header(&authored.name, &authored.title, authored.tags)?;
-        if authored.body.slots.is_empty() {
-            return Err(invalid("sample instrument requires at least one slot"));
-        }
-        let [input] = authored.inputs;
-        let [output] = authored.outputs;
-        validate_instrument_ports(&authored.timebases, &input, &output)?;
-        let mut assets = Vec::with_capacity(authored.assets.len());
-        for asset in authored.assets {
-            match asset.location {
-                Location::RelativeFile
-                | Location::VolumeFile
-                | Location::Download
-                | Location::GitFile
-                | Location::PythonProvider {
-                    delivery: Delivery::Buffer,
-                } => {}
-                _ => {
-                    return Err(invalid(
-                        "sample instruments require finite, seekable assets",
-                    ));
-                }
-            }
-            assets.push(Asset {
-                name: asset.name,
-                audio: asset.audio,
-            });
-        }
-        Self::prepare(
-            Declaration {
-                timebases: authored.timebases,
-                assets,
-                slices: authored.body.slices,
-                output: AudioLayout {
-                    timebase: output.stream.timebase,
-                    channels: output.stream.channels,
-                },
-            },
-            &authored.body.slots,
-            limits,
-        )
+        let body =
+            ScoreBody::deserialize(&authored.body).map_err(|error| invalid(error.to_string()))?;
+        authored.inventory(body, limits)
     }
 
     fn prepare(
@@ -205,7 +170,7 @@ impl Inventory {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct AssetExtent {
     rate: Rate,
     frames: i64,
@@ -243,25 +208,199 @@ struct Declaration {
     output: AudioLayout,
 }
 
-#[derive(Deserialize)]
+/// An authored version 4 sampler score and its validated preparation data.
+#[derive(Clone, Debug, Serialize)]
+#[serde(transparent)]
+pub struct SampleInstrumentScore {
+    wire: SampleScoreWire<Box<RawValue>>,
+    #[serde(skip)]
+    slots: Arc<PreparedSlots>,
+    #[serde(skip)]
+    inventory: Inventory,
+}
+
+impl SampleInstrumentScore {
+    pub fn name(&self) -> &str {
+        &self.wire.name
+    }
+
+    pub fn title(&self) -> &str {
+        &self.wire.title
+    }
+
+    pub fn tags(&self) -> &[String] {
+        &self.wire.tags
+    }
+
+    pub fn slots(&self) -> &PreparedSlots {
+        &self.slots
+    }
+
+    pub fn into_slots(self) -> Arc<PreparedSlots> {
+        self.slots
+    }
+
+    pub fn inventory(&self) -> &Inventory {
+        &self.inventory
+    }
+
+    pub(crate) fn decode_json(text: &str, limits: PreparationLimits) -> Result<Self, Error> {
+        let wire: SampleScoreWire<Box<RawValue>> =
+            serde_json::from_str(text).map_err(|error| invalid(error.to_string()))?;
+        wire.prepare_raw(limits)
+    }
+
+    pub(crate) fn to_toml(&self) -> Result<toml::Value, Error> {
+        #[derive(Deserialize)]
+        struct BodyPlayback {
+            slots: Vec<PlaybackOverride>,
+        }
+        #[derive(Deserialize)]
+        struct PlaybackOverride {
+            playback: Option<SlotPlayback>,
+        }
+        let authored: BodyPlayback = serde_json::from_str(self.wire.body.get())
+            .map_err(|error| invalid(error.to_string()))?;
+        let mut value =
+            serde_json::to_value(&self.wire).map_err(|error| invalid(error.to_string()))?;
+        if let Some(slots) = value["body"]["slots"].as_array_mut() {
+            for (slot, authored) in slots.iter_mut().zip(authored.slots) {
+                if let Some(playback) = authored.playback {
+                    playback.check_toml()?;
+                    slot["playback"] = serde_json::to_value(&playback)
+                        .map_err(|error| invalid(error.to_string()))?;
+                }
+                if slot.get("envelope").is_some_and(Value::is_null) {
+                    slot["envelope"] = Value::Bool(false);
+                }
+            }
+        }
+        toml_value(value, false)
+    }
+}
+
+impl PartialEq for SampleInstrumentScore {
+    fn eq(&self, other: &Self) -> bool {
+        serde_json::to_string(&self.wire).expect("serializable sampler score")
+            == serde_json::to_string(&other.wire).expect("serializable sampler score")
+    }
+}
+
+impl<'de> Deserialize<'de> for SampleInstrumentScore {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        SampleScoreWire::<Value>::deserialize(d)?
+            .prepare(PreparationLimits::default())
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct ScoreInventory {
+pub(crate) struct SampleScoreWire<Body = Value> {
     format: String,
     version: i64,
+    #[serde(default = "sample_score_kind")]
     kind: String,
     name: String,
     title: String,
     #[serde(default)]
     tags: Vec<String>,
-    #[serde(default, rename = "description")]
-    _description: Option<String>,
-    #[serde(default, rename = "parameters")]
-    _parameters: Vec<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+    #[serde(default)]
+    parameters: Vec<Value>,
     timebases: Vec<Timebase>,
     inputs: [PerformanceInput; 1],
     outputs: [AudioOutput; 1],
-    assets: Vec<ScoreAsset>,
-    body: ScoreBody,
+    assets: Vec<Value>,
+    body: Body,
+}
+
+impl SampleScoreWire {
+    pub(crate) fn prepare(self, limits: PreparationLimits) -> Result<SampleInstrumentScore, Error> {
+        let body = to_raw_value(&self.body).map_err(|error| invalid(error.to_string()))?;
+        SampleScoreWire {
+            format: self.format,
+            version: self.version,
+            kind: self.kind,
+            name: self.name,
+            title: self.title,
+            tags: self.tags,
+            description: self.description,
+            parameters: self.parameters,
+            timebases: self.timebases,
+            inputs: self.inputs,
+            outputs: self.outputs,
+            assets: self.assets,
+            body,
+        }
+        .prepare_raw(limits)
+    }
+}
+
+impl SampleScoreWire<Box<RawValue>> {
+    fn prepare_raw(self, limits: PreparationLimits) -> Result<SampleInstrumentScore, Error> {
+        let body =
+            serde_json::from_str(self.body.get()).map_err(|error| invalid(error.to_string()))?;
+        let inventory = self.inventory(body, limits)?;
+        let slots = PreparedSlots::decode(self.body.get(), limits)?;
+        Ok(SampleInstrumentScore {
+            wire: self,
+            slots: Arc::new(slots),
+            inventory,
+        })
+    }
+}
+
+impl<Body> SampleScoreWire<Body> {
+    fn inventory(&self, body: ScoreBody, limits: PreparationLimits) -> Result<Inventory, Error> {
+        if self.format != "recs" || self.version != 4 || self.kind != "instrument" {
+            return Err(invalid("expected a recs version 4 sample instrument score"));
+        }
+        header(&self.name, &self.title, self.tags.clone())?;
+        if body.slots.is_empty() {
+            return Err(invalid("sample instrument requires at least one slot"));
+        }
+        let [input] = &self.inputs;
+        let [output] = &self.outputs;
+        validate_instrument_ports(&self.timebases, input, output)?;
+        let mut assets = Vec::with_capacity(self.assets.len());
+        for declaration in &self.assets {
+            let asset =
+                ScoreAsset::deserialize(declaration).map_err(|error| invalid(error.to_string()))?;
+            match asset.location {
+                Location::RelativeFile
+                | Location::VolumeFile
+                | Location::Download
+                | Location::GitFile
+                | Location::PythonProvider {
+                    delivery: Delivery::Buffer,
+                } => {}
+                _ => {
+                    return Err(invalid(
+                        "sample instruments require finite, seekable assets",
+                    ));
+                }
+            }
+            assets.push(Asset {
+                name: asset.name,
+                audio: asset.audio,
+            });
+        }
+        Inventory::prepare(
+            Declaration {
+                timebases: self.timebases.clone(),
+                assets,
+                slices: body.slices,
+                output: AudioLayout {
+                    timebase: output.stream.timebase.clone(),
+                    channels: output.stream.channels.clone(),
+                },
+            },
+            &body.slots,
+            limits,
+        )
+    }
 }
 
 #[derive(Deserialize)]
@@ -306,4 +445,42 @@ struct SlotRoute {
 
 fn invalid(message: impl Into<String>) -> Error {
     Error::Invalid(message.into())
+}
+
+fn sample_score_kind() -> String {
+    "instrument".into()
+}
+
+fn toml_value(value: Value, arguments: bool) -> Result<toml::Value, Error> {
+    Ok(match value {
+        Value::Null => return Err(invalid("TOML cannot represent null here; use JSON")),
+        Value::Bool(value) => toml::Value::Boolean(value),
+        Value::String(value) => toml::Value::String(value),
+        Value::Number(value) => {
+            if let Some(integer) = value.as_i64() {
+                toml::Value::Integer(integer)
+            } else if value.is_f64() {
+                toml::Value::Float(value.as_f64().ok_or(Error::ArithmeticRange)?)
+            } else {
+                return Err(invalid("TOML cannot represent this integer; use JSON"));
+            }
+        }
+        Value::Array(values) => toml::Value::Array(
+            values
+                .into_iter()
+                .map(|value| toml_value(value, arguments))
+                .collect::<Result<_, _>>()?,
+        ),
+        Value::Object(values) => {
+            let mut table = toml::Table::new();
+            for (key, value) in values {
+                if !arguments && value.is_null() {
+                    continue;
+                }
+                let value = toml_value(value, arguments || key == "arguments")?;
+                table.insert(key, value);
+            }
+            toml::Value::Table(table)
+        }
+    })
 }

@@ -20,7 +20,7 @@ declarations.
 | `sequence` | JSON/TOML score, ordered event body, and sequence playback planning |
 | `automation` | JSON/TOML score, control curves, and scalar evaluation |
 | `synth_instrument` | JSON/TOML score and standalone body, including public ports, timebases, and oscillator, FM, noise and Yamaha voices |
-| `instrument` | Sampler preparation APIs for asset inventory, authored slot predicates and settings, selection, and traversal |
+| `instrument` | JSON/TOML sampler score, asset inventory, authored slot predicates and settings, selection, and traversal |
 | `performance_binding` | JSON/TOML score, MIDI channel assignments, and contextual preparation against supplied controls and resolved tunings |
 | `arrangement` | `parse_control_clip` prepares automation placement and exact source requests |
 | `animation` | Standalone envelope curves and LFO definitions |
@@ -324,6 +324,11 @@ declaration sums slot and variation delays with checked 64-bit rational
 arithmetic and rounds up once to an output frame. JSON preserves totals
 through `2^64` plays by storing the additional-play count. Use JSON for
 totals above TOML's signed 64-bit integer range.
+
+`codec::parse_score` recognizes version 4 sampler scores and prepares their
+asset inventory and authored slots together. `codec::score_text` preserves
+authored order and metadata. Use the JSON codec for exact numeric playback
+lexemes and play counts above TOML's signed integer range.
 
 `codec::parse_sample_score_inventory` prepares the asset inventory directly
 from an authored sampler score in JSON or TOML. It checks the public
