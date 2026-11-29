@@ -236,6 +236,17 @@ def test_generator_definitions_and_interchange(case: dict[str, object]) -> None:
                     value.generator_dependencies(selection['outputs'])
                     == selection['expected']
                 )
+    if 'event_endpoints' in case:
+        assert isinstance(value, envelfo.Patch)
+        endpoints = case['event_endpoints']
+        assert {
+            n: list(value.event_output_source(n)) for n in value.event_outputs
+        } == endpoints['outputs']
+        assert [list(e.source_endpoint) for e in value.events] == endpoints[
+            'connections'
+        ]
+        with pytest.raises(ValueError, match='unknown patch event output'):
+            value.event_output_source('missing')
     if 'output_order' in case:
         assert isinstance(value, envelfo.Patch)
         assert list(value.outputs) == case['output_order']

@@ -575,6 +575,10 @@ impl PatchEventConnection {
     pub fn source(&self) -> &str {
         &self.source
     }
+    /// Return the source child and full local event port.
+    pub fn source_endpoint(&self) -> (&str, &str) {
+        self.source.split_once('.').expect("validated event port")
+    }
     pub fn target(&self) -> &Identifier {
         &self.target
     }
@@ -616,6 +620,14 @@ impl Patch {
     pub fn event_outputs(&self) -> &[(Identifier, String)] {
         &self.event_outputs
     }
+    /// Resolve a named Patch event output to its child and full event port.
+    pub fn event_output_source(&self, name: &str) -> Result<(&str, &str), Error> {
+        self.event_outputs
+            .iter()
+            .find(|(output, _)| output.as_str() == name)
+            .map(|(_, source)| source.split_once('.').expect("validated event port"))
+            .ok_or_else(|| Error::Invalid(format!("unknown patch event output: {name}")))
+    }
     pub fn events(&self) -> &[PatchEventConnection] {
         &self.events
     }
@@ -640,16 +652,11 @@ impl Patch {
             })?;
             pending.push(name.as_str());
         }
-        for source in self
-            .event_outputs
-            .iter()
-            .map(|(_, source)| source.as_str())
-            .chain(self.events.iter().map(PatchEventConnection::source))
-        {
+        for (_, source) in &self.event_outputs {
             pending.push(source.split_once('.').expect("validated event port").0);
         }
         for event in &self.events {
-            pending.push(event.target().as_str());
+            pending.extend([event.source_endpoint().0, event.target().as_str()]);
         }
         let nodes: BTreeMap<_, _> = self.envelfos.iter().map(|(n, b)| (n.as_str(), b)).collect();
         let mut visited = BTreeSet::new();
