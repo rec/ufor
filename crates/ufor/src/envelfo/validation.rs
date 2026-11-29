@@ -1,6 +1,6 @@
 //! Structural checks and pure Patch preparation, independent of any runtime.
 use super::*;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn text(value: &str) -> Result<(), Error> {
     if value.chars().take(4097).count() > 4096 {
@@ -482,27 +482,25 @@ fn patch(v: &mut Patch, settings: &Settings) -> Result<(), Error> {
             }
         }
     }
-    let mut degrees = vec![0; v.envelfos.len()];
-    let mut consumers = vec![Vec::new(); v.envelfos.len()];
-    for (i, (_, node)) in v.envelfos.iter().enumerate() {
+    let mut edges = Vec::new();
+    for (name, node) in &v.envelfos {
         if let PatchNode::Signal(n) = node {
             for input in &n.inputs {
-                let source = *indices
-                    .get(input)
-                    .ok_or_else(|| invalid("unknown Patch signal input"))?;
-                degrees[i] += 1;
-                consumers[source].push(i);
+                if !indices.contains_key(input) {
+                    return Err(invalid("unknown Patch signal input"));
+                }
+                edges.push((input, name));
             }
         }
     }
-    let mut pending: VecDeque<_> = degrees
-        .iter()
-        .enumerate()
-        .filter_map(|(i, n)| (*n == 0).then_some(i))
-        .collect();
-    let mut order = Vec::new();
+    let order = crate::graph::dependency_order(
+        v.envelfos.iter().map(|(name, _)| name),
+        edges.into_iter(),
+        "Patch signal cycle",
+    )?;
     let mut ranges = vec![(0.0, 0.0); v.envelfos.len()];
-    while let Some(index) = pending.pop_front() {
+    for name in &order {
+        let index = indices[name];
         let node = &v.envelfos[index].1;
         let range = match node {
             PatchNode::Generator(g) => {
@@ -571,16 +569,6 @@ fn patch(v: &mut Patch, settings: &Settings) -> Result<(), Error> {
             }
         };
         ranges[index] = range;
-        order.push(index);
-        for next in &consumers[index] {
-            degrees[*next] -= 1;
-            if degrees[*next] == 0 {
-                pending.push_back(*next);
-            }
-        }
-    }
-    if order.len() != v.envelfos.len() {
-        return Err(invalid("Patch signal cycle"));
     }
     if v.outputs.iter().any(|(_, n)| !indices.contains_key(n)) {
         return Err(invalid("unknown Patch output"));
@@ -632,10 +620,10 @@ fn patch(v: &mut Patch, settings: &Settings) -> Result<(), Error> {
             return Err(invalid("event action is incompatible with target"));
         }
     }
-    v.signal_order = order.iter().map(|i| v.envelfos[*i].0.clone()).collect();
     v.signal_ranges = order
         .iter()
-        .map(|i| (v.envelfos[*i].0.clone(), ranges[*i]))
+        .map(|name| (name.clone(), ranges[indices[name]]))
         .collect();
+    v.signal_order = order;
     Ok(())
 }
