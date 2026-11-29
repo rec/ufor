@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::arpeggiator_capture::CapturedPhrase;
 use crate::arrangement::ArrangementScore;
 use crate::automation::Automation;
 use crate::automation::placement::ControlClip;
@@ -123,6 +124,48 @@ pub fn parse_event_sequence(
         sequence.check_integers()?;
     }
     Ok(sequence)
+}
+
+/// Decode a capture and verify its event-ledger references and preparation budget.
+pub fn parse_captured_phrase(
+    text: &str,
+    format: Format,
+    limits: PreparationLimits,
+) -> Result<CapturedPhrase, Error> {
+    parse_value(text, format)?;
+    let phrase = match format {
+        Format::Json => {
+            let mut decoder = serde_json::Deserializer::from_str(text);
+            CapturedPhrase::decode(&mut decoder, limits)
+                .map_err(|error| Error::Invalid(error.to_string()))?
+        }
+        Format::Toml => CapturedPhrase::decode(
+            toml::de::Deserializer::parse(text)
+                .map_err(|error| Error::Invalid(error.to_string()))?,
+            limits,
+        )
+        .map_err(|error| Error::Invalid(error.to_string()))?,
+    };
+    if matches!(format, Format::Json)
+        && phrase
+            .events()
+            .iter()
+            .any(|event| event.payload.kind() == EventKind::Osc)
+    {
+        let sequence: JsonSequence<'_> =
+            serde_json::from_str(text).map_err(|error| Error::Invalid(error.to_string()))?;
+        sequence.check_integers()?;
+    }
+    Ok(phrase)
+}
+
+pub fn captured_phrase_text(value: &CapturedPhrase, format: Format) -> Result<String, Error> {
+    if matches!(format, Format::Toml) {
+        for event in value.events() {
+            event.payload.check_toml()?;
+        }
+    }
+    write(value, format)
 }
 
 pub fn event_sequence_text(value: &EventSequence, format: Format) -> Result<String, Error> {

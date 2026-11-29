@@ -4,6 +4,7 @@
 #![doc = include_str!("../../../doc/rust.md")]
 
 pub mod accidentals;
+pub mod arpeggiator_capture;
 pub mod arrangement;
 pub mod assets;
 pub mod automation;

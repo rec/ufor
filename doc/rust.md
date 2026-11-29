@@ -32,6 +32,12 @@ declarations.
 
 ## Preparation and evaluation APIs
 
+`codec::parse_captured_phrase` reads arpeggiator source material in JSON or
+TOML. It retains original event order, note identities, control entry state,
+note-gap observations, and marked sample slices. It validates references
+against the event ledger and applies the preparation record budget to the
+capture. Python and Rust exercise the same four capture fixtures.
+
 Recording scores validate asset and timebase references, sealed and open
 session state, explicit audio coverage and exact alternate captures, native
 event extents, and public stream exports. The Rust codec keeps native
