@@ -5,8 +5,35 @@ use ufor::codec::{
 use ufor::envelfo::PreparationLimits;
 use ufor::score::Score;
 use ufor::synth::VoiceSource;
+use ufor::yamaha::Dx7PitchEnvelope;
 use ufor::yamaha::dx7::algorithm;
 use ufor::yamaha::tx81z;
+
+#[test]
+fn dx7_pitch_envelopes_decode_both_formats_and_retain_invalid_wire_bytes() {
+    for (size, start) in [(128, 102), (155, 126)] {
+        let mut data = vec![0; size];
+        data[start..start + 8].copy_from_slice(&[0, 99, 83, 41, 99, 0, 50, 72]);
+        let voice = Dx7Voice::new(&data).unwrap();
+        assert_eq!(
+            voice.pitch_envelope(),
+            Ok(Dx7PitchEnvelope {
+                rates: [0, 99, 83, 41],
+                levels: [99, 0, 50, 72]
+            })
+        );
+        for offset in [0, 7] {
+            let mut invalid = data.clone();
+            invalid[start + offset] = 100;
+            let voice = Dx7Voice::new(&invalid).unwrap();
+            assert_eq!(
+                voice.pitch_envelope(),
+                Err("DX7 pitch envelope rates and levels must be from 0 through 99")
+            );
+            assert_eq!(voice.data(), &invalid);
+        }
+    }
+}
 use ufor::yamaha::{FourOperatorAdditionalGlobals, FourOperatorGlobals, FourOperatorModel};
 
 #[test]

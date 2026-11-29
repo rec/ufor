@@ -199,6 +199,21 @@ impl Dx7Voice {
         Ok(parameters)
     }
 
+    /// Decode the four pitch-envelope rates and levels (50 is the pitch center).
+    pub fn pitch_envelope(&self) -> Result<Dx7PitchEnvelope, &'static str> {
+        let start = if self.packed() { 102 } else { 126 };
+        let data = &self.data()[start..start + 8];
+        if data.iter().any(|&value| value > 99) {
+            return Err("DX7 pitch envelope rates and levels must be from 0 through 99");
+        }
+        Ok(Dx7PitchEnvelope {
+            rates: data[..4].try_into().expect("DX7 pitch envelope rate count"),
+            levels: data[4..]
+                .try_into()
+                .expect("DX7 pitch envelope level count"),
+        })
+    }
+
     /// Validate the algorithm and feedback and decode all six operators.
     /// Operator envelope values retain their raw wire range for inspection.
     pub fn operators(&self) -> Result<[Dx7Operator; 6], String> {
@@ -219,6 +234,12 @@ impl Dx7Voice {
             self.operator(6)?,
         ])
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Dx7PitchEnvelope {
+    pub rates: [u8; 4],
+    pub levels: [u8; 4],
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
