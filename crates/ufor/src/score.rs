@@ -1,4 +1,5 @@
 //! The implemented score kinds, sharing the existing version 4 envelope.
+use crate::arpeggiator::{ArpeggiatorScore, ScoreWire as ArpeggiatorScoreWire};
 use crate::arrangement::{ArrangementScore, ScoreWire as ArrangementScoreWire};
 use crate::automation::AutomationScore;
 use crate::envelfo::{self, EnvelfoScore, PreparationLimits};
@@ -29,6 +30,7 @@ pub enum Score {
     Arrangement(Box<ArrangementScore>),
     Fixture(Box<FixtureScore>),
     Slideshow(Box<SlideshowScore>),
+    Arpeggiator(Box<ArpeggiatorScore>),
 }
 impl Score {
     pub fn name(&self) -> &str {
@@ -47,6 +49,7 @@ impl Score {
             Self::Arrangement(v) => v.name(),
             Self::Fixture(v) => v.name(),
             Self::Slideshow(v) => v.name(),
+            Self::Arpeggiator(v) => v.name(),
         }
     }
     pub fn title(&self) -> &str {
@@ -65,6 +68,7 @@ impl Score {
             Self::Arrangement(v) => v.title(),
             Self::Fixture(v) => v.title(),
             Self::Slideshow(v) => v.title(),
+            Self::Arpeggiator(v) => v.title(),
         }
     }
     pub fn tags(&self) -> &[String] {
@@ -83,6 +87,7 @@ impl Score {
             Self::Arrangement(v) => v.tags(),
             Self::Fixture(v) => v.tags(),
             Self::Slideshow(v) => v.tags(),
+            Self::Arpeggiator(v) => v.tags(),
         }
     }
     pub(crate) fn decode<'de, D: Deserializer<'de>>(
@@ -146,6 +151,11 @@ impl Score {
                 .map(Box::new)
                 .map(Self::Slideshow)
                 .map_err(serde::de::Error::custom),
+            ScoreDefinition::Arpeggiator(v) => v
+                .prepare(limits)
+                .map(Box::new)
+                .map(Self::Arpeggiator)
+                .map_err(serde::de::Error::custom),
         }
     }
 }
@@ -171,6 +181,7 @@ impl Serialize for Score {
             Self::Arrangement(v) => v.serialize(s),
             Self::Fixture(v) => v.serialize(s),
             Self::Slideshow(v) => v.serialize(s),
+            Self::Arpeggiator(v) => v.serialize(s),
         }
     }
 }
@@ -191,4 +202,5 @@ enum ScoreDefinition {
     Arrangement(Box<ArrangementScoreWire<serde_json::Value>>),
     Fixture(Box<FixtureScoreWire>),
     Slideshow(Box<SlideshowScoreWire>),
+    Arpeggiator(Box<ArpeggiatorScoreWire>),
 }
