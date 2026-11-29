@@ -34,9 +34,10 @@ impl ResolvedArrangement<'_> {
             let mut node = &self.0;
             let mut ancestry = Vec::new();
             for segment in path.split('/').skip(1) {
-                let Body::Arrangement { children, .. } = &node.body else {
-                    unreachable!("window paths refer to existing instances");
-                };
+                let children = node
+                    .body
+                    .children()
+                    .expect("window paths refer to existing instances");
                 let (name, child) = children
                     .get_key_value(&Identifier::new(segment.into())?)
                     .expect("window paths refer to existing parts");

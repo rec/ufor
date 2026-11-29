@@ -1,7 +1,7 @@
 //! Versioned arrangement declarations and local graph checks.
 
 pub mod ports;
-mod resolved;
+pub(crate) mod resolved;
 pub use resolved::{EventDelivery, ResolvedArrangement};
 
 use crate::{

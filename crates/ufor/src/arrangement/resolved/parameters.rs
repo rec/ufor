@@ -6,7 +6,8 @@ use crate::{
     },
     error::Error,
     identifier::Identifier,
-    interface::{ParameterContract, ParameterValue},
+    interface::{ParameterContract, ParameterExport, ParameterValue, Part},
+    light_animation::AnimationScore,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,18 +18,7 @@ impl ResolvedArrangement<'_> {
         parts: &[Identifier],
         name: &Identifier,
     ) -> Result<&ParameterContract, Error> {
-        let mut node = &self.0;
-        for part in parts {
-            let Body::Arrangement { children, .. } = &node.body else {
-                return Err(invalid("parameter path descends through a leaf score"));
-            };
-            node = children
-                .get(part)
-                .ok_or_else(|| invalid(format!("unknown arrangement part {}", part.as_str())))?;
-        }
-        node.parameters
-            .get(name)
-            .ok_or_else(|| invalid(format!("unknown public parameter {}", name.as_str())))
+        self.0.parameter_contract(parts, name)
     }
 
     /// Apply root overrides and authored defaults, yielding values by instance path.
@@ -36,8 +26,31 @@ impl ResolvedArrangement<'_> {
         &self,
         overrides: &BTreeMap<Identifier, ParameterValue>,
     ) -> Result<BTreeMap<String, BTreeMap<Identifier, f64>>, Error> {
+        self.0.configure_parameters(overrides)
+    }
+}
+
+impl Ports<'_> {
+    pub(super) fn parameter_contract(
+        &self,
+        parts: &[Identifier],
+        name: &Identifier,
+    ) -> Result<&ParameterContract, Error> {
+        let (node, path) = self.descendant(parts)?;
+        node.parameters.get(name).ok_or_else(|| {
+            invalid(format!(
+                "{path}: unknown public parameter {}",
+                name.as_str()
+            ))
+        })
+    }
+
+    pub(super) fn configure_parameters(
+        &self,
+        overrides: &BTreeMap<Identifier, ParameterValue>,
+    ) -> Result<BTreeMap<String, BTreeMap<Identifier, f64>>, Error> {
         let mut configured = BTreeMap::new();
-        configure(&self.0, "root", overrides, &mut configured)?;
+        configure(self, "root", overrides, &mut configured)?;
         Ok(configured)
     }
 }
@@ -50,30 +63,71 @@ pub(super) fn arrangement_contracts<'a>(
         .parameters()
         .iter()
         .map(|export| {
-            let binding = export.binding();
-            let part = score
-                .body()
-                .parts
-                .iter()
-                .find(|part| &part.name == binding.name())
-                .expect("validated parameter export part");
-            let mut inherited = children[&part.name]
-                .parameters
-                .get(binding.parameter())
-                .copied()
-                .ok_or_else(|| {
-                    invalid(format!(
-                        "{}.{}: unknown public parameter",
-                        part.name.as_str(),
-                        binding.parameter().as_str()
-                    ))
-                })?;
-            if let Some(value) = part.parameters.get(binding.parameter()) {
-                inherited.default = value.resolve(inherited.unit)?;
-            }
-            Ok((export.name(), inherited.narrow(export)?))
+            Ok((
+                export.name(),
+                inherited_contract(export, &score.body().parts, children)?,
+            ))
         })
         .collect()
+}
+
+pub(super) fn animation_contracts<'a>(
+    score: &'a AnimationScore,
+    children: &BTreeMap<&Identifier, Ports<'_>>,
+) -> Result<BTreeMap<&'a Identifier, ParameterContract>, Error> {
+    let body = score.body();
+    score
+        .parameters()
+        .iter()
+        .map(|export| {
+            let contract = if let Some(parameter) = body
+                .modulation
+                .parameters()
+                .iter()
+                .chain(&body.renderer_parameters)
+                .find(|parameter| parameter.target() == export.binding())
+            {
+                ParameterContract {
+                    unit: parameter.unit(),
+                    scope: parameter.scope(),
+                    minimum: parameter.minimum(),
+                    maximum: parameter.maximum(),
+                    default: parameter.default_value(),
+                }
+                .narrow(export)?
+            } else {
+                inherited_contract(export, &body.parts, children)?
+            };
+            Ok((export.name(), contract))
+        })
+        .collect()
+}
+
+fn inherited_contract(
+    export: &ParameterExport,
+    parts: &[Part],
+    children: &BTreeMap<&Identifier, Ports<'_>>,
+) -> Result<ParameterContract, Error> {
+    let binding = export.binding();
+    let part = parts
+        .iter()
+        .find(|part| &part.name == binding.name())
+        .expect("validated parameter export part");
+    let mut inherited = children[&part.name]
+        .parameters
+        .get(binding.parameter())
+        .copied()
+        .ok_or_else(|| {
+            invalid(format!(
+                "{}.{}: unknown public parameter",
+                part.name.as_str(),
+                binding.parameter().as_str()
+            ))
+        })?;
+    if let Some(value) = part.parameters.get(binding.parameter()) {
+        inherited.default = value.resolve(inherited.unit)?;
+    }
+    inherited.narrow(export)
 }
 
 pub(super) fn prepare_controls<'a>(
@@ -166,14 +220,19 @@ fn configure(
         }
         values.insert(name.clone(), value);
     }
-    if let Body::Arrangement {
-        score, children, ..
-    } = &node.body
-    {
-        for part in &score.body().parts {
+    let body = match &node.body {
+        Body::Arrangement {
+            score, children, ..
+        } => Some((&score.body().parts, score.parameters(), children)),
+        Body::Animation {
+            score, children, ..
+        } => Some((&score.body().parts, score.parameters(), children)),
+        Body::Leaf | Body::Automation(_) => None,
+    };
+    if let Some((parts, exports, children)) = body {
+        for part in parts {
             let mut child_values = part.parameters.clone();
-            for export in score
-                .parameters()
+            for export in exports
                 .iter()
                 .filter(|export| export.binding().name() == &part.name)
             {
