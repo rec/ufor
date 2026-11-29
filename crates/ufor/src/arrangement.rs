@@ -2,6 +2,7 @@
 
 pub mod ports;
 mod resolved;
+pub use resolved::ResolvedArrangement;
 
 use crate::{
     automation::placement::ControlClip,
