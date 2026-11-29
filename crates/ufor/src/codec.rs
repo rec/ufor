@@ -270,7 +270,7 @@ pub fn parse_midi_bindings(
             "expected a performance binding score".into(),
         ));
     };
-    MidiBindings::decode(score, parse_value(context, format)?, limits)
+    MidiBindings::decode(&score, parse_value(context, format)?, limits)
 }
 
 pub fn parse_sample_slice(text: &str, format: Format) -> Result<Slice, Error> {

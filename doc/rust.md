@@ -100,6 +100,10 @@ instantiates Envelfo uses in the selected score and revalidates it. Each use
 keeps the selected entry's identity and digest, including when it selects a
 preset. Hosts provide discovered scores and exact source digests. Directory
 discovery and execution of Python score declarations belong to the host.
+`Library::prepare_midi_bindings` resolves a binding's instrument and tuning
+scores and validates MIDI control maps against the instrument declarations.
+The result uses the same `MidiBindings` and `HeldNotes` APIs as the codec
+path that receives those dependencies from a caller.
 
 Arrangement scores validate local part references, clip extents, track and
 bus layouts, route and connection cycles, public ports, and render
