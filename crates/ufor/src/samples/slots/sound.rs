@@ -18,8 +18,10 @@ pub(super) fn decode(
 ) -> Result<SoundSettings, Error> {
     let text =
         serde_json::to_string(&layer.settings).map_err(|error| invalid(error.to_string()))?;
-    let wire: SoundWire =
+    let mut wire: SoundWire =
         serde_json::from_str(&text).map_err(|error| invalid(error.to_string()))?;
+    // Python serializes an empty modulation table on every sampler layer.
+    wire.omit_empty_modulation();
     wire.prepare(limits, Some(controls), |_| None)
 }
 

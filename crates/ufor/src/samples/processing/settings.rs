@@ -655,6 +655,16 @@ pub(crate) struct SoundWire {
 }
 
 impl SoundWire {
+    pub(crate) fn omit_empty_modulation(&mut self) {
+        if self
+            .modulation
+            .as_ref()
+            .is_some_and(ModulationDefinition::is_empty)
+        {
+            self.modulation = None;
+        }
+    }
+
     pub(crate) fn prepare(
         self,
         limits: PreparationLimits,

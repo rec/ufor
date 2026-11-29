@@ -108,6 +108,35 @@ fn authored_sampler_slots_preserve_exact_play_count_and_delay() {
 }
 
 #[test]
+fn empty_modulation_preserves_sampler_budget_for_canonical_defaults() {
+    let body = json!({
+        "slices": [{"name":"audio", "asset":"clip", "end_frame":16}],
+        "settings": {
+            "processing": {},
+            "envelope": {
+                "segments": [{"duration":0, "to":1}],
+                "release": [{"duration":0, "to":0}]
+            },
+            "modulation": {"parameters": [], "sources": [], "routes": []}
+        },
+        "slots": [{
+            "name":"voice", "slice":"audio",
+            "mapping":{"lowest_key":60, "highest_key":72, "reference_pitch_hz":440}
+        }]
+    });
+    let limits = PreparationLimits::new(5).unwrap();
+    PreparedSlots::from_json(&body.to_string(), limits).unwrap();
+    let mut with_source = body;
+    with_source["settings"]["modulation"]["sources"] =
+        json!([{"name":"key", "scope":"voice", "minimum":60, "maximum":72}]);
+    let error = PreparedSlots::from_json(&with_source.to_string(), limits).unwrap_err();
+    assert!(
+        error.to_string().contains("generator preparation records"),
+        "{error}"
+    );
+}
+
+#[test]
 fn authored_sampler_slots_reject_incompatible_playback_and_slice_declarations() {
     let body = serde_json::json!({
         "slices":[{"name":"audio","asset":"clip","end_frame":16}],
