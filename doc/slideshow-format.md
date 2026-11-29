@@ -33,3 +33,11 @@ overrides even a manual or cue default. Hosts resolve each slide with
 name exactly when it is `cue`. Serialization preserves omission separately from
 an explicit mode. Each adjacent slide pair may have only one transition, cuts
 have zero duration, and every embedded caption must use its track's language.
+
+The Rust codec reads and writes version 4 slideshow scores as JSON and TOML.
+It uses signed 64-bit native ticks and validates asset references and timeline
+declarations during decoding. Both languages use the
+[shared slideshow case](../conformance/slideshow.json), which includes video,
+captions, inherited cue advance, and operator observations.
+`slideshow::resolve_selection` filters host-supplied path lists using the
+declared case-sensitive include and exclude patterns.

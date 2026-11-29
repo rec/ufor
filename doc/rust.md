@@ -26,8 +26,9 @@ declarations.
 | `preset` | JSON/TOML score and application to resolved sampler and EnveLFO parameter contracts |
 | `arrangement` | JSON/TOML score, local part and mixer graphs, public port contracts, and control clip placement |
 | `fixture` | JSON/TOML score, fixture profiles, semantic cues, raw DMX captures, and offline patch validation |
+| `slideshow` | JSON/TOML score, finite assets, slide and caption timelines, directory selection, and run observations |
 | `animation` | Standalone envelope curves and LFO definitions |
-| `arpeggiator`, `binding`, `broadcast`, `slideshow` | Python score models |
+| `arpeggiator`, `binding`, `broadcast` | Python score models |
 
 ## Preparation and evaluation APIs
 

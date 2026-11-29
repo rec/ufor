@@ -9,6 +9,7 @@ use crate::preset::{PresetScore, ScoreWire as PresetScoreWire};
 use crate::recording::{RecordingScore, ScoreWire as RecordingScoreWire};
 use crate::samples::assets::{SampleInstrumentScore, SampleScoreWire};
 use crate::sequence::SequenceScore;
+use crate::slideshow::{ScoreWire as SlideshowScoreWire, SlideshowScore};
 use crate::synth::score::{ScoreWire as SynthScoreWire, SynthInstrumentScore};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -27,6 +28,7 @@ pub enum Score {
     Preset(PresetScore),
     Arrangement(Box<ArrangementScore>),
     Fixture(Box<FixtureScore>),
+    Slideshow(Box<SlideshowScore>),
 }
 impl Score {
     pub fn name(&self) -> &str {
@@ -44,6 +46,7 @@ impl Score {
             Self::Preset(v) => v.name(),
             Self::Arrangement(v) => v.name(),
             Self::Fixture(v) => v.name(),
+            Self::Slideshow(v) => v.name(),
         }
     }
     pub fn title(&self) -> &str {
@@ -61,6 +64,7 @@ impl Score {
             Self::Preset(v) => v.title(),
             Self::Arrangement(v) => v.title(),
             Self::Fixture(v) => v.title(),
+            Self::Slideshow(v) => v.title(),
         }
     }
     pub fn tags(&self) -> &[String] {
@@ -78,6 +82,7 @@ impl Score {
             Self::Preset(v) => v.tags(),
             Self::Arrangement(v) => v.tags(),
             Self::Fixture(v) => v.tags(),
+            Self::Slideshow(v) => v.tags(),
         }
     }
     pub(crate) fn decode<'de, D: Deserializer<'de>>(
@@ -136,6 +141,11 @@ impl Score {
                 .map(Box::new)
                 .map(Self::Fixture)
                 .map_err(serde::de::Error::custom),
+            ScoreDefinition::Slideshow(v) => v
+                .prepare(limits)
+                .map(Box::new)
+                .map(Self::Slideshow)
+                .map_err(serde::de::Error::custom),
         }
     }
 }
@@ -160,6 +170,7 @@ impl Serialize for Score {
             Self::Preset(v) => v.serialize(s),
             Self::Arrangement(v) => v.serialize(s),
             Self::Fixture(v) => v.serialize(s),
+            Self::Slideshow(v) => v.serialize(s),
         }
     }
 }
@@ -179,4 +190,5 @@ enum ScoreDefinition {
     Preset(PresetScoreWire),
     Arrangement(Box<ArrangementScoreWire<serde_json::Value>>),
     Fixture(Box<FixtureScoreWire>),
+    Slideshow(Box<SlideshowScoreWire>),
 }

@@ -1,0 +1,38 @@
+{
+  "format": "recs",
+  "version": 4,
+  "kind": "slideshow",
+  "name": "film",
+  "title": "Train arrives",
+  "timebase": {"name": "seconds", "rate": {"numerator": 1}},
+  "body": {
+    "assets": [
+      {"name": "video", "encoding": "mov", "location": {"kind": "relative_file", "path": "film.mov"},
+       "content": {"byte_length": 1, "sha256": "0000000000000000000000000000000000000000000000000000000000000000"}},
+      {"name": "audio", "encoding": "flac", "location": {"kind": "relative_file", "path": "music.flac"},
+       "content": {"byte_length": 1, "sha256": "1111111111111111111111111111111111111111111111111111111111111111"}},
+      {"name": "photo", "encoding": "jpeg", "location": {"kind": "relative_file", "path": "photos/station.jpg"},
+       "content": {"byte_length": 1, "sha256": "2222222222222222222222222222222222222222222222222222222222222222"}}
+    ],
+    "selections": [{"name": "station", "directory": "photos/", "recursive": true,
+                    "include": ["[a-z].jpg", "draft-*.jpg", "photos/été/?.png"], "exclude": ["draft-*"]}],
+    "items": [
+      {"name": "scene", "asset": "video", "visual_kind": "video", "source_start": "2 ticks",
+       "source_end": 12, "duration": 10, "alt": "A train arrives", "cue": "go"},
+      {"name": "station", "asset": "photo", "duration": 3, "alt": "Station frontage",
+       "rotation": "90 degrees", "advance": "automatic", "fit": "cover"}
+    ],
+    "default_advance": "cue",
+    "transitions": [{"outgoing": "scene", "incoming": "station", "kind": "crossfade", "duration": 2}],
+    "accompaniment": {"asset": "audio", "start": 0, "source_start": 0, "source_end": 10},
+    "manual_audio": "pause",
+    "captions": [{"language": "en", "captions": [
+      {"start": 1, "end": 3, "language": "en", "text": "A train approaches."}
+    ]}],
+    "run": {"events": [
+      {"tick": 0, "ordinal": 0, "action": "enter", "item": "scene"},
+      {"tick": 6, "ordinal": 1, "action": "cue", "item": "scene", "detail": "go"},
+      {"tick": 8, "ordinal": 2, "action": "enter", "item": "station"}
+    ]}
+  }
+}

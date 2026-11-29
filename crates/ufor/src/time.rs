@@ -1,8 +1,8 @@
 //! Physical tick rates and exact conversion between native coordinates.
 
 use crate::number::Rational;
-use crate::{error::Error, identifier::Identifier};
-use serde::{Deserialize, Serialize};
+use crate::{error::Error, identifier::Identifier, quantity};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Convert nonnegative seconds to an exact fractional frame duration.
 pub fn duration_frames(seconds: Rational, sample_rate: i64) -> Result<Rational, Error> {
@@ -219,6 +219,50 @@ enum TimebaseKind {
 
 fn one() -> i64 {
     1
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "TickWire")]
+struct Tick(i64);
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum TickWire {
+    Integer(i64),
+    Text(String),
+}
+
+impl TryFrom<TickWire> for Tick {
+    type Error = Error;
+
+    fn try_from(value: TickWire) -> Result<Self, Error> {
+        let value = match value {
+            TickWire::Integer(value) => value,
+            TickWire::Text(text) => {
+                let exact = quantity::exact(&text, "ticks")?;
+                if exact.denominator() != 1 {
+                    return Err(Error::Invalid(
+                        "position must be an exact integer tick".into(),
+                    ));
+                }
+                exact.numerator()
+            }
+        };
+        if value < 0 {
+            return Err(Error::Invalid("tick must be nonnegative".into()));
+        }
+        Ok(Self(value))
+    }
+}
+
+pub(crate) fn deserialize_tick<'de, D: Deserializer<'de>>(decoder: D) -> Result<i64, D::Error> {
+    Tick::deserialize(decoder).map(|tick| tick.0)
+}
+
+pub(crate) fn deserialize_optional_tick<'de, D: Deserializer<'de>>(
+    decoder: D,
+) -> Result<Option<i64>, D::Error> {
+    Option::<Tick>::deserialize(decoder).map(|value| value.map(|tick| tick.0))
 }
 
 fn round_product(left: u128, right: u128, divisor: u128) -> Result<u128, Error> {
