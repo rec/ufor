@@ -54,6 +54,7 @@ pub mod synth_pitch;
 pub mod time;
 pub mod tuning;
 pub mod units;
+pub mod vl70;
 pub mod voice_admission;
 pub mod voice_release;
 pub mod voice_start;

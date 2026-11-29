@@ -182,6 +182,12 @@ in front-panel operator order. Structurally valid buffers retain their raw
 bytes even when they have a diagnostic. The patch codec covers the Yamaha
 discriminator and edit buffers within an authored voice.
 
+`vl70::parse_vl70` inspects VL70m bulk dumps as borrowed spans with their
+original offsets. It retains repeated messages and opaque bytes.
+`Vl70Patch` exposes the title and address of a validated message and creates
+a relocated copy with a recalculated checksum. Rust and Python verify
+relocation against the same [binary vector](../conformance/vl70.json).
+
 `codec::parse_synth_instrument` and `codec::synth_instrument_text` handle
 complete synth instrument bodies. For Yamaha voices this includes DX7
 performance controls, per-voice modulation targets, and TX81Z shared outputs
