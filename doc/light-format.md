@@ -59,8 +59,9 @@ serpentine string, the physical indexes select logical indexes `[0,1,2,5,4,3]`.
 Apply this permutation after composition, once at the output boundary. Reversing
 the wiring never reverses an animation's logical coordinates or clock.
 
-`strip()`, `matrix()`, `serpentine()` and `rings()` are authoring helpers that
-produce ordinary explicit data. A circle is one ring; concentric circles use
+Python and Rust both provide `strip()`, `matrix()`, `serpentine()` and `rings()`
+as authoring helpers that produce ordinary explicit data. The Rust layout
+helpers take an explicit layout name. A circle is one ring. Concentric circles use
 multiple radii and counts. Rings start on positive x and advance counterclockwise
 in the x/y plane. The helper creates one named region per ring. Arbitrary
 sculptures can supply coordinates directly, including z coordinates.

@@ -11,7 +11,7 @@ use ufor::{
         operation::{Composition, Operation, Seconds, cue_weights},
     },
     light_math::{byte_frame, compose_frame, wire_frame},
-    lights::{Layout, Wiring},
+    lights::{Layout, matrix, rings, serpentine, strip},
     number::Rational,
     score::Score,
     time::TickRange,
@@ -357,20 +357,46 @@ fn placement_preserves_source_order_and_byte_quantization_rounds_even() {
 fn shared_wiring_vector_reorders_the_frame_without_changing_layout() {
     let case: Value =
         serde_json::from_str(include_str!("../../../conformance/lights/layouts.json")).unwrap();
-    let layout: Layout = serde_json::from_value(case["matrix"].clone()).unwrap();
+    let expected: Layout = serde_json::from_value(case["matrix"].clone()).unwrap();
+    let layout = matrix(3, 2, "matrix").unwrap();
+    assert_eq!(layout, expected);
     let logical: Vec<Vec<f64>> = serde_json::from_value(case["logical_frame"].clone()).unwrap();
     let physical: Vec<Vec<f64>> = serde_json::from_value(case["physical_frame"].clone()).unwrap();
     let indexes: Vec<usize> = serde_json::from_value(case["serpentine_indexes"].clone()).unwrap();
-    let mut wiring = Wiring {
-        order: indexes
-            .iter()
-            .map(|&index| layout.lights[index].name.clone())
-            .collect(),
-    };
+    let mut wiring = serpentine(3, 2).unwrap();
     assert_eq!(wiring.indexes(&layout).unwrap(), indexes);
     assert_eq!(wire_frame(&logical, &layout, &wiring).unwrap(), physical);
     wiring.order[0] = wiring.order[1].clone();
     assert!(wire_frame(&logical, &layout, &wiring).is_err());
+}
+
+#[test]
+fn ring_geometry_matches_shared_coordinates_and_regions() {
+    let layout = rings(&[4, 8], &[1.0, 2.0], "rings").unwrap();
+    let mut expected: Layout =
+        serde_json::from_str(include_str!("../../../conformance/lights/rings.json")).unwrap();
+    for (actual, expected) in layout.lights.iter().zip(&mut expected.lights) {
+        for (actual, expected) in actual.position.iter().zip(&mut expected.position) {
+            assert!((*actual - *expected).abs() <= 1e-15);
+            *expected = *actual;
+        }
+    }
+    assert_eq!(layout, expected);
+    layout.validate().unwrap();
+}
+
+#[test]
+fn strip_layout_orders_lights_and_rejects_invalid_geometry_sizes() {
+    let layout = strip(2, "edge").unwrap();
+    assert_eq!(layout.name.as_str(), "edge");
+    assert_eq!(layout.lights[0].name.as_str(), "light_0");
+    assert_eq!(layout.lights[1].name.as_str(), "light_1");
+    assert_eq!(layout.lights[0].position, [0.0]);
+    assert_eq!(layout.lights[1].position, [1.0]);
+    assert!(strip(0, "edge").is_err());
+    assert!(matrix(usize::MAX, 2, "matrix").is_err());
+    assert!(serpentine(0, 2).is_err());
+    assert!(rings(&[1], &[f64::NAN], "rings").is_err());
 }
 
 #[test]
