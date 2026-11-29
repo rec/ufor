@@ -1,5 +1,6 @@
 use ufor::yamaha::Patch;
 use ufor::yamaha::bulk::{Kind, Message, Model, parse};
+use ufor::yamaha::dx7;
 use ufor::yamaha::performance::{self, Instrument, Performance};
 use ufor::yamaha::wt11::{Bank, DecodedRecord, PerformanceEdit2, PerformanceSettings};
 
@@ -27,6 +28,49 @@ fn recognizes_dx7_voices_and_banks_without_changing_the_payload() {
         })
     );
     assert_eq!(entries[1].offset, single.len());
+}
+
+#[test]
+fn dx7_bulk_voices_preserve_bank_order_and_original_edit_buffers() {
+    let mut edit = [0; 155];
+    edit[145..].copy_from_slice(b"EDIT VOICE");
+    let mut bank = [0; 4096];
+    for (index, data) in bank.chunks_exact_mut(128).enumerate() {
+        data[118] = b'A' + index as u8;
+    }
+    bank[128 + 110] = 127;
+    let dump = [
+        message([0, 1, 27], b"", &edit),
+        message([9, 32, 0], b"", &bank),
+    ]
+    .concat();
+    let entries = parse(&dump, Model::Dx7);
+    let mut single = dx7::voices(entries[0].message.unwrap()).unwrap();
+    assert_eq!(single.len(), 1);
+    let voice = single.next().unwrap();
+    assert!(!voice.packed());
+    assert_eq!(voice.title(), "EDIT VOICE");
+    assert_eq!(voice.data(), &edit);
+    let voices = dx7::voices(entries[1].message.unwrap()).unwrap();
+    assert_eq!(voices.len(), 32);
+    for (voice, data) in voices.zip(bank.chunks_exact(128)) {
+        assert!(voice.packed());
+        assert_eq!(voice.data(), data);
+    }
+    let mut voices = dx7::voices(entries[1].message.unwrap()).unwrap();
+    assert_eq!(voices.nth(1).unwrap().algorithm(), 128);
+    assert_eq!(voices.next_back().unwrap().data(), &bank[31 * 128..]);
+}
+
+#[test]
+fn dx7_bulk_voice_access_rejects_invalid_message_payloads() {
+    for (kind, payload) in [
+        (Kind::Voice, &[0; 155][..]),
+        (Kind::Dx7VoiceBank, &[0; 128][..]),
+        (Kind::Dx7Voice, &[128; 155][..]),
+    ] {
+        assert!(dx7::voices(Message { kind, payload }).is_err());
+    }
 }
 
 #[test]
