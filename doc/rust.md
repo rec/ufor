@@ -370,6 +370,8 @@ It checks connections and named layouts, preserves Python's sorted order
 within each dependency layer, and includes follower edges in latency
 alignment. `Topology::latencies` uses checked 64-bit frames at the host
 sample rate. Enge resolves assets, assigns runtime slots, and prepares DSP.
+The topology retains the validated modulation and bindings so hosts can
+prepare runtime routes from the same graph used for validation.
 
 `codec::parse_effect_action` and `codec::parse_effect_action_batch` read effects
 automation, bypass, capture, freeze, and lifecycle actions. A topology checks

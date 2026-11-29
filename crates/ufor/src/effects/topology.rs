@@ -23,6 +23,8 @@ pub struct Topology {
     order: Vec<Identifier>,
     layouts: BTreeMap<Identifier, Vec<Identifier>>,
     output_channels: Vec<Identifier>,
+    modulation: Modulation,
+    bindings: Vec<Binding>,
     pub(super) maximum_actions_per_batch: Option<i64>,
 }
 
@@ -237,6 +239,8 @@ impl Topology {
             order,
             layouts,
             output_channels,
+            modulation,
+            bindings: body.bindings,
             maximum_actions_per_batch: body.maximum_actions_per_batch,
         })
     }
@@ -251,6 +255,16 @@ impl Topology {
 
     pub fn output_channels(&self) -> &[Identifier] {
         &self.output_channels
+    }
+
+    /// Modulation declarations checked against this graph's processors.
+    pub fn modulation(&self) -> &Modulation {
+        &self.modulation
+    }
+
+    /// Generator and follower bindings checked against the same graph.
+    pub fn bindings(&self) -> &[Binding] {
+        &self.bindings
     }
 
     /// Arrival plus intrinsic latency for each processor at a host sample rate.
