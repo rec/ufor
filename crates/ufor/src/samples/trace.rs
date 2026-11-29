@@ -132,6 +132,7 @@ pub fn prepare<'a>(
         actions: Vec::new(),
         voices: Vec::new(),
         triggers: Vec::new(),
+        latest_key_velocities: BTreeMap::new(),
         sustain: BTreeMap::new(),
         next_voice: 0,
         pool_by_template: slots
@@ -176,6 +177,7 @@ struct State<'a> {
     actions: Vec<TraceAction<'a>>,
     voices: Vec<ActiveVoice>,
     triggers: Vec<ActiveTrigger>,
+    latest_key_velocities: BTreeMap<Identifier, BTreeMap<i64, f64>>,
     sustain: BTreeMap<Identifier, bool>,
     next_voice: u64,
     pool_by_template: BTreeMap<Identifier, Option<Identifier>>,
@@ -249,10 +251,17 @@ impl<'a> State<'a> {
                     pitch_hz: *pitch_hz,
                     templates: selected.clone(),
                     logical_release_templates: Vec::new(),
+                    release_velocity: None,
                     physically_released: false,
                     logical_released: false,
                 };
                 self.start_slots(event, (&trigger).into(), Trigger::Start, &selected)?;
+                if self.slots.release_velocity_from_latest_key && !consumes {
+                    self.latest_key_velocities
+                        .entry(part.clone())
+                        .or_default()
+                        .insert(*key, *velocity);
+                }
                 self.triggers.push(trigger);
                 self.selection.finish_onset(part, *key);
             }
@@ -508,7 +517,13 @@ impl<'a> State<'a> {
                 },
             );
             self.selection.release_key(part, trigger_id);
-            self.triggers[index].physically_released = true;
+            let trigger = &mut self.triggers[index];
+            trigger.physically_released = true;
+            trigger.release_velocity = self
+                .latest_key_velocities
+                .get(part)
+                .and_then(|velocities| velocities.get(&trigger.key))
+                .copied();
             if self.slots.logical_release_at_note_off
                 && self
                     .voices
@@ -521,7 +536,7 @@ impl<'a> State<'a> {
                     &trigger.part,
                     Trigger::LogicalRelease,
                     Some(trigger.key),
-                    trigger.velocity,
+                    trigger.release_velocity.unwrap_or(trigger.velocity),
                 )?;
             }
             self.start_release_layers(event, index, Trigger::Release)?;
@@ -592,15 +607,14 @@ impl<'a> State<'a> {
             || self.voices.iter().any(|voice| onset_voice(voice, trigger))
         {
             let trigger = trigger.clone();
+            let onset = Onset {
+                velocity: trigger.release_velocity.unwrap_or(trigger.velocity),
+                ..(&trigger).into()
+            };
             if kind == Trigger::LogicalRelease && self.slots.logical_release_at_note_off {
-                self.start_slots(
-                    event,
-                    (&trigger).into(),
-                    kind,
-                    &trigger.logical_release_templates,
-                )?;
+                self.start_slots(event, onset, kind, &trigger.logical_release_templates)?;
             } else {
-                self.select_and_start(event, (&trigger).into(), kind)?;
+                self.select_and_start(event, onset, kind)?;
             }
         }
         Ok(())

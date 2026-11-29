@@ -13078,6 +13078,11 @@
           "title": "Physical Release Without Attack",
           "type": "boolean"
         },
+        "release_velocity_from_latest_key": {
+          "default": false,
+          "title": "Release Velocity From Latest Key",
+          "type": "boolean"
+        },
         "slices": {
           "items": {
             "$ref": "#/$defs/Slice"

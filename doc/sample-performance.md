@@ -60,6 +60,13 @@ voice. A consumed keyswitch still has no sample playback. Physical release
 triggers once at note-off, independently of the sustain pedal. The default
 requires an active attack voice.
 
+Set `release_velocity_from_latest_key` to use the latest played onset velocity
+for the released key in its part. Physical release captures that value for
+release-slot matching and sample playback velocity, including logical releases
+delayed by sustain. The lifecycle record stores it as `release_velocity`.
+The trigger's identity and original onset velocity are retained. The default
+uses the paired trigger's own onset velocity.
+
 Set `logical_release_at_note_off` on a sample instrument to select its logical
 release slots at physical note-off, after clearing the held key. Sustain can
 delay their start. Each trigger retains its own selected slot names, including

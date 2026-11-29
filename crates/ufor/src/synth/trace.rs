@@ -221,6 +221,7 @@ impl<'a> State<'a> {
                         .collect(),
                     physically_released: false,
                     logical_release_templates: Vec::new(),
+                    release_velocity: None,
                     logical_released: false,
                 };
                 self.start_voices(point, (&trigger).into(), Trigger::Start, selected)?;
