@@ -274,10 +274,6 @@ impl SampleInstrumentScore {
         &self.slots
     }
 
-    pub(crate) fn authored_body(&self) -> &RawValue {
-        &self.wire.body
-    }
-
     pub fn into_slots(self) -> Arc<PreparedSlots> {
         self.slots
     }

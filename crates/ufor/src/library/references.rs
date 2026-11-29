@@ -1,179 +1,199 @@
-use crate::{
-    envelfo::{Body, Generator, PatchNode, ScoreReference},
-    error::Error,
-    interface::{Part, PartScore},
-    score::Score,
-    synth::VoiceSource,
-};
-use serde_json::Value;
+use crate::{envelfo::ScoreReference, error::Error};
+use serde::Deserialize;
+use serde_json::value::RawValue;
+use std::collections::BTreeMap;
 
 type Visit = Result<(), (Option<String>, Error)>;
+type Fields<'a> = BTreeMap<String, &'a RawValue>;
 
-pub(super) fn visit_score(
-    score: &Score,
-    prefix: &str,
-    visit: &mut impl FnMut(String, &ScoreReference) -> Visit,
+pub(super) fn visit_score<'a>(
+    text: &'a str,
+    visit: impl FnMut(String, &ScoreReference, Option<&'a RawValue>) -> Visit,
 ) -> Visit {
-    match score {
-        Score::Arrangement(score) => visit_parts(&score.body().parts, prefix, visit),
-        Score::Animation(score) => visit_parts(&score.body().parts, prefix, visit),
-        Score::Preset(score) => visit(format!("{prefix}score"), score.score()),
-        Score::Binding(score) => visit(
-            format!("{prefix}body.definition"),
-            score.body().definition(),
-        ),
-        Score::PerformanceBinding(score) => {
-            visit(format!("{prefix}body.instrument"), score.instrument())?;
-            for (index, reference) in score.indexed_tuning_references() {
-                visit(format!("{prefix}body.midi[{index}].tuning"), reference)?;
-            }
-            Ok(())
-        }
-        Score::Envelfo(score) => visit_generator(score.body(), &format!("{prefix}body"), visit),
-        Score::SynthInstrument(score) => {
-            for (index, voice) in score.body().voices().voices().iter().enumerate() {
-                let path = format!("{prefix}body.voices[{index}]");
-                if let Some(envelope) = voice.settings().envelope() {
-                    visit_generator(envelope, &format!("{path}.envelope"), visit)?;
-                }
-                for (name, generator) in voice.settings().envelfos() {
-                    visit_generator(
-                        generator,
-                        &format!("{path}.envelfos[{}]", name.as_str()),
-                        visit,
-                    )?;
-                }
-                if let VoiceSource::Fm { fm } = voice.source() {
-                    for (index, operator) in fm.operators().iter().enumerate() {
-                        visit_generator(
-                            operator.envelope(),
-                            &format!("{path}.fm.operators[{index}].envelope"),
-                            visit,
-                        )?;
-                    }
-                }
-            }
-            Ok(())
-        }
-        Score::Instrument(score) => {
-            // Read authored layers, including groups that no slot currently uses.
-            let body: Value =
-                serde_json::from_str(score.authored_body().get()).map_err(|error| {
-                    (
-                        Some(format!("{prefix}body")),
-                        Error::Invalid(error.to_string()),
-                    )
-                })?;
-            visit_layer(&body["settings"], &format!("{prefix}body.settings"), visit)?;
-            for field in ["groups", "slots"] {
-                if let Some(layers) = body[field].as_array() {
-                    for (index, layer) in layers.iter().enumerate() {
-                        visit_layer(layer, &format!("{prefix}body.{field}[{index}]"), visit)?;
-                    }
-                }
-            }
-            Ok(())
-        }
-        Score::Tuning(_)
-        | Score::Scale(_)
-        | Score::Oscillator(_)
-        | Score::Sequence(_)
-        | Score::Automation(_)
-        | Score::Recording(_)
-        | Score::Fixture(_)
-        | Score::Slideshow(_)
-        | Score::Arpeggiator(_)
-        | Score::Broadcast(_) => Ok(()),
-    }
+    Walker(visit).score(decode(text, "score")?, "")
 }
 
-fn visit_parts(
-    parts: &[Part],
-    prefix: &str,
-    visit: &mut impl FnMut(String, &ScoreReference) -> Visit,
-) -> Visit {
-    for (index, part) in parts.iter().enumerate() {
-        let field = format!("{prefix}body.parts[{index}].score");
-        match &part.score {
-            PartScore::Reference(reference) => visit(field, reference)?,
-            PartScore::Inline(score) => visit_score(score, &format!("{field}."), visit)?,
-        }
-    }
-    Ok(())
-}
+struct Walker<F>(F);
 
-fn visit_generator(
-    generator: &Generator,
-    field: &str,
-    visit: &mut impl FnMut(String, &ScoreReference) -> Visit,
-) -> Visit {
-    match generator.body() {
-        Body::Reference(reference) => visit(format!("{field}.score"), reference.score()),
-        Body::Patch(patch) => {
-            for (name, node) in patch.envelfos() {
-                if let PatchNode::Generator(generator) = node {
-                    visit_generator(
-                        generator,
-                        &format!("{field}.envelfos[{}]", name.as_str()),
-                        visit,
-                    )?;
-                }
-            }
-            Ok(())
+impl<'a, F> Walker<F>
+where
+    F: FnMut(String, &ScoreReference, Option<&'a RawValue>) -> Visit,
+{
+    fn score(&mut self, node: &'a RawValue, prefix: &str) -> Visit {
+        let fields: Fields<'a> = decode(node.get(), prefix)?;
+        let kind: String = decode(required(&fields, "kind", prefix)?.get(), prefix)?;
+        if kind == "preset" {
+            return self.reference(
+                required(&fields, "score", prefix)?,
+                format!("{prefix}score"),
+                None,
+            );
         }
-        Body::Stages(stages) => {
-            for (index, stage) in stages.stages().iter().enumerate() {
-                visit_generator(
-                    stage.envelfo(),
-                    &format!("{field}.stages[{index}].envelfo"),
-                    visit,
+        let body_path = format!("{prefix}body");
+        let Some(body) = fields.get("body") else {
+            return Ok(());
+        };
+        match kind.as_str() {
+            "envelfo" => self.generator(body, &body_path),
+            "arrangement" | "animation" => {
+                let body: Fields<'a> = decode(body.get(), &body_path)?;
+                for (index, part) in array(&body, "parts", &body_path)?.into_iter().enumerate() {
+                    let field = format!("{body_path}.parts[{index}].score");
+                    let part: Fields<'a> = decode(part.get(), &field)?;
+                    let score = required(&part, "score", &field)?;
+                    let fields: Fields<'a> = decode(score.get(), &field)?;
+                    if fields.contains_key("kind") {
+                        self.score(score, &format!("{field}."))?;
+                    } else {
+                        self.reference(score, field, None)?;
+                    }
+                }
+                Ok(())
+            }
+            "synth_instrument" | "instrument" => {
+                self.instrument(body, &body_path, kind == "instrument")
+            }
+            "binding" => {
+                let body: Fields<'a> = decode(body.get(), &body_path)?;
+                self.reference(
+                    required(&body, "definition", &body_path)?,
+                    format!("{body_path}.definition"),
+                    None,
+                )
+            }
+            "performance_binding" => {
+                let body: Fields<'a> = decode(body.get(), &body_path)?;
+                self.reference(
+                    required(&body, "instrument", &body_path)?,
+                    format!("{body_path}.instrument"),
+                    None,
                 )?;
+                for (index, input) in array(&body, "midi", &body_path)?.into_iter().enumerate() {
+                    let field = format!("{body_path}.midi[{index}].tuning");
+                    let input: Fields<'a> = decode(input.get(), &field)?;
+                    if let Some(tuning) = input.get("tuning").filter(|raw| raw.get() != "null") {
+                        self.reference(tuning, field, None)?;
+                    }
+                }
+                Ok(())
             }
-            Ok(())
-        }
-        Body::Lfo(_) | Body::SampleHold(_) | Body::Envelope(_) => Ok(()),
-    }
-}
-
-fn visit_layer(
-    layer: &Value,
-    field: &str,
-    visit: &mut impl FnMut(String, &ScoreReference) -> Visit,
-) -> Visit {
-    visit_generator_value(&layer["envelope"], &format!("{field}.envelope"), visit)?;
-    if let Some(generators) = layer["envelfos"].as_object() {
-        for (name, generator) in generators {
-            visit_generator_value(generator, &format!("{field}.envelfos[{name}]"), visit)?;
+            _ => Ok(()),
         }
     }
-    Ok(())
-}
 
-fn visit_generator_value(
-    generator: &Value,
-    field: &str,
-    visit: &mut impl FnMut(String, &ScoreReference) -> Visit,
-) -> Visit {
-    match generator.get("kind").and_then(Value::as_str) {
-        Some("reference") => {
-            let field = format!("{field}.score");
-            let reference = serde_json::from_value(generator["score"].clone())
-                .map_err(|error| (Some(field.clone()), Error::Invalid(error.to_string())))?;
-            visit(field, &reference)
-        }
-        Some("patch") => visit_layer(generator, field, visit),
-        Some("stages") => {
-            if let Some(stages) = generator["stages"].as_array() {
-                for (index, stage) in stages.iter().enumerate() {
-                    visit_generator_value(
-                        &stage["envelfo"],
-                        &format!("{field}.stages[{index}].envelfo"),
-                        visit,
-                    )?;
+    fn instrument(&mut self, body: &'a RawValue, path: &str, sampler: bool) -> Visit {
+        let body: Fields<'a> = decode(body.get(), path)?;
+        if sampler {
+            if let Some(settings) = body.get("settings").filter(|raw| raw.get() != "null") {
+                let path = format!("{path}.settings");
+                self.layer(&decode(settings.get(), &path)?, &path)?;
+            }
+            for field in ["groups", "slots"] {
+                for (index, layer) in array(&body, field, path)?.into_iter().enumerate() {
+                    let path = format!("{path}.{field}[{index}]");
+                    self.layer(&decode(layer.get(), &path)?, &path)?;
                 }
             }
-            Ok(())
+        } else {
+            for (index, voice) in array(&body, "voices", path)?.into_iter().enumerate() {
+                let path = format!("{path}.voices[{index}]");
+                let voice: Fields<'a> = decode(voice.get(), &path)?;
+                self.layer(&voice, &path)?;
+                if let Some(fm) = voice.get("fm").filter(|raw| raw.get() != "null") {
+                    let path = format!("{path}.fm");
+                    let fm: Fields<'a> = decode(fm.get(), &path)?;
+                    for (index, operator) in array(&fm, "operators", &path)?.into_iter().enumerate()
+                    {
+                        let field = format!("{path}.operators[{index}].envelope");
+                        let operator: Fields<'a> = decode(operator.get(), &field)?;
+                        if let Some(envelope) = operator.get("envelope") {
+                            self.generator(envelope, &field)?;
+                        }
+                    }
+                }
+            }
         }
-        _ => Ok(()),
+        Ok(())
     }
+
+    fn layer(&mut self, layer: &Fields<'a>, path: &str) -> Visit {
+        if let Some(envelope) = layer.get("envelope") {
+            self.generator(envelope, &format!("{path}.envelope"))?;
+        }
+        if let Some(generators) = layer.get("envelfos").filter(|raw| raw.get() != "null") {
+            let generators: Fields<'a> = decode(generators.get(), path)?;
+            for (name, generator) in generators {
+                self.generator(generator, &format!("{path}.envelfos[{name}]"))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn generator(&mut self, generator: &'a RawValue, path: &str) -> Visit {
+        if !generator.get().starts_with('{') {
+            return Ok(());
+        }
+        let fields: Fields<'a> = decode(generator.get(), path)?;
+        let Some(kind) = fields.get("kind") else {
+            return Ok(());
+        };
+        let kind: String = decode(kind.get(), path)?;
+        match kind.as_str() {
+            "reference" => self.reference(
+                required(&fields, "score", path)?,
+                format!("{path}.score"),
+                Some(generator),
+            ),
+            "patch" => self.layer(&fields, path),
+            "stages" => {
+                for (index, stage) in array(&fields, "stages", path)?.into_iter().enumerate() {
+                    let field = format!("{path}.stages[{index}].envelfo");
+                    let stage: Fields<'a> = decode(stage.get(), &field)?;
+                    self.generator(required(&stage, "envelfo", &field)?, &field)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn reference(
+        &mut self,
+        node: &'a RawValue,
+        field: String,
+        generator: Option<&'a RawValue>,
+    ) -> Visit {
+        let reference = decode(node.get(), &field)?;
+        (self.0)(field, &reference, generator)
+    }
+}
+
+fn required<'a>(
+    fields: &Fields<'a>,
+    key: &str,
+    field: &str,
+) -> Result<&'a RawValue, (Option<String>, Error)> {
+    fields
+        .get(key)
+        .copied()
+        .ok_or_else(|| (Some(field.into()), Error::Invalid(format!("missing {key}"))))
+}
+
+fn array<'a>(
+    fields: &Fields<'a>,
+    key: &str,
+    field: &str,
+) -> Result<Vec<&'a RawValue>, (Option<String>, Error)> {
+    fields
+        .get(key)
+        .map(|node| decode(node.get(), field))
+        .unwrap_or_else(|| Ok(Vec::new()))
+}
+
+fn decode<'a, T: Deserialize<'a>>(
+    text: &'a str,
+    field: &str,
+) -> Result<T, (Option<String>, Error)> {
+    serde_json::from_str(text)
+        .map_err(|error| (Some(field.into()), Error::Invalid(error.to_string())))
 }

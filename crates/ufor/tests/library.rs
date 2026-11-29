@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::{
     codec::{Format, parse_score},
-    envelfo::PreparationLimits,
+    envelfo::{Body, PreparationLimits, Rate},
     identifier::Identifier,
     library::{Entry, Library, State},
     score::Score,
@@ -237,6 +237,143 @@ fn authored_generator_uses_participate_in_library_dependency_checks() {
         book.diagnostics()[1].field.as_deref(),
         Some("body.groups[0].envelfos[pulse].score")
     );
+}
+
+#[test]
+fn materialization_instantiates_independent_uses_with_alias_provenance() {
+    let mut synth: Value =
+        serde_json::from_str(include_str!("../../../conformance/synth-instrument.json")).unwrap();
+    synth["body"]["voices"][0]["envelfos"] = json!({
+        "first":{"kind":"reference","score":{"path":"presets/slow.toml"}},
+        "second":{"kind":"reference","score":{"selector":"my library:motion"},"parameters":{"speed":"6 Hz"}},
+    });
+    let first_hash = "a".repeat(64);
+    let second_hash = "b".repeat(64);
+    let preset = r#"kind = 'preset'
+name = 'slow'
+title = 'Slow vibrato'
+score = { path = '../motion.toml' }
+[parameters]
+speed = 3
+"#;
+    let slow = Entry::new(
+        "my library".into(),
+        "/presets/slow.toml".into(),
+        Some(first_hash.clone()),
+        parse(preset),
+    )
+    .unwrap();
+    let motion = generator_entry(Some(second_hash.clone()));
+    let score = parse_score(
+        &synth.to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let synth_address = "/instrument.toml";
+    let synth = Entry::new("my library".into(), synth_address.into(), None, score).unwrap();
+    let book = library(vec![synth, slow, motion]);
+    assert!(book.diagnostics().is_empty(), "{:?}", book.diagnostics());
+    let selector = synth_address.parse().unwrap();
+    let prepared = book
+        .materialize(&selector, PreparationLimits::default())
+        .unwrap();
+    let Score::SynthInstrument(prepared) = prepared else {
+        panic!("expected synth instrument");
+    };
+    let uses = prepared.body().voices().voices()[0].settings().envelfos();
+    for ((name, generator), (expected_name, expected_rate, identity, hash)) in uses.iter().zip([
+        ("first", 3, "my library:/presets/slow.toml", first_hash),
+        ("second", 6, "my library:/motion.toml", second_hash),
+    ]) {
+        assert_eq!(name.as_str(), expected_name);
+        let Body::Lfo(lfo) = generator.body() else {
+            panic!("expected LFO");
+        };
+        assert_eq!(lfo.rate(), &Rate::Literal(expected_rate.into()));
+        let origin = generator.settings().origin().unwrap();
+        assert_eq!(origin.identity(), identity);
+        assert_eq!(origin.sha256(), Some(hash.as_str()));
+    }
+    assert_eq!(uses.len(), 2);
+    let Some(Score::SynthInstrument(authored)) = book.resolve(&selector).unwrap().authored() else {
+        panic!("expected synth instrument");
+    };
+    assert!(matches!(
+        authored.body().voices().voices()[0].settings().envelfos()[0]
+            .1
+            .body(),
+        Body::Reference(_)
+    ));
+}
+
+#[test]
+fn sampler_materialization_preserves_wide_counts_and_reports_target_failures() {
+    let mut sampler: Value =
+        serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
+    sampler["body"]["slots"][0]["playback"] = json!({"mode":"one_shot", "play_count":"wide-count"});
+    sampler["body"]["slots"][0]["envelfos"] =
+        json!({"pulse":{"kind":"reference","score":{"path":"motion.toml"}}});
+    let sampler_entry = |value: &Value| {
+        let text = value
+            .to_string()
+            .replace("\"wide-count\"", "18446744073709551616");
+        let score = parse_score(&text, Format::Json, PreparationLimits::default()).unwrap();
+        Entry::new("my library".into(), "/sampler.toml".into(), None, score).unwrap()
+    };
+    let selector = "/sampler.toml".parse().unwrap();
+    let book = library(vec![sampler_entry(&sampler), generator_entry(None)]);
+    let prepared = book
+        .materialize(&selector, PreparationLimits::default())
+        .unwrap();
+    let Score::Instrument(prepared) = prepared else {
+        panic!("expected sample instrument");
+    };
+    let (slot, settings) = prepared.slots().settings().iter().next().unwrap();
+    assert_eq!(
+        prepared
+            .slots()
+            .playback(slot.as_str())
+            .unwrap()
+            .additional_plays,
+        u64::MAX
+    );
+    let generators: Value = serde_json::from_str(settings.settings["envelfos"].get()).unwrap();
+    assert_eq!(generators["pulse"]["kind"], "lfo");
+    assert_eq!(
+        generators["pulse"]["origin"]["identity"],
+        "my library:/motion.toml"
+    );
+
+    let book = library(vec![sampler_entry(&sampler), entry("/motion.toml", TUNING)]);
+    let error = book
+        .materialize(&selector, PreparationLimits::default())
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Envelfo use requires an envelfo score")
+    );
+    sampler["body"]["slots"][0]["envelfos"]["pulse"]["parameters"] = json!({"speed":3000});
+    let book = library(vec![sampler_entry(&sampler), generator_entry(None)]);
+    let error = book
+        .materialize(&selector, PreparationLimits::default())
+        .unwrap_err();
+    assert!(error.to_string().contains("outside its domain"));
+}
+
+fn generator_entry(sha256: Option<String>) -> Entry {
+    let vectors: Value = serde_json::from_str(include_str!(
+        "../../../conformance/envelfo-scores-bindings.json"
+    ))
+    .unwrap();
+    let score = parse_score(
+        &vectors["parameterized_score"].to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    Entry::new("my library".into(), "/motion.toml".into(), sha256, score).unwrap()
 }
 
 fn alias(address: &str, name: &str, path: &str) -> Entry {
