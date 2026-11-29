@@ -1,3 +1,5 @@
+mod parameters;
+
 use super::{
     ArrangementScore, PartScore, invalid,
     ports::{LightStream, MixBinding, OutputBinding, Stream},
@@ -12,6 +14,7 @@ use crate::{
     events::StoredEvent,
     identifier::Identifier,
     interface::OutputSelection,
+    interface::ParameterContract,
     recording::{self, RecordingScore},
     score::Score,
     sequence::EventStream,
@@ -257,24 +260,12 @@ where
                 },
             );
         }
-        let controls = score
-            .body()
-            .control_clips
-            .iter()
-            .map(|clip| {
-                let source = clip.source();
-                let Body::Automation(automation) = children[&source.part].body else {
-                    return Err(invalid(format!(
-                        "{path}/{}: source is not automation",
-                        clip.name().as_str()
-                    )));
-                };
-                Ok((clip, clip.prepare(automation, score.timebase())?))
-            })
-            .collect::<Result<_, Error>>()?;
+        let parameters = parameters::arrangement_contracts(score, &children)?;
+        let controls = parameters::prepare_controls(score, &children, path)?;
         Ok(Ports {
             inputs,
             outputs,
+            parameters,
             body: Body::Arrangement {
                 score,
                 children,
@@ -296,7 +287,13 @@ where
                 instrument(score.timebases(), score.input(), score.output())
             }
             Score::Instrument(score) => {
-                instrument(score.timebases(), score.input(), score.output())
+                let mut ports = instrument(score.timebases(), score.input(), score.output());
+                for export in score.parameters() {
+                    ports
+                        .parameters
+                        .insert(export.name(), score.parameter_contract(export)?);
+                }
+                ports
             }
             Score::Recording(score) => recording(score),
             Score::Sequence(score) => {
@@ -354,6 +351,7 @@ where
 struct Ports<'a> {
     inputs: BTreeMap<&'a Identifier, Input<'a>>,
     outputs: BTreeMap<&'a Identifier, Output<'a>>,
+    parameters: BTreeMap<&'a Identifier, ParameterContract>,
     body: Body<'a>,
 }
 
@@ -643,6 +641,7 @@ fn instrument<'a>(
             },
         )]),
         body: Body::Leaf,
+        parameters: BTreeMap::new(),
     }
 }
 

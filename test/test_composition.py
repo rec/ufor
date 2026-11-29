@@ -334,6 +334,8 @@ def test_arrangement_requests_reusable_control_with_audio_and_events() -> None:
         ('unknown-target', 'unknown automation target'),
         ('duplicate-target', 'competing automation target'),
         ('inexact-rate', 'integer tick'),
+        ('last-value-out-of-range', 'automation value exceeds target range'),
+        ('default-out-of-range', 'automation value exceeds target range'),
     ],
 )
 def test_control_clips_reject_ambiguous_or_unrepresentable_mappings(
@@ -371,6 +373,13 @@ def test_control_clips_reject_ambiguous_or_unrepresentable_mappings(
         auto_data['timebases'][0]['rate']['numerator'] = 1001
         values['fade'] = ScoreRecord(score=AutomationScore.model_validate(auto_data))
         clip['source_end'] = 1
+    elif change in ('last-value-out-of-range', 'default-out-of-range'):
+        auto_data = values['fade'].score.model_dump()
+        if change == 'last-value-out-of-range':
+            auto_data['body']['curves'][0]['segments'][-1]['to'] = 3
+        else:
+            auto_data['body']['default'] = 3
+        values['fade'] = ScoreRecord(score=AutomationScore.model_validate(auto_data))
     values['mix'] = ScoreRecord(
         score=ArrangementScore.model_validate(raw),
         paths={

@@ -1,0 +1,191 @@
+use super::{ArrangementScore, Body, Ports, ResolvedArrangement, invalid};
+use crate::{
+    automation::{
+        ArrangementGainTarget, AutomationTarget,
+        placement::{ControlClip, Placement},
+    },
+    error::Error,
+    identifier::Identifier,
+    interface::{ParameterContract, ParameterValue},
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+impl ResolvedArrangement<'_> {
+    /// Look up a public parameter on the root or a named descendant instance.
+    pub fn parameter_contract(
+        &self,
+        parts: &[Identifier],
+        name: &Identifier,
+    ) -> Result<&ParameterContract, Error> {
+        let mut node = &self.0;
+        for part in parts {
+            let Body::Arrangement { children, .. } = &node.body else {
+                return Err(invalid("parameter path descends through a leaf score"));
+            };
+            node = children
+                .get(part)
+                .ok_or_else(|| invalid(format!("unknown arrangement part {}", part.as_str())))?;
+        }
+        node.parameters
+            .get(name)
+            .ok_or_else(|| invalid(format!("unknown public parameter {}", name.as_str())))
+    }
+
+    /// Apply root overrides and authored defaults, yielding values by instance path.
+    pub fn configure_parameters(
+        &self,
+        overrides: &BTreeMap<Identifier, ParameterValue>,
+    ) -> Result<BTreeMap<String, BTreeMap<Identifier, f64>>, Error> {
+        let mut configured = BTreeMap::new();
+        configure(&self.0, "root", overrides, &mut configured)?;
+        Ok(configured)
+    }
+}
+
+pub(super) fn arrangement_contracts<'a>(
+    score: &'a ArrangementScore,
+    children: &BTreeMap<&Identifier, Ports<'_>>,
+) -> Result<BTreeMap<&'a Identifier, ParameterContract>, Error> {
+    score
+        .parameters()
+        .iter()
+        .map(|export| {
+            let binding = export.binding();
+            let part = score
+                .body()
+                .parts
+                .iter()
+                .find(|part| &part.name == binding.name())
+                .expect("validated parameter export part");
+            let mut inherited = children[&part.name]
+                .parameters
+                .get(binding.parameter())
+                .copied()
+                .ok_or_else(|| {
+                    invalid(format!(
+                        "{}.{}: unknown public parameter",
+                        part.name.as_str(),
+                        binding.parameter().as_str()
+                    ))
+                })?;
+            if let Some(value) = part.parameters.get(binding.parameter()) {
+                inherited.default = value.resolve(inherited.unit)?;
+            }
+            Ok((export.name(), inherited.narrow(export)?))
+        })
+        .collect()
+}
+
+pub(super) fn prepare_controls<'a>(
+    score: &'a ArrangementScore,
+    children: &BTreeMap<&Identifier, Ports<'_>>,
+    path: &str,
+) -> Result<Vec<(&'a ControlClip, Placement)>, Error> {
+    let body = score.body();
+    let mut targets = BTreeSet::new();
+    body.control_clips
+        .iter()
+        .map(|clip| {
+            let source = clip.source();
+            let clip_path = format!("{path}/{}", clip.name().as_str());
+            let Body::Automation(automation) = children[&source.part].body else {
+                return Err(invalid(format!("{clip_path}: source is not automation")));
+            };
+            let placement = clip.prepare(automation, score.timebase())?;
+            let automation = automation.body();
+            let unknown_target = || invalid(format!("{clip_path}: unknown automation target"));
+            let bounds = match automation.target() {
+                AutomationTarget::Arrangement(target) => {
+                    let exists = match target {
+                        ArrangementGainTarget::Clip { name } => {
+                            body.clips.iter().any(|clip| &clip.name == name)
+                        }
+                        ArrangementGainTarget::Bus { name } => {
+                            body.buses.iter().any(|bus| &bus.name == name)
+                        }
+                        ArrangementGainTarget::Route { name, destination } => {
+                            body.routes.iter().any(|route| {
+                                &route.source == name && &route.destination == destination
+                            })
+                        }
+                    };
+                    if !exists {
+                        return Err(unknown_target());
+                    }
+                    // The automation definition already requires ratio gain for mixer targets.
+                    None
+                }
+                AutomationTarget::Parameter(target) => {
+                    let contract = children
+                        .get(target.name())
+                        .and_then(|child| child.parameters.get(target.parameter()))
+                        .ok_or_else(unknown_target)?;
+                    if contract.unit != automation.unit() || contract.scope != automation.scope() {
+                        return Err(invalid(format!(
+                            "{clip_path}: incompatible automation target"
+                        )));
+                    }
+                    Some(contract.minimum..=contract.maximum)
+                }
+            };
+            if !targets.insert(automation.target()) {
+                return Err(invalid(format!("{clip_path}: competing automation target")));
+            }
+            automation.validate_boundaries(bounds)?;
+            Ok((clip, placement))
+        })
+        .collect()
+}
+
+fn configure(
+    node: &Ports<'_>,
+    path: &str,
+    overrides: &BTreeMap<Identifier, ParameterValue>,
+    output: &mut BTreeMap<String, BTreeMap<Identifier, f64>>,
+) -> Result<(), Error> {
+    for name in overrides.keys() {
+        if !node.parameters.contains_key(name) {
+            return Err(invalid(format!(
+                "{path}: unknown public parameter {}",
+                name.as_str()
+            )));
+        }
+    }
+    let mut values = BTreeMap::new();
+    for (&name, contract) in &node.parameters {
+        let value = overrides
+            .get(name)
+            .map(|value| value.resolve(contract.unit))
+            .transpose()?
+            .unwrap_or(contract.default);
+        if !(contract.minimum..=contract.maximum).contains(&value) {
+            return Err(invalid(format!(
+                "{path}/{}: parameter outside public range",
+                name.as_str()
+            )));
+        }
+        values.insert(name.clone(), value);
+    }
+    if let Body::Arrangement {
+        score, children, ..
+    } = &node.body
+    {
+        for part in &score.body().parts {
+            let mut child_values = part.parameters.clone();
+            for export in score
+                .parameters()
+                .iter()
+                .filter(|export| export.binding().name() == &part.name)
+            {
+                child_values.insert(
+                    export.binding().parameter().clone(),
+                    ParameterValue::Number(values[export.name()]),
+                );
+            }
+            let child_path = format!("{path}/{}", part.name.as_str());
+            configure(&children[&part.name], &child_path, &child_values, output)?;
+        }
+    }
+    output.insert(path.into(), values);
+    Ok(())
+}

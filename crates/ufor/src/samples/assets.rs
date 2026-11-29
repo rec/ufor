@@ -10,7 +10,7 @@ use crate::{
     envelfo::PreparationLimits,
     error::Error,
     identifier::Identifier,
-    interface::{ParameterExport, validate_parameter_exports},
+    interface::{ParameterContract, ParameterExport, validate_parameter_exports},
     musical::header,
     synth::score::{AudioOutput, PerformanceInput, validate_instrument_ports},
     time::{Rate, Timebase},
@@ -243,6 +243,19 @@ impl SampleInstrumentScore {
 
     pub fn parameters(&self) -> &[ParameterExport] {
         &self.wire.parameters
+    }
+
+    pub(crate) fn parameter_contract(
+        &self,
+        export: &ParameterExport,
+    ) -> Result<ParameterContract, Error> {
+        let internal = self
+            .slots
+            .instrument_parameters()
+            .iter()
+            .find(|parameter| parameter.target() == export.binding())
+            .ok_or_else(|| invalid("exported parameter requires a declared internal parameter"))?;
+        ParameterContract::from(internal).narrow(export)
     }
 
     pub fn timebases(&self) -> &[Timebase] {

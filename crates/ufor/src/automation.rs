@@ -13,6 +13,7 @@ use crate::number::round_binary_ratio;
 use crate::quantity;
 use crate::time::Timebase;
 use serde::{Deserialize, Serialize};
+use std::ops::RangeInclusive;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -57,14 +58,14 @@ impl Value {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum AutomationTarget {
     Parameter(Target),
     Arrangement(ArrangementGainTarget),
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ArrangementGainTarget {
     Clip {
@@ -158,6 +159,32 @@ impl Automation {
                 .sum::<usize>();
         if count > limits.max_records() {
             return Err(Error::Limit("automation records"));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_boundaries(
+        &self,
+        bounds: Option<RangeInclusive<f64>>,
+    ) -> Result<(), Error> {
+        let check = |value: Value| {
+            if let Some(bounds) = &bounds {
+                if !bounds.contains(&value.number()?) {
+                    return Err(invalid("automation value exceeds target range"));
+                }
+            }
+            Ok(())
+        };
+        check(self.default)?;
+        for curve in &self.curves {
+            let mut tick = curve.at;
+            check(self.evaluate(tick, None)?)?;
+            for segment in &curve.segments {
+                tick = tick
+                    .checked_add(segment.duration)
+                    .ok_or(Error::ArithmeticRange)?;
+                check(self.evaluate(tick, None)?)?;
+            }
         }
         Ok(())
     }
