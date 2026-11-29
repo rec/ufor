@@ -3,6 +3,7 @@ use ufor::codec::{self, Format};
 use ufor::effects::actions::PreparedAction;
 use ufor::effects::topology::Topology;
 use ufor::envelfo::PreparationLimits;
+use ufor::samples::processing::Binding;
 
 #[test]
 fn follower_dependency_and_latency_match_shared_effect_cases() {
@@ -18,6 +19,15 @@ fn follower_dependency_and_latency_match_shared_effect_cases() {
         assert_eq!(json!(topology.order()), data["order"]);
         assert_eq!(json!(topology.output_channels()), data["channels"]);
         assert_eq!(json!(topology.latencies(48000).unwrap()), data["latencies"]);
+        let [Binding::Follower(binding)] = topology.bindings() else {
+            panic!("expected the validated follower binding");
+        };
+        assert_eq!(binding.processor().as_str(), "level");
+        let [route] = topology.modulation().routes() else {
+            panic!("expected the validated modulation route");
+        };
+        assert_eq!(route.source(), binding.name());
+        assert_eq!(route.target().name().as_str(), "output");
         assert_eq!(
             json!(topology.layouts()),
             json!({"detector_shape": ["left", "right"], "level": ["level"], "output": ["left", "right"]})
