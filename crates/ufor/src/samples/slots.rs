@@ -6,6 +6,7 @@ use super::crossfade::Crossfade;
 use super::eligibility::{Eligibility, Slot, Trigger};
 use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
 use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
+use super::routing::SpatialTarget;
 use super::selection::Selection;
 use crate::voice_admission::{Choke, VoicePool};
 use crate::voice_release::Sustain;
@@ -28,6 +29,7 @@ pub struct PreparedSlots {
     articulations: Option<Articulations>,
     sustain_pressed: bool,
     limits: PreparationLimits,
+    spatial_targets: BTreeMap<Identifier, [bool; 2]>,
 }
 
 impl PreparedSlots {
@@ -118,6 +120,9 @@ impl PreparedSlots {
         let mut slots = Vec::with_capacity(instrument.slots.len());
         let mut settings = BTreeMap::new();
         let mut playback = BTreeMap::new();
+        let mut spatial_targets = BTreeMap::new();
+        let axes = [SpatialTarget::Pan, SpatialTarget::StereoBalance];
+        let common_active = axes.map(|axis| axis.is_active(&common));
         let declarations: Vec<SlotDeclaration> = instrument
             .slots
             .iter()
@@ -185,6 +190,11 @@ impl PreparedSlots {
             let resolved = resolve_layers(decode(raw.get())?, group)?;
             let effective = sound::decode(&resolved, controls, limits)?;
             sound::validate_layers(&common, &effective, &slot.predicate)?;
+            let [pan, balance] = axes.map(|axis| axis.is_active(&effective));
+            let active = [pan || common_active[0], balance || common_active[1]];
+            if active != [false, false] {
+                spatial_targets.insert(slot.predicate.name.clone(), active);
+            }
             if resolved
                 .selection
                 .as_ref()
@@ -212,7 +222,16 @@ impl PreparedSlots {
             articulations: authored_settings.articulations,
             sustain_pressed,
             limits,
+            spatial_targets,
         })
+    }
+
+    pub(super) fn spatial_targets(&self, slot: &Identifier) -> impl Iterator<Item = SpatialTarget> {
+        let active = self.spatial_targets.get(slot).copied().unwrap_or_default();
+        [SpatialTarget::Pan, SpatialTarget::StereoBalance]
+            .into_iter()
+            .zip(active)
+            .filter_map(|(axis, active)| active.then_some(axis))
     }
 
     pub fn eligibility(&self) -> &Eligibility {

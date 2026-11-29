@@ -28,6 +28,53 @@ impl SpatialTarget {
             Self::StereoBalance => "stereo_balance",
         }
     }
+
+    pub(super) fn is_active(self, settings: &SoundSettings) -> bool {
+        let base = match self {
+            Self::Pan => settings.processing().pan(),
+            Self::StereoBalance => settings.processing().stereo_balance(),
+        };
+        base != 0.0
+            || settings.modulation().routes().iter().any(|route| {
+                route.target().name().as_str() == "processing"
+                    && route.target().parameter().as_str() == self.parameter()
+            })
+    }
+
+    pub(super) fn validate_routes(
+        self,
+        inputs: &[String],
+        outputs: &[String],
+        routes: &[ChannelRoute],
+    ) -> Result<(), Error> {
+        let expected_inputs = match self {
+            Self::Pan => &["mono"][..],
+            Self::StereoBalance => &["left", "right"][..],
+        };
+        let name = self.parameter();
+        if inputs != expected_inputs || outputs != ["left", "right"] {
+            return Err(invalid(format!(
+                "{name} requires its native layout and stereo output"
+            )));
+        }
+        let (route_inputs, gain) = match self {
+            Self::Pan => (["mono", "mono"], FRAC_1_SQRT_2),
+            Self::StereoBalance => (["left", "right"], 1.0),
+        };
+        if routes.len() != 2
+            || routes
+                .iter()
+                .zip(route_inputs.into_iter().zip(outputs))
+                .any(|(route, (input, output))| {
+                    route.input != input || route.output != *output || route.gain != gain
+                })
+        {
+            return Err(invalid(format!(
+                "{name} requires the canonical channel map"
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// Conservative range of a pan or balance parameter in one settings layer.

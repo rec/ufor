@@ -10,6 +10,7 @@ use crate::{
     envelfo::PreparationLimits,
     error::Error,
     identifier::Identifier,
+    interface::{ParameterExport, validate_parameter_exports},
     musical::header,
     synth::score::{AudioOutput, PerformanceInput, validate_instrument_ports},
     time::{Rate, Timebase},
@@ -47,7 +48,7 @@ impl Inventory {
             serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
         let body =
             ScoreBody::deserialize(&authored.body).map_err(|error| invalid(error.to_string()))?;
-        authored.inventory(body, limits)
+        authored.inventory(&body, limits)
     }
 
     fn prepare(
@@ -240,6 +241,10 @@ impl SampleInstrumentScore {
             .map(|declaration| &declaration.asset)
     }
 
+    pub fn parameters(&self) -> &[ParameterExport] {
+        &self.wire.parameters
+    }
+
     pub fn slots(&self) -> &PreparedSlots {
         &self.slots
     }
@@ -316,7 +321,7 @@ pub(crate) struct SampleScoreWire<Body = Value> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     description: Option<String>,
     #[serde(default)]
-    parameters: Vec<Value>,
+    parameters: Vec<ParameterExport>,
     timebases: Vec<Timebase>,
     inputs: [PerformanceInput; 1],
     outputs: [AudioOutput; 1],
@@ -350,8 +355,9 @@ impl SampleScoreWire<Box<RawValue>> {
     fn prepare_raw(self, limits: PreparationLimits) -> Result<SampleInstrumentScore, Error> {
         let body =
             serde_json::from_str(self.body.get()).map_err(|error| invalid(error.to_string()))?;
-        let inventory = self.inventory(body, limits)?;
+        let inventory = self.inventory(&body, limits)?;
         let slots = PreparedSlots::decode(self.body.get(), limits)?;
+        self.validate_spatial_routes(&body, &slots)?;
         Ok(SampleInstrumentScore {
             wire: self,
             slots: Arc::new(slots),
@@ -361,11 +367,12 @@ impl SampleScoreWire<Box<RawValue>> {
 }
 
 impl<Body> SampleScoreWire<Body> {
-    fn inventory(&self, body: ScoreBody, limits: PreparationLimits) -> Result<Inventory, Error> {
+    fn inventory(&self, body: &ScoreBody, limits: PreparationLimits) -> Result<Inventory, Error> {
         if self.format != "recs" || self.version != 4 || self.kind != "instrument" {
             return Err(invalid("expected a recs version 4 sample instrument score"));
         }
         header(&self.name, &self.title, self.tags.clone())?;
+        validate_parameter_exports(&self.parameters)?;
         if body.slots.is_empty() {
             return Err(invalid("sample instrument requires at least one slot"));
         }
@@ -388,7 +395,7 @@ impl<Body> SampleScoreWire<Body> {
             Declaration {
                 timebases: self.timebases.clone(),
                 assets,
-                slices: body.slices,
+                slices: body.slices.clone(),
                 output: AudioLayout {
                     timebase: output.stream.timebase.clone(),
                     channels: output.stream.channels.clone(),
@@ -397,6 +404,30 @@ impl<Body> SampleScoreWire<Body> {
             &body.slots,
             limits,
         )
+    }
+
+    fn validate_spatial_routes(
+        &self,
+        body: &ScoreBody,
+        slots: &PreparedSlots,
+    ) -> Result<(), Error> {
+        let assets: BTreeMap<_, _> = self
+            .assets
+            .iter()
+            .map(|asset| (asset.asset.name(), &asset.audio.channels))
+            .collect();
+        let slices: BTreeMap<_, _> = body
+            .slices
+            .iter()
+            .map(|slice| (slice.name(), slice.asset()))
+            .collect();
+        for slot in &body.slots {
+            for axis in slots.spatial_targets(&slot.name) {
+                let inputs = assets[slices[&slot.slice]];
+                axis.validate_routes(inputs, &self.outputs[0].stream.channels, &slot.channels)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -417,6 +448,7 @@ struct ScoreBody {
 
 #[derive(Deserialize)]
 struct SlotRoute {
+    name: Identifier,
     slice: Identifier,
     channels: Vec<ChannelRoute>,
 }

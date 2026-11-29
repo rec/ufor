@@ -4,6 +4,7 @@ use ufor::codec::{
     Format, parse_sample_inventory, parse_sample_score_inventory, parse_score, score_text,
 };
 use ufor::envelfo::PreparationLimits;
+use ufor::interface::ParameterValue;
 use ufor::score::Score;
 
 const INVENTORY: &str = r#"{
@@ -218,6 +219,97 @@ fn versioned_sampler_json_keeps_generator_order_and_full_play_count() {
             .contains("use JSON")
     );
     assert_eq!(parse_score(&restored, Format::Json, limits).unwrap(), score);
+}
+
+#[test]
+fn versioned_sampler_validates_and_exposes_public_parameters() {
+    let mut value: Value =
+        serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
+    value["parameters"] = json!([
+        {"name":"pan", "binding":{"name":"processing","parameter":"pan"},
+         "minimum":-1.0, "maximum":1.0, "default":0.0},
+        {"name":"volume", "binding":{"name":"processing","parameter":"volume_db"},
+         "minimum":"-24 dB", "maximum":"12 dB"}
+    ]);
+    let limits = PreparationLimits::default();
+    let score = parse_score(&value.to_string(), Format::Json, limits).unwrap();
+    for format in [Format::Json, Format::Toml] {
+        let text = score_text(&score, format).unwrap();
+        let Score::Instrument(restored) = parse_score(&text, format, limits).unwrap() else {
+            panic!("expected a sampler score");
+        };
+        let [pan, volume] = restored.parameters() else {
+            panic!("expected pan and volume exports");
+        };
+        assert_eq!(pan.name().as_str(), "pan");
+        assert_eq!(pan.binding().parameter().as_str(), "pan");
+        assert_eq!(pan.default_value(), Some(&ParameterValue::Number(0.0)));
+        assert_eq!(
+            volume.minimum(),
+            Some(&ParameterValue::Text("-24 dB".into()))
+        );
+        assert_eq!(volume.default_value(), None);
+    }
+    for (path, replacement, expected) in [
+        (
+            "/parameters/1/name",
+            json!("pan"),
+            "duplicate public parameter name",
+        ),
+        (
+            "/parameters/1/binding",
+            value["parameters"][0]["binding"].clone(),
+            "duplicate public parameter binding",
+        ),
+        (
+            "/parameters/0/maximum",
+            json!(-2.0),
+            "parameter minimum exceeds maximum",
+        ),
+    ] {
+        let mut invalid = value.clone();
+        *invalid.pointer_mut(path).unwrap() = replacement;
+        let error = parse_score(&invalid.to_string(), Format::Json, limits).unwrap_err();
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn versioned_sampler_requires_canonical_routing_for_active_spatial_axes() {
+    let mut value: Value =
+        serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
+    let slot = value["body"]["slots"][0].as_object_mut().unwrap();
+    let processing = slot.remove("processing").unwrap();
+    slot.insert("group".into(), json!("panned"));
+    value["body"]["groups"] = json!([{"name":"panned","processing":processing}]);
+    let limits = PreparationLimits::default();
+    parse_score(&value.to_string(), Format::Json, limits).unwrap();
+    let routes = value["body"]["slots"][0]["channels"]
+        .as_array_mut()
+        .unwrap();
+    routes.swap(0, 1);
+    let error = parse_score(&value.to_string(), Format::Json, limits).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("pan requires the canonical channel map"),
+        "{error}"
+    );
+    value["body"]["groups"][0]["processing"]["pan"] = json!(0.0);
+    value["body"]["groups"][0]["processing"]["stereo_balance"] = json!(0.25);
+    let error = parse_score(&value.to_string(), Format::Json, limits).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("stereo_balance requires its native layout"),
+        "{error}"
+    );
+    value["assets"][0]["audio"]["channels"] = json!(["left", "right"]);
+    value["body"]["slots"][0]["channels"] = json!([
+        {"input":"left","output":"left","gain":1.0},
+        {"input":"right","output":"right","gain":1.0}
+    ]);
+    parse_score(&value.to_string(), Format::Json, limits).unwrap();
 }
 
 fn sample_score() -> Value {
