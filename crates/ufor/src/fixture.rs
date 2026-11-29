@@ -1,8 +1,13 @@
 //! Semantic fixture cues, raw frame declarations, and offline patch validation.
 
 use crate::{
-    envelfo::PreparationLimits, error::Error, identifier::Identifier, interface::ParameterValue,
-    modulation::Unit, musical::header, quantity, time::Timebase,
+    envelfo::PreparationLimits,
+    error::Error,
+    identifier::Identifier,
+    interface::ParameterValue,
+    modulation::Unit,
+    musical::header,
+    time::{Timebase, deserialize_optional_tick, deserialize_tick},
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -578,48 +583,6 @@ impl RawDmxCapture {
         }
         Ok(())
     }
-}
-
-#[derive(Deserialize)]
-#[serde(try_from = "TickWire")]
-struct Tick(i64);
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum TickWire {
-    Integer(i64),
-    Text(String),
-}
-
-impl TryFrom<TickWire> for Tick {
-    type Error = Error;
-
-    fn try_from(value: TickWire) -> Result<Self, Error> {
-        let value = match value {
-            TickWire::Integer(value) => value,
-            TickWire::Text(text) => {
-                let exact = quantity::exact(&text, "ticks")?;
-                if exact.denominator() != 1 {
-                    return Err(invalid("fixture position must be an exact integer tick"));
-                }
-                exact.numerator()
-            }
-        };
-        if value < 0 {
-            return Err(invalid("fixture tick must be nonnegative"));
-        }
-        Ok(Self(value))
-    }
-}
-
-fn deserialize_tick<'de, D: Deserializer<'de>>(decoder: D) -> Result<i64, D::Error> {
-    Tick::deserialize(decoder).map(|tick| tick.0)
-}
-
-fn deserialize_optional_tick<'de, D: Deserializer<'de>>(
-    decoder: D,
-) -> Result<Option<i64>, D::Error> {
-    Option::<Tick>::deserialize(decoder).map(|value| value.map(|tick| tick.0))
 }
 
 fn score_source() -> Identifier {

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -111,61 +113,33 @@ def test_slideshow_rejects_live_assets(location: dict[str, str]) -> None:
 
 
 def test_video_accompaniment_and_captions_are_portable_timeline_data() -> None:
-    score = SlideshowScore.model_validate(
-        {
-            'name': 'film',
-            'title': 'Film',
-            'timebase': {'name': 'seconds', 'rate': {'numerator': 1}},
-            'body': {
-                'assets': [
-                    {
-                        'name': 'video',
-                        'location': {'kind': 'relative_file', 'path': 'film.mov'},
-                        'encoding': 'mov',
-                        'content': {'byte_length': 1, 'sha256': '0' * 64},
-                    },
-                    {
-                        'name': 'audio',
-                        'location': {'kind': 'relative_file', 'path': 'music.flac'},
-                        'encoding': 'flac',
-                        'content': {'byte_length': 1, 'sha256': '1' * 64},
-                    },
-                ],
-                'items': [
-                    {
-                        'name': 'scene',
-                        'asset': 'video',
-                        'visual_kind': 'video',
-                        'source_start': 2,
-                        'source_end': 12,
-                        'duration': 10,
-                        'alt': 'A train arrives',
-                    }
-                ],
-                'accompaniment': {
-                    'asset': 'audio',
-                    'start': 0,
-                    'source_start': 0,
-                    'source_end': 10,
-                },
-                'manual_audio': 'pause',
-                'captions': [
-                    {
-                        'language': 'en',
-                        'captions': [
-                            {
-                                'start': 1,
-                                'end': 3,
-                                'language': 'en',
-                                'text': 'A train approaches.',
-                            }
-                        ],
-                    }
-                ],
-            },
-        }
+    score = SlideshowScore.model_validate_json(
+        (Path(__file__).parents[1] / 'conformance/slideshow.json').read_text(),
+        context={'portable': True},
     )
     assert score.body.items[0].visual_kind == 'video'
+    assert score.body.items[0].source_start == 2
+    assert score.body.items[0].advance is None
+    assert score.body.items[1].rotation == 90
+    assert score.body.items[1].advance == 'automatic'
+    assert score.body.manual_audio == 'pause'
+    assert score.body.run is not None
+    assert score.body.run.events[1].action == 'cue'
+    candidates = [
+        'photos/été/é.png',
+        'photos/draft-old.jpg',
+        'photos/z.jpg',
+        'photos/a.jpg',
+        'photos/B.jpg',
+        'photos/../other/a.jpg',
+        'photos/',
+        '/photos/a.jpg',
+    ]
+    assert resolve_selection(score.body.selections[0], candidates) == [
+        'photos/a.jpg',
+        'photos/z.jpg',
+        'photos/été/é.png',
+    ]
 
 
 def test_inherited_advance_is_distinct_from_explicit_automatic() -> None:
