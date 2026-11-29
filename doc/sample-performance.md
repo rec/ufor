@@ -54,6 +54,12 @@ physically held keys independently of sustain; it does not release or stop
 already-playing one-shot or sustained voices. Unknown
 releases remain diagnostics, and repeated releases emit no second observation.
 
+Set `physical_release_without_attack` on a sample instrument to allow
+physical release slots for a known trigger even if it has no active attack
+voice. A consumed keyswitch still has no sample playback. Physical release
+triggers once at note-off, independently of the sustain pedal. The default
+requires an active attack voice.
+
 Set `logical_release_at_note_off` on a sample instrument to select its logical
 release slots at physical note-off, after clearing the held key. Sustain can
 delay their start. Each trigger retains its own selected slot names, including

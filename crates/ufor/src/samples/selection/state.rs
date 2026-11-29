@@ -89,6 +89,12 @@ impl<'a> SelectionState<'a> {
         }
     }
 
+    pub(in crate::samples) fn consumes_key(&self, key: i64) -> bool {
+        self.keyswitches
+            .get(&key)
+            .is_some_and(|switch| switch.consume)
+    }
+
     /// Drop the held key before evaluating physical and logical release layers.
     pub fn release_key(&mut self, part: &Identifier, trigger_id: &Identifier) {
         if self.history.held_keys {

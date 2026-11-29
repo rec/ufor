@@ -586,7 +586,11 @@ impl<'a> State<'a> {
         kind: Trigger,
     ) -> Result<(), Error> {
         let trigger = &self.triggers[index];
-        if self.voices.iter().any(|voice| onset_voice(voice, trigger)) {
+        if (kind == Trigger::Release
+            && self.slots.physical_release_without_attack
+            && !self.selection.consumes_key(trigger.key))
+            || self.voices.iter().any(|voice| onset_voice(voice, trigger))
+        {
             let trigger = trigger.clone();
             if kind == Trigger::LogicalRelease && self.slots.logical_release_at_note_off {
                 self.start_slots(

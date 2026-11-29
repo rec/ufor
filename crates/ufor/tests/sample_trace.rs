@@ -115,6 +115,31 @@ fn logical_release_uses_each_triggers_note_off_selection() {
     );
 }
 
+#[test]
+fn physical_release_can_start_without_an_attack_voice() {
+    let mut case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/physical-release-without-attack.json"
+    ))
+    .unwrap();
+    for enabled in [false, true] {
+        case["instrument"]["physical_release_without_attack"] = json!(enabled);
+        let result = run(&case);
+        let starts: Vec<_> = result["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|action| action["kind"] == "voice_start")
+            .map(|action| json!([action["tick"], action["trigger_id"], action["template"]]))
+            .collect();
+        let expected = if enabled {
+            case["starts"].clone()
+        } else {
+            json!([])
+        };
+        assert_eq!(json!(starts), expected);
+    }
+}
+
 fn run(case: &Value) -> Value {
     let slots = PreparedSlots::from_json(
         &case["instrument"].to_string(),
