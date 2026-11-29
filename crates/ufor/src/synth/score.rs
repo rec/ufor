@@ -170,7 +170,7 @@ impl ScoreWire {
         let tags = header(&self.name, &self.title, self.tags)?;
         let [input] = &self.inputs;
         let [output] = &self.outputs;
-        let channels = validate_instrument_ports(&self.timebases, input, output)?;
+        let channels = validate_instrument_ports(&self.timebases, input, output, None)?;
         // The score and two port, stream and binding records share the body's budget.
         let remaining = limits
             .max_records()
@@ -215,6 +215,7 @@ pub(crate) fn validate_instrument_ports<'a>(
     timebases: &[Timebase],
     input: &PerformanceInput,
     output: &'a AudioOutput,
+    optional_event: Option<EventKind>,
 ) -> Result<BTreeSet<&'a str>, Error> {
     let clocks: BTreeSet<_> = timebases.iter().map(Timebase::name).collect();
     if clocks.len() != timebases.len() {
@@ -225,9 +226,13 @@ pub(crate) fn validate_instrument_ports<'a>(
             "public input/output references an unknown timebase",
         ));
     }
-    let kinds: BTreeSet<_> = input.stream.kinds.iter().copied().collect();
+    let mut kinds: BTreeSet<_> = input.stream.kinds.iter().copied().collect();
+    let distinct = kinds.len() == input.stream.kinds.len();
+    if let Some(kind) = optional_event {
+        kinds.remove(&kind);
+    }
     if !input.binding.performance
-        || input.stream.kinds.len() != 3
+        || !distinct
         || kinds
             != BTreeSet::from([
                 EventKind::Trigger,
