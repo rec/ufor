@@ -84,6 +84,34 @@ fn midi_control_mapping_preserves_endpoints_and_absent_routes() {
 }
 
 #[test]
+fn midi_channel_pressure_routes_only_bound_channels() {
+    let mut score: Value = serde_json::from_str(BINDINGS).unwrap();
+    score["body"]["midi"][0]["channel_pressure"] = json!("pressure");
+    let prepare = |controls: &str| {
+        parse_midi_bindings(
+            &score.to_string(),
+            controls,
+            Format::Json,
+            PreparationLimits::default(),
+        )
+    };
+    assert!(
+        prepare(r#"{"controls":{"volume":{"polarity":"bipolar"},"bend":{"polarity":"bipolar"}}}"#)
+            .is_err()
+    );
+    let bindings = prepare(r#"{"controls":{"volume":{"polarity":"bipolar"},"bend":{"polarity":"bipolar"},"pressure":{}}}"#).unwrap();
+    for input in [0, 64, 127] {
+        let mapped = bindings.channel_pressure(1, input).unwrap().unwrap();
+        assert_eq!(mapped.part.as_str(), "lead");
+        assert_eq!(mapped.control.as_str(), "pressure");
+        assert_eq!(mapped.value, f64::from(input) / 127.0);
+    }
+    assert!(bindings.channel_pressure(4, 64).unwrap().is_none());
+    assert!(bindings.channel_pressure(2, 64).unwrap().is_none());
+    assert!(bindings.channel_pressure(1, 128).is_err());
+}
+
+#[test]
 fn midi_preparation_checks_instrument_domains_and_resolves_channel_tunings() {
     let mut document: Value = serde_json::from_str(BINDINGS).unwrap();
     let mut context = json!({"controls": {"volume": {"polarity": "bipolar"}, "bend": {}}});

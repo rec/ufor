@@ -70,6 +70,7 @@ impl PerformanceBindingScore {
                 1 + input.channels.len()
                     + input.controllers.len()
                     + usize::from(input.pitch_bend.is_some())
+                    + usize::from(input.channel_pressure.is_some())
                     + usize::from(input.tuning.is_some())
             })
             .sum::<usize>()
@@ -334,6 +335,9 @@ impl MidiBindings {
                 if let Some(bend) = &input.pitch_bend {
                     validate_control(controls, &bend.control, bend.minimum, bend.maximum)?;
                 }
+                if let Some(pressure) = &input.channel_pressure {
+                    validate_control(controls, pressure, 0.0, 1.0)?;
+                }
             }
             if let Some(reference) = &input.tuning {
                 let key = reference.key();
@@ -428,6 +432,23 @@ impl MidiBindings {
         }))
     }
 
+    pub fn channel_pressure(
+        &self,
+        channel: u8,
+        value: u8,
+    ) -> Result<Option<ControlValue<'_>>, Error> {
+        if value > 127 {
+            return Err(invalid("MIDI channel pressure must be in [0, 127]"));
+        }
+        Ok(self.input(channel).and_then(|input| {
+            Some(ControlValue {
+                part: &input.part,
+                control: input.channel_pressure.as_ref()?,
+                value: f64::from(value) / 127.0,
+            })
+        }))
+    }
+
     fn input(&self, channel: u8) -> Option<&Input> {
         let slot = channel_index(channel)?;
         self.channels[slot].map(|index| &self.inputs[index])
@@ -467,6 +488,8 @@ struct Input {
     controllers: Vec<Controller>,
     #[serde(default)]
     pitch_bend: Option<PitchBend>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    channel_pressure: Option<Identifier>,
     tuning: Option<ScoreReference>,
 }
 
