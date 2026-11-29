@@ -953,20 +953,9 @@ impl CompressorBand {
     }
 }
 
-impl TryFrom<Definition> for Processor {
-    type Error = Error;
-
-    fn try_from(mut value: Definition) -> Result<Self, Error> {
-        if let Definition::Granulator {
-            duration_seconds,
-            history_seconds,
-            maximum_duration_seconds,
-            ..
-        } = &mut value
-        {
-            maximum_duration_seconds.get_or_insert(duration_seconds.max(*history_seconds));
-        }
-        let bypass = match &value {
+impl Definition {
+    fn bypass(&self) -> Option<(f64, i64)> {
+        match self {
             Definition::Gain {
                 mix,
                 bypass_fade_frames,
@@ -1083,8 +1072,24 @@ impl TryFrom<Definition> for Processor {
             | Definition::Crossfader { .. }
             | Definition::Matrix { .. }
             | Definition::Convolution { .. } => None,
-        };
-        if let Some((mix, frames)) = bypass {
+        }
+    }
+}
+
+impl TryFrom<Definition> for Processor {
+    type Error = Error;
+
+    fn try_from(mut value: Definition) -> Result<Self, Error> {
+        if let Definition::Granulator {
+            duration_seconds,
+            history_seconds,
+            maximum_duration_seconds,
+            ..
+        } = &mut value
+        {
+            maximum_duration_seconds.get_or_insert(duration_seconds.max(*history_seconds));
+        }
+        if let Some((mix, frames)) = value.bypass() {
             Domain::Closed(0.0, 1.0).check(mix)?;
             if frames < 1 {
                 return Err(Error::Invalid(

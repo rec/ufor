@@ -72,6 +72,34 @@ pub struct ActionBatch {
     actions: Vec<Action>,
 }
 
+/// Graph-checked action values ready for a host to assign runtime indices.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PreparedAction<'a> {
+    Parameter {
+        processor: &'a Identifier,
+        parameter: &'a Identifier,
+        value: f64,
+        duration_frames: i64,
+    },
+    Bypass {
+        processor: &'a Identifier,
+        bypassed: bool,
+        duration_frames: i64,
+    },
+    Freeze {
+        processor: &'a Identifier,
+        frozen: bool,
+    },
+    Capture {
+        processor: &'a Identifier,
+        release: bool,
+    },
+    InputEnd {
+        input: &'a Identifier,
+    },
+    Stop,
+}
+
 impl ActionBatch {
     pub fn actions(&self) -> &[Action] {
         &self.actions
@@ -104,6 +132,57 @@ impl TryFrom<BatchBody> for ActionBatch {
 }
 
 impl Topology {
+    pub fn prepare_action<'a>(&self, action: &'a Action) -> Result<PreparedAction<'a>, Error> {
+        self.validate_action(action)?;
+        Ok(match &action.0 {
+            Record::Parameter {
+                processor,
+                parameter,
+                value: Scalar::Number(value),
+                duration_frames,
+                ..
+            } => PreparedAction::Parameter {
+                processor,
+                parameter,
+                value: *value,
+                duration_frames: *duration_frames,
+            },
+            Record::Bypass {
+                processor,
+                bypassed,
+                ..
+            } => PreparedAction::Bypass {
+                processor,
+                bypassed: *bypassed,
+                duration_frames: self.processors[processor]
+                    .0
+                    .bypass()
+                    .expect("validated bypass processor")
+                    .1,
+            },
+            Record::Freeze {
+                processor, frozen, ..
+            } => PreparedAction::Freeze {
+                processor,
+                frozen: *frozen,
+            },
+            Record::Capture { processor, .. } => PreparedAction::Capture {
+                processor,
+                release: false,
+            },
+            Record::CaptureRelease { processor, .. } => PreparedAction::Capture {
+                processor,
+                release: true,
+            },
+            Record::InputEnd { input, .. } => PreparedAction::InputEnd { input },
+            Record::Stop { .. } => PreparedAction::Stop,
+            Record::Parameter {
+                value: Scalar::Text(_),
+                ..
+            } => unreachable!("checked action"),
+        })
+    }
+
     pub fn validate_action(&self, action: &Action) -> Result<(), Error> {
         let processor = match &action.0 {
             Record::Parameter { processor, .. }
@@ -164,7 +243,11 @@ impl Topology {
     }
 
     pub fn validate_batch(&self, batch: &ActionBatch, maximum_actions: usize) -> Result<(), Error> {
-        if batch.actions.len() > maximum_actions {
+        if batch.actions.len() > maximum_actions
+            || self
+                .maximum_actions_per_batch
+                .is_some_and(|maximum| batch.actions.len() as u128 > maximum as u128)
+        {
             return Err(invalid("action batch exceeds graph capacity"));
         }
         for action in &batch.actions {

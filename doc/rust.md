@@ -280,10 +280,12 @@ sample rate. Enge resolves assets, assigns runtime slots, and prepares DSP.
 
 `codec::parse_effect_action` and `codec::parse_effect_action_batch` read effects
 automation, bypass, capture, freeze, and lifecycle actions. A topology checks
-processor capabilities, authored target bounds, and input names. Batches require
-one frame and strictly increasing ordinals, and callers supply their batch
-capacity. Enge retains frame windows, queue admission, and state-dependent
-checks.
+processor capabilities, authored target bounds, and input names.
+`Topology::prepare_action` returns checked values for host runtime commands,
+including the processor's authored bypass fade. Batches require one frame and
+strictly increasing ordinals, and the authored graph capacity can further
+restrict the caller's batch limit. Enge retains frame windows, runtime slot
+assignment, queue admission, and state-dependent checks.
 
 `codec::parse_tempo_map` and `codec::tempo_map_text` handle host-supplied tempo
 maps with exact rational seconds, beats, and BPM. `control::tempo::TempoMap`

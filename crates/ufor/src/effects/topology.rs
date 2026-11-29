@@ -23,6 +23,7 @@ pub struct Topology {
     order: Vec<Identifier>,
     layouts: BTreeMap<Identifier, Vec<Identifier>>,
     output_channels: Vec<Identifier>,
+    pub(super) maximum_actions_per_batch: Option<i64>,
 }
 
 impl Topology {
@@ -236,6 +237,7 @@ impl Topology {
             order,
             layouts,
             output_channels,
+            maximum_actions_per_batch: body.maximum_actions_per_batch,
         })
     }
 
