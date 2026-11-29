@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 use ufor::codec::{self, Format};
+use ufor::effects::actions::PreparedAction;
 use ufor::effects::topology::Topology;
 use ufor::envelfo::PreparationLimits;
 
@@ -241,6 +242,14 @@ fn effect_action_batches_match_the_shared_authored_contract() {
     assert!(!batch.lifecycle());
     assert_eq!(batch.actions()[0].tick(), 1024);
     assert!(topology.validate_batch(&batch, 1).is_err());
+    let mut limited = projection(data["graph"].clone());
+    limited["maximum_actions_per_batch"] = json!(1);
+    assert!(
+        Topology::decode(limited, PreparationLimits::default())
+            .unwrap()
+            .validate_batch(&batch, 2)
+            .is_err()
+    );
     let batch_text = toml::to_string(&batch).unwrap();
     let round_trip = codec::parse_effect_action_batch(&batch_text, Format::Toml).unwrap();
     assert_eq!(round_trip, batch);
@@ -263,6 +272,55 @@ fn effect_action_batches_match_the_shared_authored_contract() {
     )
     .unwrap();
     assert!(topology.validate_action(&invalid).is_err());
+}
+
+#[test]
+fn prepared_actions_keep_authored_bypass_fades_and_normalized_values() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/effects.json")).unwrap();
+    let mut graph = projection(data["graph"].clone());
+    graph["processors"][0]["bypass_fade_frames"] = json!(91);
+    let name = graph["processors"][0]["name"].as_str().unwrap().to_owned();
+    let topology = Topology::decode(graph, PreparationLimits::default()).unwrap();
+    let action = codec::parse_effect_action(
+        &json!({"kind":"bypass", "processor":name, "bypassed":true, "tick":42, "ordinal":3})
+            .to_string(),
+        Format::Json,
+    )
+    .unwrap();
+    let PreparedAction::Bypass {
+        processor,
+        bypassed,
+        duration_frames,
+    } = topology.prepare_action(&action).unwrap()
+    else {
+        panic!("expected bypass")
+    };
+    assert_eq!(
+        (processor.as_str(), bypassed, duration_frames),
+        (name.as_str(), true, 91)
+    );
+    assert_eq!((action.tick(), action.ordinal()), (42, 3));
+    let parameter = codec::parse_effect_action(
+        r#"{"kind":"parameter","processor":"trim","parameter":"gain_db","tick":44,"ordinal":0,"value":"-3 dB","duration_frames":12}"#,
+        Format::Json,
+    ).unwrap();
+    assert!(matches!(
+        topology.prepare_action(&parameter).unwrap(),
+        PreparedAction::Parameter {
+            value: -3.0,
+            duration_frames: 12,
+            ..
+        }
+    ));
+    let release = codec::parse_effect_action(
+        r#"{"kind":"input_end","input":"main","tick":45,"ordinal":0}"#,
+        Format::Json,
+    )
+    .unwrap();
+    assert!(
+        matches!(topology.prepare_action(&release).unwrap(), PreparedAction::InputEnd { input } if input.as_str() == "main")
+    );
 }
 
 #[test]
