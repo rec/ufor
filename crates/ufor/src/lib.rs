@@ -9,6 +9,7 @@ pub mod arpeggiator_capture;
 pub mod arrangement;
 pub mod assets;
 pub mod automation;
+pub mod binding;
 pub mod broadcast;
 pub mod codec;
 pub mod control;
