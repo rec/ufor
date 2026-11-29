@@ -1,14 +1,86 @@
 //! Shared declarations for values exported through a score interface.
 
 use crate::{
+    codec::{self, Format},
     control::Scope,
+    envelfo::{PreparationLimits, ScoreReference},
     error::Error,
     identifier::Identifier,
     modulation::{Parameter, Target, Unit},
     quantity,
+    score::Score,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum PartScore {
+    Reference(ScoreReference),
+    Inline(Box<Score>),
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Part<T = PartScore> {
+    pub name: Identifier,
+    pub score: T,
+    #[serde(default)]
+    pub parameters: BTreeMap<Identifier, ParameterValue>,
+}
+
+impl<T> Part<T> {
+    pub(crate) fn prepare(
+        self,
+        decode: &impl Fn(T) -> Result<PartScore, Error>,
+    ) -> Result<Part, Error> {
+        for value in self.parameters.values() {
+            if let ParameterValue::Number(value) = value {
+                quantity::finite(*value)?;
+            }
+        }
+        Ok(Part {
+            name: self.name,
+            score: decode(self.score)?,
+            parameters: self.parameters,
+        })
+    }
+}
+
+pub(crate) fn decode_part(text: &str, limits: PreparationLimits) -> Result<PartScore, Error> {
+    #[derive(Deserialize)]
+    struct Kind {
+        kind: Option<String>,
+    }
+    let serde_error = |error: serde_json::Error| Error::Invalid(error.to_string());
+    let shape: Kind = serde_json::from_str(text).map_err(serde_error)?;
+    if shape.kind.is_some() {
+        codec::parse_score(text, Format::Json, limits)
+            .map(Box::new)
+            .map(PartScore::Inline)
+    } else {
+        serde_json::from_str(text)
+            .map(PartScore::Reference)
+            .map_err(serde_error)
+    }
+}
+
+pub(crate) fn parts_to_toml<T: Serialize>(score: &T, parts: &[Part]) -> Result<toml::Value, Error> {
+    let serde_error = |error: serde_json::Error| Error::Invalid(error.to_string());
+    let mut document = serde_json::to_value(score).map_err(serde_error)?;
+    let serialized = document["body"]["parts"]
+        .as_array_mut()
+        .expect("serialized score parts");
+    for (wire, part) in serialized.iter_mut().zip(parts) {
+        if let PartScore::Inline(score) = &part.score {
+            let text = codec::score_text(score, Format::Toml)?;
+            let score: toml::Value =
+                toml::from_str(&text).map_err(|error| Error::Invalid(error.to_string()))?;
+            wire["score"] = serde_json::to_value(score).map_err(serde_error)?;
+        }
+    }
+    codec::toml_value(document, false)
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

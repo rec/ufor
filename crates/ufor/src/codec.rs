@@ -17,6 +17,7 @@ use crate::error::Error;
 use crate::events::captured::JsonCapture;
 use crate::events::{EventKind, PerformanceEvent, PerformancePayload, StoredEvent};
 use crate::fm::Fm;
+use crate::light_animation::AnimationScore;
 use crate::light_effects::Effect as LightEffect;
 use crate::modulation::{Modulation, Target};
 use crate::oscillator::Oscillator;
@@ -621,6 +622,11 @@ pub fn parse_score(text: &str, format: Format, limits: PreparationLimits) -> Res
                 .map(Box::new)
                 .map(Score::Arrangement)
         }
+        Format::Json if document["kind"] == "animation" => {
+            AnimationScore::decode_json(text, limits)
+                .map(Box::new)
+                .map(Score::Animation)
+        }
         Format::Json => {
             let mut decoder = serde_json::Deserializer::from_str(text);
             let value =
@@ -664,6 +670,9 @@ pub fn score_text(value: &Score, format: Format) -> Result<String, Error> {
         }
         (Format::Toml, Score::Arrangement(arrangement)) => {
             return write(&arrangement.to_toml()?, format);
+        }
+        (Format::Toml, Score::Animation(animation)) => {
+            return write(&animation.to_toml()?, format);
         }
         _ => (),
     }
