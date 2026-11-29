@@ -5,6 +5,7 @@ use ufor::{
     envelfo::{Body, PreparationLimits, Rate},
     identifier::Identifier,
     library::{Entry, Library, State},
+    performance_binding::{HeldNotes, RepeatedKeyRelease},
     score::Score,
 };
 
@@ -360,6 +361,81 @@ fn sampler_materialization_preserves_wide_counts_and_reports_target_failures() {
         .materialize(&selector, PreparationLimits::default())
         .unwrap_err();
     assert!(error.to_string().contains("outside its domain"));
+}
+
+#[test]
+fn midi_library_prepares_controls_and_pitch_from_authored_score_references() {
+    let limits = PreparationLimits::default();
+    let mut binding: Value = serde_json::from_str(include_str!(
+        "../../../conformance/performance-binding.json"
+    ))
+    .unwrap();
+    binding["body"]["instrument"]["path"] = json!("../instrument.toml");
+    binding["body"]["midi"][0]["tuning"] = json!({"selector":"concert pitch"});
+    let instrument: Value =
+        serde_json::from_str(include_str!("../../../conformance/synth-instrument.json")).unwrap();
+    let mut instrument_with_bend = instrument.clone();
+    instrument_with_bend["body"]["controls"]["bend"] = json!({"polarity":"bipolar"});
+    let make_entry = |address: &str, value: &Value| {
+        let score = parse_score(&value.to_string(), Format::Json, limits).unwrap();
+        Entry::new("my library".into(), address.into(), None, score).unwrap()
+    };
+    let make_library = |instrument, tuning| {
+        library(vec![
+            make_entry("/bindings/midi.toml", &binding),
+            entry(
+                "/preset.toml",
+                "kind='preset'\nname='concert pitch'\ntitle='Concert pitch'\nscore={path='tuning.toml'}",
+            ),
+            instrument,
+            tuning,
+        ])
+    };
+    let book = make_library(
+        make_entry("/instrument.toml", &instrument_with_bend),
+        entry("/tuning.toml", &TUNING.replace("440", "432")),
+    );
+    let selector = "/bindings/midi.toml".parse().unwrap();
+    assert!(book.diagnostics().is_empty(), "{:?}", book.diagnostics());
+    let midi = book.prepare_midi_bindings(&selector, limits).unwrap();
+    let (part, release) = midi.note_route(2).unwrap();
+    assert_eq!(
+        (part.as_str(), release),
+        ("main", RepeatedKeyRelease::Newest)
+    );
+    let mut notes = HeldNotes::new(Identifier::new("keys".into()).unwrap(), 4).unwrap();
+    assert_eq!(
+        notes.note_on(2, 69, 127, midi.tuning(2)).unwrap().pitch_hz,
+        432.0
+    );
+    let bend = midi.pitch_bend(1, -8192).unwrap().unwrap();
+    assert_eq!((bend.control.as_str(), bend.value), ("bend", -1.0));
+    assert!(matches!(
+        book.prepare_midi_bindings(&selector, PreparationLimits::new(1).unwrap()),
+        Err(ufor::error::Error::Limit("MIDI binding records"))
+    ));
+
+    for (instrument, tuning, expected) in [
+        (
+            make_entry("/instrument.toml", &instrument),
+            entry("/tuning.toml", TUNING),
+            "Unknown control: bend",
+        ),
+        (
+            make_entry("/instrument.toml", &instrument_with_bend),
+            entry("/tuning.toml", WHITE),
+            "requires a tuning score",
+        ),
+        (
+            entry("/instrument.toml", WHITE),
+            entry("/tuning.toml", TUNING),
+            "require an instrument score",
+        ),
+    ] {
+        let book = make_library(instrument, tuning);
+        let error = book.prepare_midi_bindings(&selector, limits).err().unwrap();
+        assert!(error.to_string().contains(expected), "{error}");
+    }
 }
 
 fn generator_entry(sha256: Option<String>) -> Entry {

@@ -291,7 +291,7 @@ pub struct MidiBindings {
 
 impl MidiBindings {
     pub(crate) fn decode(
-        score: PerformanceBindingScore,
+        score: &PerformanceBindingScore,
         value: serde_json::Value,
         limits: PreparationLimits,
     ) -> Result<Self, Error> {
@@ -299,7 +299,22 @@ impl MidiBindings {
             controls,
             tunings: mut tuning_definitions,
         } = serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
-        let mut records = score.records() + controls.as_ref().map_or(0, BTreeMap::len);
+        Self::prepare(score, controls.as_ref(), limits, |_, key| {
+            let definition = tuning_definitions
+                .remove(key)
+                .ok_or_else(|| invalid(format!("Unresolved tuning: {key}")))?;
+            serde_json::from_value(definition)
+                .map_err(|error| invalid(format!("Cannot prepare tuning {key}: {error}")))
+        })
+    }
+
+    pub(crate) fn prepare(
+        score: &PerformanceBindingScore,
+        controls: Option<&BTreeMap<Identifier, ControlDeclaration>>,
+        limits: PreparationLimits,
+        mut resolve: impl FnMut(&ScoreReference, &str) -> Result<Tuning, Error>,
+    ) -> Result<Self, Error> {
+        let mut records = score.records() + controls.map_or(0, BTreeMap::len);
         if records > limits.max_records() {
             return Err(Error::Limit("MIDI binding records"));
         }
@@ -307,7 +322,7 @@ impl MidiBindings {
         let mut indices = BTreeMap::new();
         let mut tunings = Vec::new();
         for input in &score.body.midi {
-            if let Some(controls) = &controls {
+            if let Some(controls) = controls {
                 for controller in &input.controllers {
                     validate_control(
                         controls,
@@ -329,12 +344,7 @@ impl MidiBindings {
                     if records > limits.max_records() {
                         return Err(Error::Limit("MIDI binding records"));
                     }
-                    let definition = tuning_definitions
-                        .remove(&key)
-                        .ok_or_else(|| invalid(format!("Unresolved tuning: {key}")))?;
-                    let tuning = serde_json::from_value(definition).map_err(|error| {
-                        invalid(format!("Cannot prepare tuning {key}: {error}"))
-                    })?;
+                    let tuning = resolve(reference, &key)?;
                     let index = tunings.len();
                     tunings.push(tuning);
                     indices.insert(key, index);
@@ -346,7 +356,7 @@ impl MidiBindings {
             }
         }
         Ok(Self {
-            inputs: score.body.midi,
+            inputs: score.body.midi.clone(),
             channels: score.channels,
             tuning_indices,
             tunings,

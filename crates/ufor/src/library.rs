@@ -6,6 +6,7 @@ mod references;
 use crate::{
     envelfo::{PreparationLimits, ScoreReference},
     error::Error,
+    performance_binding::MidiBindings,
     score::Score,
     selector::{ScoreSelector, validate_address, validate_name},
 };
@@ -196,6 +197,37 @@ impl Library {
             )));
         }
         Ok(entry)
+    }
+
+    /// Prepare MIDI routes using the selected binding's instrument controls and tunings.
+    pub fn prepare_midi_bindings(
+        &self,
+        selector: &ScoreSelector,
+        limits: PreparationLimits,
+    ) -> Result<MidiBindings, Error> {
+        let entry = self.resolve(selector)?;
+        let Some(Score::PerformanceBinding(binding)) = entry.resolved() else {
+            return Err(invalid("expected a performance binding score"));
+        };
+        let (identity, instrument) = self.resolve_reference(entry.key(), binding.instrument())?;
+        let controls = match instrument {
+            Score::SynthInstrument(score) => score.body().controls(),
+            Score::Instrument(score) => score.slots().controls(),
+            _ => {
+                return Err(invalid(format!(
+                    "{identity}: MIDI bindings require an instrument score"
+                )));
+            }
+        };
+        MidiBindings::prepare(binding, Some(controls), limits, |reference, _| {
+            let (identity, target) = self.resolve_reference(entry.key(), reference)?;
+            let Score::Tuning(score) = target else {
+                return Err(invalid(format!(
+                    "{identity}: MIDI tuning requires a tuning score"
+                )));
+            };
+            Ok(score.body().clone())
+        })
     }
 
     /// Adapter for the arrangement and animation stream resolvers. References
