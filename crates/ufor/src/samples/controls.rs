@@ -4,6 +4,7 @@ use crate::error::Error;
 use crate::number::Rational;
 use crate::quantity::{ExactInput, finite, serialize_exact};
 use serde::{Deserialize, Deserializer, Serialize, de};
+use std::num::NonZeroU64;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "Definition", into = "Definition")]
@@ -167,6 +168,67 @@ impl ControlState {
 
     fn interpolate(&self, progress: f64) -> f64 {
         self.value + (self.target - self.value) * progress
+    }
+}
+
+/// A nonnegative, exact duration in frames for callback evaluation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FrameSmoothing {
+    numerator: u64,
+    denominator: NonZeroU64,
+}
+
+impl FrameSmoothing {
+    pub fn new(numerator: u64, denominator: u64) -> Result<Self, Error> {
+        let denominator = NonZeroU64::new(denominator).ok_or(Error::DivisionByZero)?;
+        Ok(Self {
+            numerator,
+            denominator,
+        })
+    }
+}
+
+/// Allocation-free linear ramp state on an advancing frame clock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameRamp {
+    start: f64,
+    target: f64,
+    elapsed: u64,
+}
+
+impl FrameRamp {
+    #[inline]
+    pub fn new(value: f64) -> Self {
+        Self {
+            start: value,
+            target: value,
+            elapsed: 0,
+        }
+    }
+
+    #[inline]
+    pub fn advance(&mut self) {
+        self.elapsed = self.elapsed.saturating_add(1);
+    }
+
+    #[inline]
+    pub fn value(&self, smoothing: FrameSmoothing) -> f64 {
+        let denominator = smoothing.denominator.get();
+        if u128::from(self.elapsed) * u128::from(denominator) >= u128::from(smoothing.numerator) {
+            self.target
+        } else {
+            self.start
+                + (self.target - self.start) * self.elapsed as f64 * denominator as f64
+                    / smoothing.numerator as f64
+        }
+    }
+
+    /// Start a new ramp at the value observed at the current frame.
+    #[inline]
+    pub fn retarget(&mut self, target: f64, smoothing: FrameSmoothing) {
+        self.start = self.value(smoothing);
+        self.target = target;
+        self.elapsed = 0;
     }
 }
 
