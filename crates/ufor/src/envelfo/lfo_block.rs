@@ -1,16 +1,121 @@
-//! Offline sampling from an exact forward LFO anchor.
+//! Offline sampling from an exact LFO anchor.
 
-use super::{Lfo, Waveform};
-use crate::{error::Error, number::Rational};
+use super::{Body, Clock, Generator, Lfo, PositionDriver, Rate, Waveform};
+use crate::{control::tempo::TempoMap, error::Error, number::Rational, oscillator};
 use std::f64::consts::TAU;
 
-/// The time, phase and activation age at the last forward playback event.
+/// The time, phase and activation age at the last playback event.
 #[derive(Clone, Copy, Debug)]
 pub struct Anchor {
     pub at: Rational,
     pub coordinate: Rational,
     pub age: Rational,
     pub rate: Rational,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Motion {
+    Forward,
+    Reverse,
+    Paused,
+}
+
+/// Sample without interpolation on a seconds or beat clock.
+pub fn sample_exact(
+    definition: &Generator,
+    anchor: Anchor,
+    motion: Motion,
+    start: i64,
+    frames: usize,
+    rate: i64,
+    tempo: Option<&TempoMap>,
+) -> Result<Vec<[f64; 2]>, Error> {
+    let Body::Lfo(lfo) = definition.body() else {
+        return Err(Error::Invalid("expected an LFO definition".into()));
+    };
+    if rate <= 0 || anchor.rate < 0.into() || anchor.age < 0.into() {
+        return Err(Error::Invalid("invalid LFO block clock".into()));
+    }
+    let beat_points = if definition.settings().clock() == Clock::Beats {
+        if start < 0 {
+            return Err(Error::Invalid("clock time must be nonnegative".into()));
+        }
+        Some(
+            tempo
+                .ok_or_else(|| Error::Invalid("beat-clock LFO requires a host tempo map".into()))?
+                .frame_points(rate)?,
+        )
+    } else {
+        None
+    };
+    let transport = definition.settings().position_driver() == PositionDriver::Transport;
+    let (coordinate, phase_rate) = if transport {
+        let Rate::Literal(rate) = lfo.rate() else {
+            return Err(Error::Invalid("transport LFO rate must be resolved".into()));
+        };
+        (lfo.phase(), *rate)
+    } else {
+        let rate = match motion {
+            Motion::Forward => anchor.rate,
+            Motion::Reverse => anchor.rate.checked_mul((-1).into())?,
+            Motion::Paused => 0.into(),
+        };
+        (anchor.coordinate, rate)
+    };
+    let mut output = values(frames)?;
+    let mut point = 0;
+    for (offset, sample) in output.iter_mut().enumerate() {
+        let frame = start
+            .checked_add(offset as i64)
+            .ok_or(Error::ArithmeticRange)?;
+        let at = if let Some(points) = &beat_points {
+            while points
+                .get(point + 1)
+                .is_some_and(|next| next.frame <= frame.into())
+            {
+                point += 1;
+            }
+            let current = points[point];
+            let beat = if transport {
+                current.transport_beat
+            } else {
+                current.elapsed_beat
+            };
+            if current.beats_per_frame == 0.into() {
+                beat
+            } else {
+                beat.checked_add(
+                    Rational::from(frame)
+                        .checked_sub(current.frame)?
+                        .checked_mul(current.beats_per_frame)?,
+                )?
+            }
+        } else {
+            Rational::new(frame, rate)?
+        };
+        let (phase, weight) = if transport {
+            (
+                wrapped_sum(coordinate, wrapped_product(phase_rate, at)?)?,
+                1.0,
+            )
+        } else {
+            if at < anchor.at {
+                return Err(Error::Invalid(
+                    "LFO query precedes its current state".into(),
+                ));
+            }
+            let elapsed = if motion == Motion::Paused {
+                0.into()
+            } else {
+                at.checked_sub(anchor.at)?
+            };
+            let phase = wrapped_sum(coordinate, wrapped_product(phase_rate, elapsed)?)?;
+            (phase, activation(lfo, anchor.age.checked_add(elapsed)?)?)
+        };
+        let value = oscillator::shape_value(lfo.shape(), phase, lfo.duty_cycle())?;
+        *sample = [lfo.center() + lfo.depth() * value, weight];
+    }
+    Ok(output)
 }
 
 /// Return value and activation columns for a seconds-clock LFO.
@@ -199,6 +304,17 @@ fn frame_count(duration: Rational, rate: i64, frames: usize) -> Result<usize, Er
     }
     let count = duration.checked_mul(rate.into())?.ceil();
     Ok(usize::try_from(count).unwrap_or(usize::MAX).min(frames))
+}
+
+fn activation(definition: &Lfo, age: Rational) -> Result<f64, Error> {
+    if age < definition.delay() {
+        return Ok(0.0);
+    }
+    let elapsed = age.checked_sub(definition.delay())?;
+    if elapsed >= definition.fade_in() {
+        return Ok(1.0);
+    }
+    Ok(elapsed.checked_div(definition.fade_in())?.to_f64())
 }
 
 fn values(count: usize) -> Result<Vec<[f64; 2]>, Error> {

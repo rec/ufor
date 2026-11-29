@@ -1,7 +1,7 @@
 //! Preparation foundations for the shared generator-definition contract.
 use serde_json::{Value, json};
 use ufor::codec::{self, Format};
-use ufor::envelfo::lfo_block::{self, Anchor};
+use ufor::envelfo::lfo_block::{self, Anchor, Motion};
 use ufor::envelfo::{Body, ExponentialApproach, Generator, quantize_value};
 use ufor::envelfo::{PreparationLimits, preparation_records};
 use ufor::number::Rational;
@@ -37,6 +37,28 @@ fn fast_lfo_wraps_exactly_at_large_frame_coordinates() {
         let phase = (start + offset as i64).rem_euclid(144_000);
         assert_eq!(actual, [if phase < 48_000 { 1.0 } else { -1.0 }, 1.0]);
     }
+}
+
+#[test]
+fn paused_lfo_holds_activation_and_reverse_lfo_advances_it() {
+    let definition = codec::parse_generator(
+        r#"{"kind":"lfo","shape":"triangle","rate":"1","delay":"1/4 s","fade_in":"1/2 s"}"#,
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let anchor = Anchor {
+        at: 0.into(),
+        coordinate: Rational::new(1, 4).unwrap(),
+        age: Rational::new(1, 2).unwrap(),
+        rate: 1.into(),
+    };
+    let pause =
+        lfo_block::sample_exact(&definition, anchor, Motion::Paused, 0, 4, 4, None).unwrap();
+    assert_eq!(pause, [[0.0, 0.5]; 4]);
+    let reverse =
+        lfo_block::sample_exact(&definition, anchor, Motion::Reverse, 0, 4, 4, None).unwrap();
+    assert_eq!(reverse, [[0.0, 0.5], [-1.0, 1.0], [0.0, 1.0], [1.0, 1.0]]);
 }
 
 #[test]
