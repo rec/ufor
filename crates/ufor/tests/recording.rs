@@ -2,12 +2,39 @@ use serde_json::{Value, json};
 use ufor::{
     codec::{Format, parse_score, score_text},
     envelfo::PreparationLimits,
-    recording::{OutputStream, Stream},
+    recording::{OutputStream, Stream, stream_outputs},
     score::Score,
 };
 
 const REHEARSAL: &str = include_str!("../../../conformance/composition/recordings/rehearsal.toml");
 const UNKNOWN_LOSS: &str = include_str!("../../../conformance/unknown-audio-loss.toml");
+
+#[test]
+fn derives_recording_ports_from_full_audio_and_routable_events() {
+    let mut document = fixture();
+    document["body"]["streams"].as_array_mut().unwrap().extend([
+        json!({"kind":"events", "name":"smf", "source_id":"keyboard", "event_schema":"midi", "event_kind":"midi"}),
+        json!({"kind":"events", "name":"native", "source_id":"controls", "event_schema":"recs_events", "event_kind":"lfo_change", "timebase":"audio"}),
+        json!({"kind":"events", "name":"untyped", "source_id":"controls", "event_schema":"recs_events", "timebase":"audio"}),
+    ]);
+    let limits = PreparationLimits::default();
+    let Score::Recording(score) = parse_score(&document.to_string(), Format::Json, limits).unwrap()
+    else {
+        panic!("expected a recording");
+    };
+    let outputs = stream_outputs(&score.body().streams);
+    assert_eq!(outputs.len(), 2);
+    assert_eq!(&outputs[0], &score.outputs()[0]);
+    assert_eq!(
+        serde_json::to_value(&outputs[1]).unwrap(),
+        json!({
+            "name":"native", "binding":{"stream":"native"},
+            "stream":{"family":"event", "timebase":"audio", "kinds":["lfo_change"]}
+        })
+    );
+    document["outputs"] = serde_json::to_value(&outputs).unwrap();
+    assert!(parse_score(&document.to_string(), Format::Json, limits).is_ok());
+}
 
 #[test]
 fn shared_recordings_keep_native_counts_and_unmeasured_loss() {

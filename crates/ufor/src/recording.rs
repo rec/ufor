@@ -12,6 +12,32 @@ use audio::AudioTrack;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Declare full audio and native event exports in capture-stream order.
+/// External event streams and native streams without a routed event kind
+/// remain available as recording data without an output declaration.
+pub fn stream_outputs(streams: &[Stream]) -> Vec<Output> {
+    streams
+        .iter()
+        .filter_map(|source| {
+            let stream = match source {
+                Stream::Audio(track) => OutputStream::Audio(track.stream.clone()),
+                Stream::Events(track) => {
+                    let (timebase, kind) = track.exported_event()?;
+                    OutputStream::Events(EventStream::single(timebase.clone(), kind))
+                }
+            };
+            Some(Output {
+                name: source.name().clone(),
+                stream,
+                binding: StreamBinding {
+                    stream: source.name().clone(),
+                    channels: None,
+                },
+            })
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(transparent)]
 pub struct RecordingScore(ScoreWire);
@@ -314,10 +340,8 @@ impl Output {
                 }
             }
             (Stream::Events(source), OutputStream::Events(export))
-                if source.event_schema == EventSchema::RecsEvents
-                    && self.binding.channels.is_none()
-                    && source.timebase.as_ref() == Some(&export.timebase)
-                    && matches!((source.event_kind, export.kinds.as_slice()), (Some(expected), [actual]) if expected == *actual) =>
+                if self.binding.channels.is_none()
+                    && matches!(source.exported_event(), Some((clock, kind)) if clock == &export.timebase && export.kinds == [kind]) =>
                 {}
             (Stream::Events(_), _) => {
                 return Err(invalid(

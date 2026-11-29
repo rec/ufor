@@ -116,8 +116,10 @@ session state, explicit audio coverage and exact alternate captures, native
 event extents, and public stream exports. The Rust codec keeps native
 coordinates and loss observations, including losses with no known frame.
 It accepts integer ticks and frames and applies the caller's preparation
-limit to recording records. Asset loading and event file decoding belong
-to the host.
+limit to recording records. `recording::stream_outputs` derives full audio
+and native event output ports in recorded stream order. External event streams
+stay in the recording body. Asset loading and event file decoding belong to
+the host.
 
 `PresetScore::apply` takes an already resolved score, substitutes its
 public parameter defaults, and applies the preset's name, title, and tags.
