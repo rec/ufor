@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::{
+    audio_features::AudioFeatures,
     codec::{Format, parse_score, parse_value, score_text},
     envelfo::{PreparationLimits, ScoreReference},
     error::Error,
@@ -397,6 +398,36 @@ fn strip_layout_orders_lights_and_rejects_invalid_geometry_sizes() {
     assert!(matrix(usize::MAX, 2, "matrix").is_err());
     assert!(serpentine(0, 2).is_err());
     assert!(rings(&[1], &[f64::NAN], "rings").is_err());
+}
+
+#[test]
+fn audio_observations_require_normalized_fields_and_ordered_spectrum() {
+    let value = json!({
+        "level": 0.25, "bass": 0.5, "mid": 0, "treble": 1,
+        "onset": 0, "beat": 1, "spectrum": [0, 1, 0.5]
+    });
+    let mut observation: AudioFeatures = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(observation.spectrum, [0.0, 1.0, 0.5]);
+    assert_eq!(
+        serde_json::to_string(&observation)
+            .and_then(|s| serde_json::from_str::<AudioFeatures>(&s))
+            .unwrap(),
+        observation
+    );
+    observation.level = f64::NAN;
+    assert!(observation.validate().is_err());
+    for (field, invalid) in [
+        ("beat", json!(1.1)),
+        ("spectrum", json!([])),
+        ("spectrum", json!([-0.1])),
+    ] {
+        let mut record = value.clone();
+        record[field] = invalid;
+        assert!(serde_json::from_value::<AudioFeatures>(record).is_err());
+    }
+    let mut missing = value;
+    missing.as_object_mut().unwrap().remove("onset");
+    assert!(serde_json::from_value::<AudioFeatures>(missing).is_err());
 }
 
 #[test]

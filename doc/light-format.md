@@ -215,7 +215,9 @@ numerical tolerances. The lyte port is implemented; see
 ## Audio analysis controls
 
 `effect = "audio_spectrum"` requires the host to supply
-`ufor.audio_features.AudioFeatures.spectrum` for each logical frame. A score
+the `AudioFeatures.spectrum` observation for each logical frame. The type is
+available as `ufor.audio_features.AudioFeatures` in Python and
+`ufor::audio_features::AudioFeatures` in Rust. A score
 contains no file path or audio-device selector. Missing observations must be
 reported by the consumer; they are not implicit silence. Other effects do not
 require audio observations.
@@ -224,6 +226,8 @@ All AudioFeatures values are finite and normalized to [0, 1]. The nonempty
 spectrum is ordered from low to high frequency. Band edges and envelope/onset
 analysis are host policies; these observations do not claim analyzer equivalence.
 The other observations are level, bass, mid, treble, onset and beat strength.
+Rust checks decoded observations automatically. Hosts that assemble an
+observation directly can call `AudioFeatures::validate()` before using it.
 
 AudioSpectrum linearly resamples spectrum bins onto normalized light indexes
 (the sole light samples the midpoint). Levels start at zero and approach
