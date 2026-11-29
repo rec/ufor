@@ -17,6 +17,53 @@ pub struct FrameSpan {
     pub curve: f64,
 }
 
+/// The exact position at the last playback event of a resolved envelope phase.
+#[derive(Clone, Copy, Debug)]
+pub struct FrameAnchor {
+    pub at: Rational,
+    pub coordinate: Rational,
+    pub rate: Rational,
+}
+
+impl FrameAnchor {
+    /// Return elapsed seconds and the segment duration scale for block sampling.
+    /// A stationary or zero-duration phase has no moving spans.
+    pub fn timing(
+        &self,
+        segments: &[EnvelopeSegment],
+        indefinite: bool,
+        at: Rational,
+    ) -> Result<Option<(Rational, Rational)>, Error> {
+        if self.rate < 0.into() {
+            return Err(Error::Invalid("envelope rate must be nonnegative".into()));
+        }
+        if self.rate == 0.into() {
+            return Ok(None);
+        }
+        let scale = if indefinite {
+            1.into()
+        } else {
+            segments.iter().try_fold(0.into(), |sum: Rational, part| {
+                let EnvelopeSegment::Definite(part) = part else {
+                    return Err(Error::Invalid(
+                        "envelope phase requires resolved segments".into(),
+                    ));
+                };
+                sum.checked_add(part.duration())
+            })?
+        };
+        if scale == 0.into() {
+            return Ok(None);
+        }
+        let speed = self.rate.checked_mul(scale)?;
+        let elapsed = self
+            .coordinate
+            .checked_div(self.rate)?
+            .checked_add(at.checked_sub(self.at)?)?;
+        Ok(Some((elapsed, speed)))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum FrameSpanMode {
     Amplitude,
