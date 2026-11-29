@@ -11,8 +11,11 @@ JSON or TOML. Instrument and effect scores keep their existing formats.
 An omitted `processing` uses zero volume adjustment, tuning, pan and stereo
 balance, normal polarity, no EQ or filters, and filters before amplitude.
 EQ bands require a name, positive frequency and resonance, and finite gain.
-An EQ band defines an RBJ peaking biquad at a requested output rate. Resonance
-is the Cookbook Q and the center response is the authored gain in decibels.
+An EQ band defines an RBJ biquad at a requested output rate. Resonance is Q,
+including for shelves, with `alpha = sin(omega) / (2 * Q)`. The default
+`peaking` response applies the authored gain at the center. A `low_shelf`
+applies that gain at DC and a `high_shelf` applies it at Nyquist. At the
+center, either shelf applies half the authored gain in decibels.
 Coefficient preparation requires a frequency strictly below Nyquist and
 rejects results outside finite arithmetic.
 Resonant filters require a name, response and positive cutoff. They default to
