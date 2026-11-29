@@ -39,6 +39,8 @@ an exact event anchor. It resolves duty and activation boundaries before
 converting to binary64 and supports an event-anchored sine interpolation
 interval. Phase wrapping uses widened intermediate products, keeping the
 returned rational phases within the portable 64-bit range.
+`sample_exact` evaluates paused and reverse playback and samples beat
+clocks with elapsed or transport positions from a host tempo map.
 
 `samples::controls::ControlState` represents one linear source-control ramp
 on an exact seconds clock. It starts at the declared or supplied value,
