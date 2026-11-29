@@ -15,7 +15,7 @@ use crate::identifier::Identifier;
 use crate::instrument_trace::{
     ActiveTrigger, ActiveVoice, LifecycleSnapshot, reusable_trigger_index,
 };
-use crate::voice_admission::{self, Admission};
+use crate::voice_admission::{self, Admission, NoteAdmission};
 use crate::voice_release::ReleaseEvent;
 use crate::voice_start;
 use serde::Serialize;
@@ -142,6 +142,7 @@ pub fn prepare<'a>(
             .collect(),
         requires_admission: slots.voice_policy.is_some()
             || !slots.voice_pools.is_empty()
+            || !slots.note_voice_pools.is_empty()
             || slots
                 .trace_slots
                 .values()
@@ -394,7 +395,7 @@ impl<'a> State<'a> {
                 .slots
                 .voice_policy
                 .filter(|_| matches!(kind, Trigger::Start | Trigger::Control));
-            let batch = Admission::trace_batch(
+            let mut batch = Admission::trace_batch(
                 event.tick,
                 event.ordinal,
                 onset.part.clone(),
@@ -404,6 +405,19 @@ impl<'a> State<'a> {
                 policy,
             )
             .with_pools(counts, &self.slots.voice_pools, &self.pool_by_template);
+            if kind == Trigger::Start && !self.slots.note_voice_pools.is_empty() {
+                batch = batch.with_note_admission(NoteAdmission {
+                    velocity: onset.velocity,
+                    velocities: self
+                        .triggers
+                        .iter()
+                        .filter(|t| &t.part == onset.part)
+                        .map(|t| (t.trigger_id.clone(), t.velocity))
+                        .collect(),
+                    incoming: selected.to_vec(),
+                    pools: self.slots.note_voice_pools.clone(),
+                });
+            }
             for retirement in batch.retirements_for(&self.voices)? {
                 self.voices
                     .retain(|voice| voice.voice_id != retirement.voice_id);

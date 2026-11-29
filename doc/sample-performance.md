@@ -54,6 +54,18 @@ physically held keys independently of sustain; it does not release or stop
 already-playing one-shot or sustained voices. Unknown
 releases remain diagnostics, and repeated releases emit no second observation.
 
+Sample instruments can declare `note_voice_pools` with named note-on slot
+members. Each pool sets a per-key voice target within each part. Admission
+first accounts for explicit chokes, then counts the incoming layers and the
+surviving voices of the same part, key, and pool. The `oldest` rule selects
+the earliest voice. `quietest_eligible` selects by original onset velocity
+in increasing order, breaking ties by age. Voices louder than the incoming
+onset are protected, so the pool can temporarily exceed its target. A victim
+releases with the other note-on layers from its onset, including layers
+outside the pool. The consumer processes their authored release tails.
+This rule acts on prepared voice lifecycles. Render-time sample exhaustion
+can affect a player's count independently.
+
 Set `physical_release_without_attack` on a sample instrument to allow
 physical release slots for a known trigger even if it has no active attack
 voice. A consumed keyswitch still has no sample playback. Physical release

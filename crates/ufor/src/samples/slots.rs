@@ -11,7 +11,7 @@ use super::routing::{ChannelRoute, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
 use super::variation::Variation;
 use crate::modulation::Parameter;
-use crate::voice_admission::{Choke, VoicePolicy, VoicePool};
+use crate::voice_admission::{Choke, NoteVoicePool, VoicePolicy, VoicePool};
 use crate::voice_release::Sustain;
 use crate::{codec, envelfo::PreparationLimits, error::Error, identifier::Identifier};
 use serde::Deserialize;
@@ -40,6 +40,7 @@ pub struct PreparedSlots {
     pub(super) trace_slots: BTreeMap<Identifier, TraceSlot>,
     pub(super) voice_policy: Option<VoicePolicy>,
     pub(super) voice_pools: BTreeMap<Identifier, VoicePolicy>,
+    pub(super) note_voice_pools: Vec<NoteVoicePool>,
     pub(super) sustain: Option<Sustain>,
     pub(super) processing: Processing,
     pub(super) logical_release_at_note_off: bool,
@@ -161,6 +162,30 @@ impl PreparedSlots {
             .iter()
             .map(|raw| decode(raw.get()))
             .collect::<Result<_, _>>()?;
+        unique_names(
+            instrument.note_voice_pools.iter().map(|p| &p.name),
+            "note voice pool",
+        )?;
+        let note_slots = unique_names(
+            instrument
+                .note_voice_pools
+                .iter()
+                .flat_map(|p| &p.templates),
+            "note voice slot",
+        )?;
+        let start_slots: BTreeSet<_> = declarations
+            .iter()
+            .filter(|s| s.predicate.trigger == Trigger::Start)
+            .map(|s| &s.predicate.name)
+            .collect();
+        if instrument
+            .note_voice_pools
+            .iter()
+            .any(|p| p.templates.is_empty())
+            || !note_slots.is_subset(&start_slots)
+        {
+            return Err(invalid("Note voice pools require note-on slots"));
+        }
         let choke_groups: BTreeSet<_> = declarations
             .iter()
             .filter_map(|slot| slot.choke_group.clone())
@@ -303,6 +328,7 @@ impl PreparedSlots {
                 .map(|pool| (pool.name, pool.policy))
                 .collect(),
             sustain: authored_settings.sustain,
+            note_voice_pools: instrument.note_voice_pools,
             processing: common.processing().clone(),
             logical_release_at_note_off: instrument.logical_release_at_note_off,
             physical_release_without_attack: instrument.physical_release_without_attack,
@@ -395,6 +421,8 @@ struct Declaration<'a> {
     settings: Option<&'a RawValue>,
     #[serde(default)]
     voice_pools: Vec<VoicePool>,
+    #[serde(default)]
+    note_voice_pools: Vec<NoteVoicePool>,
     #[serde(default, borrow)]
     groups: Vec<&'a RawValue>,
     #[serde(borrow)]

@@ -33,7 +33,7 @@ from ..instrument_trace import (
     VoiceStart as LifecycleVoiceStart,
 )
 from ..modulation import ParameterValue
-from ..voice_admission import VoiceAdmission, plan_retirements
+from ..voice_admission import NoteAdmission, VoiceAdmission, plan_retirements
 from ..voice_release import (
     KeyRelease,
     PedalChange,
@@ -233,6 +233,7 @@ def prepare(
     slot_pools = {s.name: s.voice_pool for s in instrument.slots}
     requires_admission = bool(
         pools
+        or instrument.note_voice_pools
         or instrument.settings.voice_policy
         or any(s.chokes for s in instrument.slots)
     )
@@ -362,6 +363,16 @@ def prepare(
                     ),
                     pools=pools,
                     pool_by_template=slot_pools,
+                    note_admission=NoteAdmission(
+                        velocity=event.velocity,
+                        velocities={
+                            t.trigger_id: t.velocity for t in triggers if t.part == part
+                        },
+                        incoming=[s.name for s in slots],
+                        pools=instrument.note_voice_pools,
+                    )
+                    if instrument.note_voice_pools and isinstance(event, Trigger)
+                    else None,
                 )
             )
             if retirements:

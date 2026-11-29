@@ -51,6 +51,11 @@ class VoiceOverflow(StrEnum):
     replace_oldest = auto()
 
 
+class NoteVoiceVictim(StrEnum):
+    oldest = auto()
+    quietest_eligible = auto()
+
+
 class KeyBehavior(StrEnum):
     latched = auto()
     momentary = auto()

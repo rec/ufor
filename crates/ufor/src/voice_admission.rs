@@ -22,6 +22,34 @@ pub struct Admission {
     pools: BTreeMap<Identifier, VoicePolicy>,
     #[serde(default)]
     pool_by_template: BTreeMap<Identifier, Option<Identifier>>,
+    note_admission: Option<NoteAdmission>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NoteAdmission {
+    pub velocity: f64,
+    pub velocities: BTreeMap<Identifier, f64>,
+    pub incoming: Vec<Identifier>,
+    pub pools: Vec<NoteVoicePool>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NoteVoicePool {
+    pub name: Identifier,
+    pub templates: Vec<Identifier>,
+    pub maximum_voices: NonZeroU64,
+    #[serde(default)]
+    pub victim: NoteVoiceVictim,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum NoteVoiceVictim {
+    #[default]
+    Oldest,
+    QuietestEligible,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -154,7 +182,7 @@ pub struct Retirement {
 }
 
 impl Admission {
-    /// Resolve chokes, per-part pools in name order, then the global voice policy.
+    /// Resolve chokes, note pools, per-part pools, then the global voice policy.
     pub fn retirements(&self) -> Result<Vec<Retirement>, Error> {
         self.retirements_for(&self.voices)
     }
@@ -180,6 +208,7 @@ impl Admission {
             pool_counts: BTreeMap::new(),
             pools: BTreeMap::new(),
             pool_by_template: BTreeMap::new(),
+            note_admission: None,
         }
     }
 
@@ -192,6 +221,11 @@ impl Admission {
         self.pool_counts = counts;
         self.pools.clone_from(policies);
         self.pool_by_template.clone_from(by_template);
+        self
+    }
+
+    pub(crate) fn with_note_admission(mut self, notes: NoteAdmission) -> Self {
+        self.note_admission = Some(notes);
         self
     }
 
@@ -237,6 +271,11 @@ impl Admission {
                 (false, false, None) => {}
             }
         }
+        if let Some(notes) = &self.note_admission
+            && let Some(key) = self.key
+        {
+            plan.apply_note_pools(notes, key)?;
+        }
         for (pool, count) in &self.pool_counts {
             let policy = self
                 .pools
@@ -258,6 +297,84 @@ struct Plan<'a> {
 }
 
 impl Plan<'_> {
+    fn apply_note_pools(&mut self, notes: &NoteAdmission, key: i64) -> Result<(), Error> {
+        use crate::samples::eligibility::Trigger;
+
+        if !(0.0..=1.0).contains(&notes.velocity)
+            || notes.velocities.values().any(|v| !(0.0..=1.0).contains(v))
+        {
+            return Err(Error::Invalid("invalid note onset velocity".into()));
+        }
+        for pool in &notes.pools {
+            if pool.templates.is_empty() {
+                return Err(Error::Invalid("empty note voice pool".into()));
+            }
+            let members: BTreeSet<_> = pool.templates.iter().collect();
+            let incoming = notes
+                .incoming
+                .iter()
+                .filter(|n| members.contains(n))
+                .count() as u64;
+            if incoming == 0 {
+                continue;
+            }
+            let capacity = pool.maximum_voices.get().saturating_sub(incoming);
+            let mut scoped: Vec<_> = self
+                .remaining
+                .iter()
+                .copied()
+                .filter(|voice| {
+                    voice.part == self.batch.part
+                        && voice.key == Some(key)
+                        && members.contains(&voice.template)
+                        && voice.template_trigger == Trigger::Start
+                        && voice.trigger_id.is_some()
+                })
+                .collect();
+            let mut eligible = Vec::new();
+            for &voice in &scoped {
+                let id = voice
+                    .trigger_id
+                    .as_ref()
+                    .expect("scoped voice has a trigger");
+                let priority = match pool.victim {
+                    NoteVoiceVictim::Oldest => 0.0,
+                    NoteVoiceVictim::QuietestEligible => *notes
+                        .velocities
+                        .get(id)
+                        .ok_or_else(|| Error::Invalid("Missing note onset velocity".into()))?,
+                };
+                if priority <= notes.velocity {
+                    eligible.push((priority, voice));
+                }
+            }
+            eligible.sort_by(|a, b| a.0.partial_cmp(&b.0).expect("finite velocities"));
+            for (_, victim) in eligible {
+                if scoped.len() as u64 <= capacity {
+                    break;
+                }
+                if !scoped.iter().any(|v| v.voice_id == victim.voice_id) {
+                    continue;
+                }
+                let siblings: Vec<_> = self
+                    .remaining
+                    .iter()
+                    .copied()
+                    .filter(|v| {
+                        v.part == self.batch.part
+                            && v.trigger_id == victim.trigger_id
+                            && v.template_trigger == Trigger::Start
+                    })
+                    .collect();
+                scoped.retain(|v| !siblings.iter().any(|s| s.voice_id == v.voice_id));
+                for voice in siblings {
+                    self.retire(voice, Cause::SameKey, Action::Release, None);
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn apply_policy(
         &mut self,
         policy: &VoicePolicy,

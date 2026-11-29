@@ -4,10 +4,17 @@ from typing import Annotated
 
 from pydantic import Field
 
-from .base import Identifier, NoteKey
+from .base import Identifier, Model, NoteKey, UnitInterval
 from .instrument_trace import ActiveVoice, RetirementCause, TraceAction, VoiceRetirement
 from .samples import enums
-from .samples.selection import Choke, VoicePolicy
+from .samples.selection import Choke, NoteVoicePool, VoicePolicy
+
+
+class NoteAdmission(Model):
+    velocity: UnitInterval
+    velocities: dict[Identifier, UnitInterval]
+    incoming: list[Identifier]
+    pools: list[NoteVoicePool]
 
 
 class VoiceAdmission(TraceAction):
@@ -22,10 +29,13 @@ class VoiceAdmission(TraceAction):
     )
     pools: dict[Identifier, VoicePolicy] = Field(default_factory=dict)
     pool_by_template: dict[Identifier, Identifier | None] = Field(default_factory=dict)
+    note_admission: NoteAdmission | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 def plan_retirements(batch: VoiceAdmission) -> list[VoiceRetirement]:
-    """Apply chokes, per-part pools, then the global voice policy."""
+    """Apply chokes, note pools, per-part pools, then the global voice policy."""
     voices = batch.voices.copy()
     actions: list[VoiceRetirement] = []
     for voice in batch.voices:
@@ -58,6 +68,60 @@ def plan_retirements(batch: VoiceAdmission) -> list[VoiceRetirement]:
             )
         )
         voices.remove(voice)
+
+    if (notes := batch.note_admission) is not None and batch.key is not None:
+        for pool in notes.pools:
+            members = set(pool.templates)
+            count = sum(n in members for n in notes.incoming)
+            if count == 0:
+                continue
+            capacity = max(0, pool.maximum_voices - count)
+            scoped = [
+                v
+                for v in voices
+                if v.part == batch.part
+                and v.key == batch.key
+                and v.template in members
+                and v.template_trigger == enums.TriggerKind.start
+                and v.trigger_id is not None
+            ]
+            if pool.victim == enums.NoteVoiceVictim.quietest_eligible:
+                ranked = []
+                for voice in scoped:
+                    if voice.trigger_id is None:
+                        continue
+                    velocity = notes.velocities.get(voice.trigger_id)
+                    if velocity is None:
+                        raise ValueError('Missing note onset velocity')
+                    if velocity <= notes.velocity:
+                        ranked.append((velocity, voice))
+                eligible = [v for _, v in sorted(ranked, key=lambda item: item[0])]
+            else:
+                eligible = scoped.copy()
+            for victim in eligible:
+                if len(scoped) <= capacity:
+                    break
+                if victim not in scoped:
+                    continue
+                siblings = [
+                    v
+                    for v in voices
+                    if v.part == batch.part
+                    and v.trigger_id == victim.trigger_id
+                    and v.template_trigger == enums.TriggerKind.start
+                ]
+                for voice in siblings:
+                    actions.append(
+                        VoiceRetirement(
+                            tick=batch.tick,
+                            ordinal=batch.ordinal,
+                            voice_id=voice.voice_id,
+                            cause=RetirementCause.same_key,
+                            action='release',
+                        )
+                    )
+                    voices.remove(voice)
+                scoped = [v for v in scoped if v not in siblings]
 
     def apply(policy: VoicePolicy, count: int, pool: Identifier | None = None) -> None:
         if count > policy.maximum_voices:
