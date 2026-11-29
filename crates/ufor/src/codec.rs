@@ -644,6 +644,11 @@ pub fn score_text(value: &Score, format: Format) -> Result<String, Error> {
                 asset.check_toml()?;
             }
         }
+        (Format::Toml, Score::Binding(binding)) => {
+            if let Some(state) = binding.body().opaque_state() {
+                state.asset.check_toml()?;
+            }
+        }
         (Format::Toml, Score::Instrument(instrument)) => {
             return write(&instrument.to_toml()?, format);
         }

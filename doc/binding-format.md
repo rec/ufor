@@ -51,3 +51,9 @@ and end at the declared input endpoints, increase in input, remain monotone in
 output, and stay inside the output range. Values outside the input range follow
 `out_of_range`; there is no implicit extrapolation. Enum tables omit numeric
 bounds and reject them if supplied.
+
+The Rust codec reads and writes version 4 host-adapter bindings as JSON and
+TOML. `ParameterMapping::map_parameter` returns `Ok(None)` for native mute,
+and `map_enum_parameter` returns a declared native table entry. The
+[shared binding case](../conformance/binding.json) checks numeric and enum
+conversions, unit-bearing bounds, stream rate, and opaque-state ordering.

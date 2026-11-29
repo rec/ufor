@@ -1,0 +1,40 @@
+{
+  "format": "recs",
+  "version": 4,
+  "kind": "binding",
+  "name": "instrument-adapter",
+  "title": "Instrument adapter",
+  "body": {
+    "definition": {"selector": "library:instrument#demo"},
+    "adapter": "example.adapter",
+    "implementation": "example",
+    "implementation_revision": "1",
+    "capabilities": [{"name": "render", "live": true, "offline": true, "deterministic": true,
+                      "state_restore": true, "latency_ticks": "1 tick"}],
+    "parameters": [
+      {"parameter": "cutoff", "native_id": "cutoff", "unit": "hz", "conversion": "log_normalize",
+       "input_min": "20 Hz", "input_max": "20 kHz", "output_min": 0, "output_max": 1},
+      {"parameter": "gain", "native_id": "level", "unit": "ratio", "conversion": "gain_db",
+       "input_min": 0, "input_max": 1, "output_min": -120, "output_max": 0},
+      {"parameter": "gobo", "native_id": "wheel", "unit": "logical", "conversion": "enum_table",
+       "values": [{"input": "open", "output": "0"}, {"input": "dots", "output": "12"}]},
+      {"parameter": "delay", "native_id": "delay", "unit": "seconds", "conversion": "piecewise",
+       "input_min": "1 s", "input_max": "3 s", "output_min": 0, "output_max": 1,
+       "out_of_range": "clamp", "update_ticks": "2 ticks",
+       "points": [{"input": "1 s", "output": 0}, {"input": "2 s", "output": 0.25},
+                  {"input": "3 s", "output": 1}]},
+      {"parameter": "pan", "native_id": "pan", "unit": "normalized", "conversion": "affine",
+       "input_min": -1, "input_max": 1, "output_min": 0, "output_max": 1},
+      {"parameter": "mix", "native_id": "mix", "unit": "ratio",
+       "input_min": 0, "input_max": 1, "output_min": 0, "output_max": 1}
+    ],
+    "streams": [{"name": "main", "direction": "output", "family": "audio", "channels": 2, "rate": "48 kHz"}],
+    "stream_mappings": [{"stream": "main", "native": "out_1_2", "direction": "output"}],
+    "controls": [{"source": "keyboard", "protocol": "midi", "field": "pressure",
+                  "target": "cutoff", "source_unit": "normalized", "target_unit": "hz", "scope": "part"}],
+    "opaque_state": {
+      "asset": {"name": "state", "location": {"kind": "relative_file", "path": "state.bin"}, "encoding": "bin",
+                "content": {"byte_length": 1, "sha256": "0000000000000000000000000000000000000000000000000000000000000000"}}
+    }
+  }
+}

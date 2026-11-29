@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -125,42 +127,23 @@ def test_binding_maps_table_values_and_describes_streams() -> None:
         map_parameter(mapping, 0)
     with pytest.raises(ValidationError, match='numeric bounds'):
         ParameterMapping.model_validate(mapping.model_dump() | {'input_min': 0})
-    binding = BindingScore.model_validate(
-        {
-            'name': 'adapter',
-            'title': 'Adapter',
-            'body': {
-                'definition': {'path': 'definition.toml'},
-                'adapter': 'example.adapter',
-                'implementation': 'example',
-                'implementation_revision': '1',
-                'capabilities': [
-                    {
-                        'name': 'render',
-                        'live': True,
-                        'offline': True,
-                        'deterministic': True,
-                        'state_restore': True,
-                        'latency_ticks': 0,
-                    }
-                ],
-                'streams': [
-                    {
-                        'name': 'main',
-                        'direction': 'output',
-                        'family': 'audio',
-                        'channels': 2,
-                        'rate': 48000,
-                    }
-                ],
-                'stream_mappings': [
-                    {'stream': 'main', 'native': 'out_1_2', 'direction': 'output'}
-                ],
-                'parameters': [mapping.model_dump()],
-            },
-        }
+    binding = BindingScore.model_validate_json(
+        (Path(__file__).parents[1] / 'conformance/binding.json').read_text(),
+        context={'portable': True},
     )
     assert binding.body.stream_mappings[0].native == 'out_1_2'
+    assert binding.body.streams[0].rate == 48000
+    assert binding.body.opaque_state is not None
+    assert binding.body.opaque_state.order == 'opaque_then_canonical'
+    cutoff, gain, gobo, delay, pan, mix = binding.body.parameters
+    assert map_parameter(cutoff, 20 * 1000**0.5) == pytest.approx(0.5)
+    assert map_parameter(gain, 0) is None
+    assert map_enum_parameter(gobo, 'dots') == '12'
+    assert map_parameter(delay, 2.5) == 0.625
+    assert map_parameter(delay, 5) == 1
+    assert delay.update_ticks == 2
+    assert map_parameter(pan, 0) == 0.5
+    assert map_parameter(mix, 0.25) == 0.25
 
 
 def test_piecewise_mapping_covers_domain_and_interpolates() -> None:

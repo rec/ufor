@@ -29,8 +29,8 @@ declarations.
 | `slideshow` | JSON/TOML score, finite assets, slide and caption timelines, directory selection, and run observations |
 | `arpeggiator` | JSON/TOML score, typed banks and ranks, exact rhythm declarations, pitch transforms, and grammar expansion |
 | `broadcast` | JSON/TOML score, source and timing declarations, provisional sections, and as-aired observations |
+| `binding` | JSON/TOML host-adapter score, numeric and enum parameter maps, and stream/control declarations |
 | `animation` | Standalone envelope curves and LFO definitions |
-| `binding` | Python score model |
 
 ## Preparation and evaluation APIs
 
