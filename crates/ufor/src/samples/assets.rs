@@ -6,6 +6,7 @@ use super::{
     slots::{Kind, PreparedSlots},
 };
 use crate::{
+    assets::Asset,
     envelfo::PreparationLimits,
     error::Error,
     identifier::Identifier,
@@ -184,7 +185,7 @@ struct AudioLayout {
     channels: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AudioDescription {
     timebase: Identifier,
@@ -194,7 +195,7 @@ struct AudioDescription {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Asset {
+struct InventoryAsset {
     name: Identifier,
     audio: AudioDescription,
 }
@@ -203,7 +204,7 @@ struct Asset {
 #[serde(deny_unknown_fields)]
 struct Declaration {
     timebases: Vec<Timebase>,
-    assets: Vec<Asset>,
+    assets: Vec<InventoryAsset>,
     slices: Vec<Slice>,
     output: AudioLayout,
 }
@@ -230,6 +231,13 @@ impl SampleInstrumentScore {
 
     pub fn tags(&self) -> &[String] {
         &self.wire.tags
+    }
+
+    pub fn assets(&self) -> impl Iterator<Item = &Asset> {
+        self.wire
+            .assets
+            .iter()
+            .map(|declaration| &declaration.asset)
     }
 
     pub fn slots(&self) -> &PreparedSlots {
@@ -312,7 +320,7 @@ pub(crate) struct SampleScoreWire<Body = Value> {
     timebases: Vec<Timebase>,
     inputs: [PerformanceInput; 1],
     outputs: [AudioOutput; 1],
-    assets: Vec<Value>,
+    assets: Vec<ScoreAsset>,
     body: Body,
 }
 
@@ -366,25 +374,14 @@ impl<Body> SampleScoreWire<Body> {
         validate_instrument_ports(&self.timebases, input, output)?;
         let mut assets = Vec::with_capacity(self.assets.len());
         for declaration in &self.assets {
-            let asset =
-                ScoreAsset::deserialize(declaration).map_err(|error| invalid(error.to_string()))?;
-            match asset.location {
-                Location::RelativeFile
-                | Location::VolumeFile
-                | Location::Download
-                | Location::GitFile
-                | Location::PythonProvider {
-                    delivery: Delivery::Buffer,
-                } => {}
-                _ => {
-                    return Err(invalid(
-                        "sample instruments require finite, seekable assets",
-                    ));
-                }
+            if !declaration.asset.location().is_finite_audio_source() {
+                return Err(invalid(
+                    "sample instruments require finite, seekable assets",
+                ));
             }
-            assets.push(Asset {
-                name: asset.name,
-                audio: asset.audio,
+            assets.push(InventoryAsset {
+                name: declaration.asset.name().clone(),
+                audio: declaration.audio.clone(),
             });
         }
         Inventory::prepare(
@@ -403,30 +400,11 @@ impl<Body> SampleScoreWire<Body> {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct ScoreAsset {
-    name: Identifier,
-    location: Location,
+    #[serde(flatten)]
+    asset: Asset,
     audio: AudioDescription,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum Location {
-    RelativeFile,
-    VolumeFile,
-    Download,
-    GitFile,
-    Stream,
-    PythonProvider { delivery: Delivery },
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Delivery {
-    Buffer,
-    Callback,
-    ClientBuffer,
 }
 
 #[derive(Deserialize)]
