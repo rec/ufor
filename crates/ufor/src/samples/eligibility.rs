@@ -243,6 +243,10 @@ pub(super) struct History {
 }
 
 impl Eligibility {
+    pub(super) fn requires_key_pressure_input(&self) -> bool {
+        self.0.iter().any(|slot| slot.key_pressure.is_some())
+    }
+
     pub(super) fn history(&self) -> History {
         let mut history = History::default();
         for slot in &self.0 {

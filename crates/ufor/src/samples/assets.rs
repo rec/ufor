@@ -10,6 +10,7 @@ use crate::{
     assets::Asset,
     envelfo::PreparationLimits,
     error::Error,
+    events::EventKind,
     identifier::Identifier,
     interface::{ParameterContract, ParameterExport, validate_parameter_exports},
     musical::header,
@@ -431,6 +432,16 @@ impl SampleScoreWire<Box<RawValue>> {
             serde_json::from_str(self.body.get()).map_err(|error| invalid(error.to_string()))?;
         let inventory = self.inventory(&body, limits)?;
         let slots = PreparedSlots::decode(self.body.get(), limits)?;
+        if slots.eligibility().requires_key_pressure_input()
+            && !self.inputs[0]
+                .stream
+                .kinds
+                .contains(&EventKind::KeyPressure)
+        {
+            return Err(invalid(
+                "key pressure conditions require a key_pressure input",
+            ));
+        }
         self.validate_spatial_routes(&body, &slots)?;
         Ok(SampleInstrumentScore {
             wire: self,
@@ -453,7 +464,7 @@ impl<Body> SampleScoreWire<Body> {
         }
         let [input] = &self.inputs;
         let [output] = &self.outputs;
-        validate_instrument_ports(&self.timebases, input, output)?;
+        validate_instrument_ports(&self.timebases, input, output, Some(EventKind::KeyPressure))?;
         let mut assets = Vec::with_capacity(self.assets.len());
         for declaration in &self.assets {
             if !declaration.asset.location().is_finite_audio_source() {

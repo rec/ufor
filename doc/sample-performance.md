@@ -8,6 +8,8 @@ This condition applies to attack and release slots. The logical-release
 selection profile determines whether a delayed release reads the pressure
 at physical note-off or at logical release. Selection snapshots retain the
 latest per-part, per-key values.
+Sample instruments with pressure-gated slots advertise `key_pressure` on
+their performance input.
 
 These musical behavior requirements were retained from the Recsam specification
 when its types moved to Ufor. The [native instrument format](instrument-format.md)

@@ -222,6 +222,28 @@ fn versioned_sampler_json_keeps_generator_order_and_full_play_count() {
 }
 
 #[test]
+fn pressure_gated_sampler_requires_an_advertised_key_pressure_event() {
+    let mut value: Value =
+        serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
+    value["body"]["slots"][0]["key_pressure"] = json!({"minimum": 0.5});
+    let limits = PreparationLimits::default();
+    let error = parse_score(&value.to_string(), Format::Json, limits).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("key pressure conditions require a key_pressure input"),
+        "{error}"
+    );
+    let kinds = value["inputs"][0]["stream"]["kinds"]
+        .as_array_mut()
+        .unwrap();
+    kinds.push(json!("key_pressure"));
+    let score = parse_score(&value.to_string(), Format::Json, limits).unwrap();
+    let toml = score_text(&score, Format::Toml).unwrap();
+    assert!(parse_score(&toml, Format::Toml, limits).is_ok());
+}
+
+#[test]
 fn versioned_sampler_validates_and_exposes_public_parameters() {
     let mut value: Value =
         serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
