@@ -143,23 +143,40 @@ impl EqualizerBand {
 
     /// Return normalized RBJ EQ coefficients at the requested sample rate.
     pub fn biquad_coefficients(&self, rate_hz: f64) -> Result<BiquadCoefficients, Error> {
-        if !rate_hz.is_finite() || !(0.0 < self.frequency_hz && self.frequency_hz < rate_hz / 2.0) {
+        let width = self
+            .bandwidth_octaves
+            .or(self.resonance)
+            .expect("validated EQ width");
+        self.biquad_coefficients_at(rate_hz, self.frequency_hz, self.gain_db, width)
+    }
+
+    /// Resolve coefficients using the band's response and width units with new values.
+    pub fn biquad_coefficients_at(
+        &self,
+        rate_hz: f64,
+        frequency_hz: f64,
+        gain_db: f64,
+        width: f64,
+    ) -> Result<BiquadCoefficients, Error> {
+        if !rate_hz.is_finite() || !(0.0 < frequency_hz && frequency_hz < rate_hz / 2.0) {
             return Err(invalid("EQ frequency must lie strictly below Nyquist"));
         }
-        let gain = 10_f64.powf(self.gain_db / 40.0);
+        if !width.is_finite() || width <= 0.0 {
+            return Err(invalid("EQ width must be finite and positive"));
+        }
+        let gain = 10_f64.powf(gain_db / 40.0);
         if !gain.is_finite() || gain == 0.0 {
             return Err(invalid(
                 "EQ gain cannot be represented by finite coefficients",
             ));
         }
-        let omega = std::f64::consts::TAU * (self.frequency_hz / rate_hz);
+        let omega = std::f64::consts::TAU * (frequency_hz / rate_hz);
         let sine = omega.sin();
-        let alpha = match self.bandwidth_octaves {
-            Some(width) => {
-                let warp = if omega == 0.0 { 1.0 } else { omega / sine };
-                sine * (std::f64::consts::LN_2 / 2.0 * width * warp).sinh()
-            }
-            None => (sine / 2.0) / self.resonance.expect("validated EQ width"),
+        let alpha = if self.bandwidth_octaves.is_some() {
+            let warp = if omega == 0.0 { 1.0 } else { omega / sine };
+            sine * (std::f64::consts::LN_2 / 2.0 * width * warp).sinh()
+        } else {
+            (sine / 2.0) / width
         };
         if !alpha.is_finite() {
             return Err(invalid(
@@ -176,6 +193,11 @@ impl EqualizerBand {
             let (plus, minus) = (gain + 1.0, gain - 1.0);
             let beta = 2.0 * gain.sqrt() * alpha;
             let a0 = plus + minus * cosine + beta;
+            if a0 == 0.0 || !a0.is_finite() {
+                return Err(invalid(
+                    "EQ shelf cannot be represented by finite coefficients",
+                ));
+            }
             return Ok(BiquadCoefficients {
                 b0: quantity::finite(gain * (plus - minus * cosine + beta) / a0)?,
                 b1: quantity::finite(2.0 * direction * gain * (minus - plus * cosine) / a0)?,

@@ -78,6 +78,22 @@ fn eq_octave_width_matches_the_digital_q_at_each_center() {
             assert!(serde_json::from_value::<EqualizerBand>(raw.clone()).is_err());
             raw["bandwidth_octaves"] = json!(bandwidth);
             let by_octaves: EqualizerBand = serde_json::from_value(raw.clone()).unwrap();
+            let template: EqualizerBand = serde_json::from_value(json!({
+                "name": "band", "frequency_hz": 400, "gain_db": -3,
+                "response": response, "bandwidth_octaves": 2,
+            }))
+            .unwrap();
+            assert_eq!(
+                template
+                    .biquad_coefficients_at(rate, frequency, 9.0, bandwidth)
+                    .unwrap(),
+                by_octaves.biquad_coefficients(rate).unwrap(),
+            );
+            assert!(
+                template
+                    .biquad_coefficients_at(rate, frequency, 9.0, 0.0)
+                    .is_err()
+            );
             raw["resonance"] = json!(q);
             assert!(serde_json::from_value::<EqualizerBand>(raw.clone()).is_err());
             raw.as_object_mut().unwrap().remove("bandwidth_octaves");

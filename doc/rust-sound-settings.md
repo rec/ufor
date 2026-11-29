@@ -22,6 +22,8 @@ applies that gain at DC and a `high_shelf` applies it at Nyquist. At the
 center, either shelf applies half the authored gain in decibels.
 Coefficient preparation requires a frequency strictly below Nyquist and
 rejects results outside finite arithmetic.
+Renderers can resolve new frequency, gain, and width values against the same
+band. Its response and width units stay fixed.
 Resonant filters require a name, response and positive cutoff. They default to
 one stage, Q of `1 / sqrt(2)`, error at the cutoff boundary, minimum 1 Hz,
 Nyquist ratio 0.999 and tolerances of `1e-12` for coefficients and `1e-6` dB
