@@ -6,7 +6,55 @@ use ufor::envelfo::PreparationLimits;
 use ufor::score::Score;
 use ufor::synth::VoiceSource;
 use ufor::yamaha::dx7::algorithm;
-use ufor::yamaha::{Dx7Operator, Dx7Voice, Patch, Wt11Aftertouch, Wt11PitchEnvelope};
+use ufor::yamaha::{
+    Dx7Operator, Dx7Voice, FourOperator, Patch, Tx81zVoice, Wt11Aftertouch, Wt11PitchEnvelope,
+    Wt11Voice,
+};
+
+#[test]
+fn decodes_four_operator_voice_and_extension_in_model_specific_order() {
+    let mut voice = [0; 93];
+    let mut extra = [0; 23];
+    voice[13..26].copy_from_slice(&[31, 30, 29, 15, 14, 99, 3, 6, 2, 7, 98, 63, 4]);
+    extra[5..10].copy_from_slice(&[3, 7, 15, 6, 2]);
+    let tx = Tx81zVoice::new(&voice, &extra).unwrap();
+    let wt = Wt11Voice::new(&voice, &extra, &[0; 10]).unwrap();
+    let expected = FourOperator {
+        number: 3,
+        attack_rate: 31,
+        decay_1_rate: 30,
+        decay_2_rate: 29,
+        release_rate: 15,
+        decay_1_level: 14,
+        level_scaling: 99,
+        rate_scaling: 3,
+        eg_bias_sensitivity: 6,
+        amplitude_modulation_enable: 2,
+        key_velocity_sensitivity: 7,
+        output_level: 98,
+        coarse: 63,
+        detune: 4,
+        fixed_frequency: 3,
+        fixed_frequency_range: 7,
+        fine: 15,
+        waveform: 6,
+        eg_shift: 2,
+    };
+    assert_eq!(tx.operators().unwrap()[2], expected);
+    assert_eq!(
+        wt.operators().unwrap()[1],
+        FourOperator {
+            number: 2,
+            ..expected
+        }
+    );
+    extra[8] = 8;
+    let wt = Wt11Voice::new(&voice, &extra, &[0; 10]).unwrap();
+    assert_eq!(
+        wt.operators().unwrap_err(),
+        "WT11 additional operator 2 has invalid waveform"
+    );
+}
 
 #[test]
 fn dx7_algorithms_order_current_sample_edges_and_preserve_delayed_feedback() {

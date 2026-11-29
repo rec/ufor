@@ -23,11 +23,7 @@ impl Patch {
     }
 
     pub fn tx81z(patch: &[u8], additional: &[u8]) -> Result<Self, Error> {
-        Ok(Self::Tx81z(Tx81zVoice(four_operator_data(
-            ["TX81Z VCED", "TX81Z ACED"],
-            patch,
-            additional,
-        )?)))
+        Tx81zVoice::new(patch, additional).map(Self::Tx81z)
     }
 
     pub fn wt11(patch: &[u8], additional: &[u8], additional2: &[u8]) -> Result<Self, Error> {
@@ -248,6 +244,18 @@ pub struct Dx7Operator {
 pub struct Tx81zVoice(FourOperatorData);
 
 impl Tx81zVoice {
+    pub fn new(patch: &[u8], additional: &[u8]) -> Result<Self, Error> {
+        four_operator_data(["TX81Z VCED", "TX81Z ACED"], patch, additional).map(Self)
+    }
+
+    /// Decode paired VCED and ACED parameters in front-panel order.
+    pub fn operators(&self) -> Result<[FourOperator; 4], String> {
+        if let Some(error) = self.parameter_diagnostic() {
+            return Err(error);
+        }
+        Ok(self.0.operators(TX81Z_ORDER))
+    }
+
     pub fn data(&self) -> &[u8; 93] {
         &self.0.patch
     }
@@ -309,6 +317,14 @@ impl Wt11Voice {
 
     pub fn additional2(&self) -> &[u8; 10] {
         &self.additional2
+    }
+
+    /// Decode paired VCED and ACED parameters in front-panel order.
+    pub fn operators(&self) -> Result<[FourOperator; 4], String> {
+        if let Some(error) = self.parameter_diagnostic() {
+            return Err(error);
+        }
+        Ok(self.data.operators(WT11_ORDER))
     }
 
     /// Copy the voice and additional buffers in TX81Z operator order.
@@ -398,7 +414,60 @@ struct FourOperatorData {
     additional: [u8; 23],
 }
 
+/// One paired VCED and ACED operator. Flag bytes retain the wire values.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FourOperator {
+    pub number: usize,
+    pub attack_rate: u8,
+    pub decay_1_rate: u8,
+    pub decay_2_rate: u8,
+    pub release_rate: u8,
+    pub decay_1_level: u8,
+    pub level_scaling: u8,
+    pub rate_scaling: u8,
+    pub eg_bias_sensitivity: u8,
+    pub amplitude_modulation_enable: u8,
+    pub key_velocity_sensitivity: u8,
+    pub output_level: u8,
+    pub coarse: u8,
+    pub detune: u8,
+    pub fixed_frequency: u8,
+    pub fixed_frequency_range: u8,
+    pub fine: u8,
+    pub waveform: u8,
+    pub eg_shift: u8,
+}
+
 impl FourOperatorData {
+    fn operators(&self, order: [usize; 4]) -> [FourOperator; 4] {
+        std::array::from_fn(|index| {
+            let block = order[index];
+            let voice = &self.patch[block * 13..][..13];
+            let extra = &self.additional[block * 5..][..5];
+            FourOperator {
+                number: index + 1,
+                attack_rate: voice[0],
+                decay_1_rate: voice[1],
+                decay_2_rate: voice[2],
+                release_rate: voice[3],
+                decay_1_level: voice[4],
+                level_scaling: voice[5],
+                rate_scaling: voice[6],
+                eg_bias_sensitivity: voice[7],
+                amplitude_modulation_enable: voice[8],
+                key_velocity_sensitivity: voice[9],
+                output_level: voice[10],
+                coarse: voice[11],
+                detune: voice[12],
+                fixed_frequency: extra[0],
+                fixed_frequency_range: extra[1],
+                fine: extra[2],
+                waveform: extra[3],
+                eg_shift: extra[4],
+            }
+        })
+    }
+
     fn voice_diagnostic(&self, model: &str, order: [usize; 4]) -> Option<String> {
         order.into_iter().enumerate().find_map(|(index, block)| {
             let start = block * 13;
