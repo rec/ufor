@@ -1,4 +1,6 @@
+use ufor::yamaha::Patch;
 use ufor::yamaha::bulk::{Kind, Message, Model, parse};
+use ufor::yamaha::wt11::{Bank, DecodedRecord, PerformanceSettings};
 
 #[test]
 fn recognizes_dx7_voices_and_banks_without_changing_the_payload() {
@@ -98,6 +100,124 @@ fn preserves_malformed_and_opaque_spans_between_duplicate_messages() {
         offset += entry.data.len();
     }
     assert_eq!(offset, dump.len());
+}
+
+#[test]
+fn unpacks_wt11_voice_slots_and_retains_unmapped_bytes() {
+    let mut packed = [0; 128];
+    packed[..10].copy_from_slice(&[127, 126, 125, 124, 123, 54, 99, 127, 84, 29]);
+    packed[40..57].copy_from_slice(&[
+        109, 9, 8, 7, 6, 107, 24, 12, 21, 64, 25, 11, 22, 33, 44, 100, 55,
+    ]);
+    packed[57..73].copy_from_slice(b"WT11 VMEM \x03\x28\x63\x00\x32\x63");
+    packed[73..75].copy_from_slice(&[107, 71]);
+    packed[81..88].copy_from_slice(&[127, 23, 45, 99, 88, 50, 77]);
+    packed[127] = 23;
+    let mut payload = packed.repeat(32);
+    payload[128 + 86] = 51;
+    payload[256 + 86] = 101;
+    let dump = message([4, 32, 0], b"", &payload);
+    let bank = Bank::new(parse(&dump, Model::Wt11)[0].message.unwrap()).unwrap();
+    assert_eq!(bank.data(), payload);
+    let mut slots = bank.records();
+    assert_eq!(slots.len(), 32);
+    let first = slots.next().unwrap();
+    assert_eq!(first.number(), 1);
+    assert_eq!(first.data(), packed);
+    let DecodedRecord::Voice(patch) = first.decode().unwrap() else {
+        panic!("expected a voice");
+    };
+    assert!(patch.parameter_diagnostic().is_some());
+    let Patch::Wt11(voice) = patch else {
+        panic!("expected WT11 edit buffers");
+    };
+    assert_eq!(
+        &voice.data()[..13],
+        &[31, 30, 29, 12, 11, 54, 3, 4, 1, 3, 127, 20, 5]
+    );
+    assert_eq!(
+        &voice.data()[52..77],
+        &[
+            5, 5, 9, 8, 7, 6, 1, 3, 6, 2, 24, 0, 12, 1, 64, 25, 1, 0, 1, 11, 22, 33, 44, 100, 55
+        ]
+    );
+    assert_eq!(&voice.data()[77..], &packed[57..73]);
+    assert_eq!(&voice.additional()[..5], &[1, 3, 7, 4, 2]);
+    assert_eq!(&voice.additional()[20..], &[7, 23, 45]);
+    assert_eq!(voice.additional2(), &[99, 88, 100, 77, 0, 0, 0, 0, 0, 0]);
+    let DecodedRecord::Voice(Patch::Wt11(second)) = slots.next().unwrap().decode().unwrap() else {
+        panic!("expected WT11 edit buffers");
+    };
+    assert_eq!(second.additional2()[2], 0);
+    let invalid = slots.next().unwrap();
+    assert_eq!(invalid.data()[86], 101);
+    assert!(invalid.decode().is_err());
+    assert_eq!(slots.last().unwrap().number(), 32);
+}
+
+#[test]
+fn unpacks_wt11_performance_and_preserves_pmem2_dsp_enable_bits() {
+    let mut packed = [0; 76];
+    packed[..8].copy_from_slice(&[113, 72, 112, 0, 127, 7, 88, 99]);
+    packed[64..66].copy_from_slice(&[60, 89]);
+    packed[66..].copy_from_slice(b"WT11 PMEM ");
+    let dump = message([0x7e, 19, 10], b"LM  8976PM", &packed.repeat(32));
+    let bank = Bank::new(parse(&dump, Model::Wt11)[0].message.unwrap()).unwrap();
+    let slot = bank.records().last().unwrap();
+    assert_eq!(slot.data(), packed);
+    let DecodedRecord::Performance(pced) = slot.decode().unwrap() else {
+        panic!("expected a PCED performance");
+    };
+    assert_eq!(&pced[..12], &[1, 1, 72, 16, 0, 127, 7, 24, 99, 3, 3, 1]);
+    assert_eq!(&pced[96..100], &[12, 1, 12, 11]);
+    assert_eq!(&pced[100..], b"WT11 PMEM ");
+
+    let mut packed = [0; 25];
+    packed[..8].copy_from_slice(&[1, 66, 3, 68, 5, 70, 7, 72]);
+    packed[8] = 10;
+    packed[9] = 99;
+    packed[12] = 36;
+    packed[15] = 2;
+    packed[24] = 127;
+    let mut payload = packed.repeat(32);
+    payload[25 + 12] = 37;
+    let dump = message([0x7e, 6, 42], b"LM  8073PM", &payload);
+    let bank = Bank::new(parse(&dump, Model::Wt11)[0].message.unwrap()).unwrap();
+    let slot = bank.records().next().unwrap();
+    assert_eq!(slot.data(), packed);
+    let DecodedRecord::Performance2(pmem2) = slot.decode().unwrap() else {
+        panic!("expected a PMEM2 performance");
+    };
+    assert_eq!(
+        pmem2.dsp_enables(),
+        [false, true, false, true, false, true, false, true]
+    );
+    assert_eq!(
+        pmem2.settings().unwrap(),
+        PerformanceSettings {
+            dsp_select: 10,
+            balance: 99,
+            time: 36,
+            lfo_control: 2
+        }
+    );
+    let DecodedRecord::Performance2(invalid) = bank.records().nth(1).unwrap().decode().unwrap()
+    else {
+        panic!("expected a PMEM2 performance");
+    };
+    assert_eq!(invalid.dsp_enables(), pmem2.dsp_enables());
+    assert!(invalid.settings().is_err());
+}
+
+#[test]
+fn rejects_unsupported_wt11_banks_and_malformed_raw_payloads() {
+    for (kind, payload) in [
+        (Kind::Dx7VoiceBank, [0; 4096].as_slice()),
+        (Kind::VoiceBank, [0; 4095].as_slice()),
+        (Kind::PerformanceBank, [128; 2432].as_slice()),
+    ] {
+        assert!(Bank::new(Message { kind, payload }).is_err());
+    }
 }
 
 fn message(header: [u8; 3], identifier: &[u8], payload: &[u8]) -> Vec<u8> {
