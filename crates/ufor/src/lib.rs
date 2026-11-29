@@ -24,6 +24,7 @@ pub mod number;
 pub mod oscillator;
 pub mod performance_binding;
 pub mod playback;
+pub mod preset;
 pub mod quantity;
 pub mod recording;
 pub mod samples;

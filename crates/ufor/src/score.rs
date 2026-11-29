@@ -3,6 +3,7 @@ use crate::automation::AutomationScore;
 use crate::envelfo::{self, EnvelfoScore, PreparationLimits};
 use crate::musical::{OscillatorScore, ScaleScore, TuningScore};
 use crate::performance_binding::PerformanceBindingScore;
+use crate::preset::{PresetScore, ScoreWire as PresetScoreWire};
 use crate::recording::{RecordingScore, ScoreWire as RecordingScoreWire};
 use crate::samples::assets::{SampleInstrumentScore, SampleScoreWire};
 use crate::sequence::SequenceScore;
@@ -21,6 +22,7 @@ pub enum Score {
     SynthInstrument(Box<SynthInstrumentScore>),
     Instrument(Box<SampleInstrumentScore>),
     Recording(Box<RecordingScore>),
+    Preset(PresetScore),
 }
 impl Score {
     pub fn name(&self) -> &str {
@@ -35,6 +37,7 @@ impl Score {
             Self::SynthInstrument(v) => v.name(),
             Self::Instrument(v) => v.name(),
             Self::Recording(v) => v.name(),
+            Self::Preset(v) => v.name(),
         }
     }
     pub fn title(&self) -> &str {
@@ -49,6 +52,7 @@ impl Score {
             Self::SynthInstrument(v) => v.title(),
             Self::Instrument(v) => v.title(),
             Self::Recording(v) => v.title(),
+            Self::Preset(v) => v.title(),
         }
     }
     pub fn tags(&self) -> &[String] {
@@ -63,6 +67,7 @@ impl Score {
             Self::SynthInstrument(v) => v.tags(),
             Self::Instrument(v) => v.tags(),
             Self::Recording(v) => v.tags(),
+            Self::Preset(v) => v.tags(),
         }
     }
     pub(crate) fn decode<'de, D: Deserializer<'de>>(
@@ -107,6 +112,10 @@ impl Score {
                 .map(Box::new)
                 .map(Self::Recording)
                 .map_err(serde::de::Error::custom),
+            ScoreDefinition::Preset(v) => v
+                .prepare(limits)
+                .map(Self::Preset)
+                .map_err(serde::de::Error::custom),
         }
     }
 }
@@ -128,6 +137,7 @@ impl Serialize for Score {
             Self::SynthInstrument(v) => v.serialize(s),
             Self::Instrument(v) => v.serialize(s),
             Self::Recording(v) => v.serialize(s),
+            Self::Preset(v) => v.serialize(s),
         }
     }
 }
@@ -144,4 +154,5 @@ enum ScoreDefinition {
     SynthInstrument(SynthScoreWire),
     Instrument(SampleScoreWire),
     Recording(RecordingScoreWire),
+    Preset(PresetScoreWire),
 }

@@ -44,6 +44,10 @@ impl ParameterExport {
     pub fn default_value(&self) -> Option<&ParameterValue> {
         self.default.as_ref()
     }
+
+    pub(crate) fn set_default(&mut self, value: f64) {
+        self.default = Some(ParameterValue::Number(value));
+    }
 }
 
 pub(crate) fn validate_parameter_exports(exports: &[ParameterExport]) -> Result<(), Error> {

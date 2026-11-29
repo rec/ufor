@@ -8,6 +8,7 @@ use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
 use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
 use super::routing::SpatialTarget;
 use super::selection::Selection;
+use crate::modulation::Parameter;
 use crate::voice_admission::{Choke, VoicePool};
 use crate::voice_release::Sustain;
 use crate::{codec, envelfo::PreparationLimits, error::Error, identifier::Identifier};
@@ -29,6 +30,7 @@ pub struct PreparedSlots {
     articulations: Option<Articulations>,
     sustain_pressed: bool,
     limits: PreparationLimits,
+    instrument_parameters: Vec<Parameter>,
     spatial_targets: BTreeMap<Identifier, [bool; 2]>,
 }
 
@@ -222,6 +224,7 @@ impl PreparedSlots {
             articulations: authored_settings.articulations,
             sustain_pressed,
             limits,
+            instrument_parameters: common.modulation().parameters().to_vec(),
             spatial_targets,
         })
     }
@@ -240,6 +243,10 @@ impl PreparedSlots {
 
     pub fn settings(&self) -> &BTreeMap<Identifier, ResolvedSlotSettings> {
         &self.settings
+    }
+
+    pub(crate) fn instrument_parameters(&self) -> &[Parameter] {
+        &self.instrument_parameters
     }
 
     pub fn playback(&self, slot: &str) -> Option<ResolvedSlotPlayback> {
