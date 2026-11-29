@@ -430,6 +430,13 @@ performance seed and voice ID. It preserves an absent pitch and rejects
 arithmetic overflow. The [shared vectors](../conformance/voice-start.json)
 pin both hash domains and the existing EnveLFO graph identity format.
 
+`synth::trace::prepare` takes a validated instrument, authored performance
+events, a seed, and an optional tempo map with the host sample rate. It returns
+ordered semantic actions and one final lifecycle snapshot. Voice starts borrow
+their settings from the instrument and carry resolved pitch and stream keys.
+The trace covers oscillator, FM, noise and Yamaha templates. The host handles
+rendering. Articulation preparation is unsupported in this trace profile.
+
 `codec::parse_slot_playback` reads slot direction and mode overrides for
 resolution against instrument defaults. `codec::slot_playback_text` writes
 exact delay text and leaves inherited overrides omitted. The prepared

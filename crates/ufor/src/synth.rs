@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub mod score;
+pub mod trace;
 pub mod yamaha;
 use yamaha::{Dx7Performance, Tx81zLfoGroup, Tx81zOutput, YamahaWire};
 
@@ -445,13 +446,19 @@ impl SynthVoices {
         key: i64,
         velocity: f64,
     ) -> impl Iterator<Item = &Identifier> {
-        self.voices.iter().filter_map(move |voice| {
-            let template = voice.template();
-            template
-                .voice
-                .matches(trigger, key, velocity)
-                .then_some(template.name())
-        })
+        self.mapped_voices(trigger, key, velocity)
+            .map(|voice| voice.template().name())
+    }
+
+    fn mapped_voices(
+        &self,
+        trigger: Trigger,
+        key: i64,
+        velocity: f64,
+    ) -> impl Iterator<Item = &SynthVoice> {
+        self.voices
+            .iter()
+            .filter(move |voice| voice.template().voice.matches(trigger, key, velocity))
     }
 }
 

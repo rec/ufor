@@ -128,6 +128,7 @@ pub enum Overflow {
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Cause {
+    LogicalRelease,
     Choke,
     SameKey,
     VoiceLimit,
@@ -155,16 +156,44 @@ pub struct Retirement {
 impl Admission {
     /// Resolve chokes, per-part pools in name order, then the global voice policy.
     pub fn retirements(&self) -> Result<Vec<Retirement>, Error> {
+        self.retirements_for(&self.voices)
+    }
+
+    pub(crate) fn synth_batch(
+        tick: i64,
+        ordinal: u64,
+        part: Identifier,
+        key: i64,
+        chokes: Vec<Choke>,
+        count: u64,
+        policy: Option<VoicePolicy>,
+    ) -> Self {
+        Self {
+            tick,
+            ordinal,
+            part,
+            key: Some(key),
+            voices: Vec::new(),
+            chokes,
+            count,
+            policy,
+            pool_counts: BTreeMap::new(),
+            pools: BTreeMap::new(),
+            pool_by_template: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn retirements_for(&self, voices: &[ActiveVoice]) -> Result<Vec<Retirement>, Error> {
         let mut ids = BTreeSet::new();
-        if self.voices.iter().any(|voice| !ids.insert(&voice.voice_id)) {
+        if voices.iter().any(|voice| !ids.insert(&voice.voice_id)) {
             return Err(Error::Invalid("duplicate active voice ID".into()));
         }
         let mut plan = Plan {
             batch: self,
-            remaining: self.voices.iter().collect(),
+            remaining: voices.iter().collect(),
             actions: Vec::new(),
         };
-        for voice in self.voices.iter().filter(|voice| voice.part == self.part) {
+        for voice in voices.iter().filter(|voice| voice.part == self.part) {
             let mut release = false;
             let mut immediate = false;
             let mut fade: Option<f64> = None;
