@@ -65,6 +65,38 @@ fn shelf_eq_applies_gain_on_its_side_of_the_center() {
 }
 
 #[test]
+fn eq_octave_width_matches_the_digital_q_at_each_center() {
+    for (rate, frequency) in [(48000.0, 7500.0), (96000.0, 17500.0)] {
+        for response in ["peaking", "low_shelf", "high_shelf"] {
+            let bandwidth = 1.5;
+            let omega = std::f64::consts::TAU * frequency / rate;
+            let q = 1.0
+                / (2.0 * (std::f64::consts::LN_2 * bandwidth * omega / (2.0 * omega.sin())).sinh());
+            let mut raw = json!({
+                "name": "band", "frequency_hz": frequency, "gain_db": 9, "response": response,
+            });
+            assert!(serde_json::from_value::<EqualizerBand>(raw.clone()).is_err());
+            raw["bandwidth_octaves"] = json!(bandwidth);
+            let by_octaves: EqualizerBand = serde_json::from_value(raw.clone()).unwrap();
+            raw["resonance"] = json!(q);
+            assert!(serde_json::from_value::<EqualizerBand>(raw.clone()).is_err());
+            raw.as_object_mut().unwrap().remove("bandwidth_octaves");
+            let by_q: EqualizerBand = serde_json::from_value(raw).unwrap();
+            let octave_coefficients = by_octaves.biquad_coefficients(rate).unwrap();
+            let q_coefficients = by_q.biquad_coefficients(rate).unwrap();
+            let values =
+                |c: ufor::samples::processing::BiquadCoefficients| [c.b0, c.b1, c.b2, c.a1, c.a2];
+            for (a, b) in values(octave_coefficients)
+                .into_iter()
+                .zip(values(q_coefficients))
+            {
+                assert!((a - b).abs() < 1e-14);
+            }
+        }
+    }
+}
+
+#[test]
 fn biquad_respects_authored_cutoff_policy() {
     let vectors: Vec<Value> =
         serde_json::from_str(include_str!("../../../conformance/filter-cutoff.json")).unwrap();

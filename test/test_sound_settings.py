@@ -2,7 +2,7 @@
 
 import json
 from cmath import exp
-from math import tau
+from math import log, sin, sinh, tau
 from pathlib import Path
 
 import pytest
@@ -57,6 +57,37 @@ def test_shelf_eq_applies_gain_on_its_side_of_the_center(
     ]:
         actual = (c.b0 + c.b1 * z + c.b2 * z**2) / (1 + c.a1 * z + c.a2 * z**2)
         assert abs(actual) == pytest.approx(10 ** (expected / 20), abs=1e-12)
+
+
+@pytest.mark.parametrize('rate, frequency', [(48000, 7500), (96000, 17500)])
+@pytest.mark.parametrize('response', list(EqualizerResponse))
+def test_eq_octave_width_matches_the_digital_q_at_each_center(
+    rate: int, frequency: int, response: EqualizerResponse
+) -> None:
+    bandwidth = 1.5
+    omega = tau * frequency / rate
+    q = 1 / (2 * sinh(log(2) * bandwidth * omega / (2 * sin(omega))))
+    by_octaves = EqualizerBand(
+        name='band',
+        frequency_hz=frequency,
+        gain_db=9,
+        response=response,
+        bandwidth_octaves=bandwidth,
+    )
+    by_q = EqualizerBand(
+        name='band', frequency_hz=frequency, gain_db=9, response=response, resonance=q
+    )
+    assert by_octaves.biquad_coefficients(rate).model_dump() == pytest.approx(
+        by_q.biquad_coefficients(rate).model_dump(), abs=1e-14
+    )
+
+
+@pytest.mark.parametrize('fields', [{}, {'resonance': 1, 'bandwidth_octaves': 1}])
+def test_eq_requires_exactly_one_width(fields: dict[str, int]) -> None:
+    with pytest.raises(ValueError, match='exactly one'):
+        EqualizerBand.model_validate(
+            {'name': 'band', 'frequency_hz': 7500, 'gain_db': 9, **fields}
+        )
 
 
 @pytest.mark.parametrize(

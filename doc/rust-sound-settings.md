@@ -10,9 +10,13 @@ JSON or TOML. Instrument and effect scores keep their existing formats.
 
 An omitted `processing` uses zero volume adjustment, tuning, pan and stereo
 balance, normal polarity, no EQ or filters, and filters before amplitude.
-EQ bands require a name, positive frequency and resonance, and finite gain.
-An EQ band defines an RBJ biquad at a requested output rate. Resonance is Q,
-including for shelves, with `alpha = sin(omega) / (2 * Q)`. The default
+EQ bands require a name, positive frequency, finite gain, and exactly one
+positive width field. An EQ band defines an RBJ biquad at a requested output
+rate. With `resonance`, the width is Q and `alpha = sin(omega) / (2 * Q)`.
+With `bandwidth_octaves`, the width remains fixed in octaves as the frequency
+moves. For width `BW` its coefficient is
+`alpha = sin(omega) * sinh(log(2) / 2 * BW * omega / sin(omega))`.
+Here `omega = 2 * pi * frequency_hz / rate_hz`. The default
 `peaking` response applies the authored gain at the center. A `low_shelf`
 applies that gain at DC and a `high_shelf` applies it at Nyquist. At the
 center, either shelf applies half the authored gain in decibels.
@@ -41,7 +45,7 @@ the scalar default. The supported address families are:
 | Target name | Parameters |
 |---|---|
 | `processing` | `amplitude` (ratio with default 1), `volume_db`, `tuning_cents`, `pan`, `stereo_balance` |
-| `eq-<name>` | `gain_db`, `frequency_hz`, `resonance` |
+| `eq-<name>` | `gain_db`, `frequency_hz`, and whichever of `resonance` and `bandwidth_octaves` the band declares |
 | `filter-<name>` | `cutoff_hz`, `q` |
 | `envelope`, `envelfo-<name>` | `on-<index>-duration`, `release-<index>-duration`, and the corresponding `time_constant` fields |
 
