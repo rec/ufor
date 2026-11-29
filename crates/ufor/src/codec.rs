@@ -17,6 +17,7 @@ use crate::error::Error;
 use crate::events::captured::JsonCapture;
 use crate::events::{EventKind, PerformanceEvent, PerformancePayload, StoredEvent};
 use crate::fm::Fm;
+use crate::light_effects::Effect as LightEffect;
 use crate::modulation::{Modulation, Target};
 use crate::oscillator::Oscillator;
 use crate::performance_binding::MidiBindings;
@@ -196,6 +197,15 @@ pub fn oscillator_text(value: &Oscillator, format: Format) -> Result<String, Err
 pub fn parse_yamaha_patch(text: &str, format: Format) -> Result<Patch, Error> {
     serde_json::from_value(parse_value(text, format)?)
         .map_err(|error| Error::Invalid(error.to_string()))
+}
+
+pub fn parse_light_effect(text: &str, format: Format) -> Result<LightEffect, Error> {
+    serde_json::from_value(parse_value(text, format)?)
+        .map_err(|error| Error::Invalid(error.to_string()))
+}
+
+pub fn light_effect_text(effect: &LightEffect, format: Format) -> Result<String, Error> {
+    write(effect, format)
 }
 
 pub fn yamaha_patch_text(value: &Patch, format: Format) -> Result<String, Error> {
