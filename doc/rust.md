@@ -175,11 +175,11 @@ by physical time, ordinal, and receiver. External event data requires a host.
 
 `codec::parse_yamaha_patch` and `codec::yamaha_patch_text` read and write the
 hexadecimal edit buffers used by DX7, TX81Z, and WT11 voice declarations.
-`yamaha::Dx7Voice` decodes front-panel operator fields and validated VCED
-globals from either packed or unpacked voice data. TX81Z and WT11 preserve the
-additional operator buffers, including WT11's aftertouch record and reserved
-bytes. `yamaha::Patch::parameter_diagnostic` reports invalid decoded parameters
-in front-panel operator order. Structurally valid buffers retain their raw
+`yamaha::Dx7Voice` decodes front-panel operator fields, pitch envelopes, and
+validated VCED globals from either packed or unpacked voice data. TX81Z and
+WT11 preserve the additional operator buffers, including WT11's aftertouch
+record and reserved bytes. `yamaha::Patch::parameter_diagnostic` reports
+invalid decoded parameters in front-panel operator order. Structurally valid buffers retain their raw
 bytes even when they have a diagnostic. The patch codec covers the Yamaha
 discriminator and edit buffers within an authored voice.
 `Tx81zVoice::operators` and `Wt11Voice::operators` pair VCED and ACED fields in
