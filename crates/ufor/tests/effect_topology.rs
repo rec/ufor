@@ -34,10 +34,106 @@ fn follower_dependency_and_latency_match_shared_effect_cases() {
     let mut audio_follower = graph.clone();
     audio_follower["connections"][0]["source"] = json!({"kind": "processor", "processor": "level"});
     assert!(Topology::decode(audio_follower, limits).is_err());
+    let mut wrong_default = graph.clone();
+    wrong_default["modulation"]["parameters"][0]["default"] = json!(-6);
+    assert!(
+        Topology::decode(wrong_default, limits)
+            .unwrap_err()
+            .to_string()
+            .contains("default must match the processor")
+    );
     let mut detached = graph;
     detached["bindings"] = json!([]);
     detached["modulation"] = json!({});
     assert!(Topology::decode(detached, limits).is_err());
+}
+
+#[test]
+fn effect_graph_validates_envelfo_bindings_and_event_ports() {
+    let vectors: Value = serde_json::from_str(include_str!(
+        "../../../conformance/envelfo-scores-bindings.json"
+    ))
+    .unwrap();
+    let mut graph = vectors["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["id"] == "known-event-ports-and-cues")
+        .unwrap()["input"]
+        .clone();
+    graph["scope"] = json!("master");
+    graph["inputs"] = json!([{"name":"main","channels":["mono"],"source":{"kind":"main"}}]);
+    graph["processors"] = json!([{"name":"level","kind":"gain"}]);
+    graph["connections"] =
+        json!([{"processor":"level","port":"input","source":{"kind":"input","input":"main"}}]);
+    graph["output"] = json!({"kind":"processor","processor":"level"});
+    let limits = PreparationLimits::default();
+    let topology = Topology::decode(graph.clone(), limits).unwrap();
+    assert_eq!(json!(topology.order()), json!(["level"]));
+    let mut without_generators = graph.clone();
+    without_generators
+        .as_object_mut()
+        .unwrap()
+        .remove("envelfos");
+    assert!(Topology::decode(without_generators.clone(), limits).is_err());
+    without_generators
+        .as_object_mut()
+        .unwrap()
+        .remove("event_connections");
+    assert!(Topology::decode(without_generators, limits).is_ok());
+    let mut invalid = graph.clone();
+    invalid["event_connections"][0]["port"] = json!("missing");
+    assert!(
+        Topology::decode(invalid, limits)
+            .unwrap_err()
+            .to_string()
+            .contains("port")
+    );
+    let mut invalid = graph.clone();
+    invalid["bindings"][0]["reference"] = json!("absent");
+    assert!(
+        Topology::decode(invalid, limits)
+            .unwrap_err()
+            .to_string()
+            .contains("unknown local generator")
+    );
+    graph["envelfos"]["osc"]["scope"] = json!("part");
+    assert!(
+        Topology::decode(graph, limits)
+            .unwrap_err()
+            .to_string()
+            .contains("effect generators use voice scope")
+    );
+}
+
+#[test]
+fn effect_graph_checks_coupled_delay_domains_before_runtime_preparation() {
+    let vectors: Value =
+        serde_json::from_str(include_str!("../../../conformance/effect-targets.json")).unwrap();
+    let processor = vectors["processors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|processor| processor["kind"] == "modulated_delay")
+        .unwrap();
+    let mut graph = json!({
+        "scope":"master", "inputs":[{"name":"main","channels":["left","right"],"source":{"kind":"main"}}],
+        "processors":[processor], "connections":[{"processor":"chorus","port":"input","source":{"kind":"input","input":"main"}}],
+        "output":{"kind":"processor","processor":"chorus"},
+        "modulation":{"parameters":[
+            {"target":{"name":"chorus","parameter":"base_delay_seconds"},"scope":"voice","unit":"seconds","default":0.125,"minimum":0.09,"maximum":0.16},
+            {"target":{"name":"chorus","parameter":"depth_seconds"},"scope":"voice","unit":"seconds","default":0.03125,"minimum":0,"maximum":0.08}
+        ]}
+    });
+    let limits = PreparationLimits::default();
+    assert!(Topology::decode(graph.clone(), limits).is_ok());
+    graph["modulation"]["parameters"][0]["maximum"] = json!(0.18);
+    assert!(
+        Topology::decode(graph, limits)
+            .unwrap_err()
+            .to_string()
+            .contains("prepared delay span")
+    );
 }
 
 #[test]
@@ -140,6 +236,8 @@ fn projection(mut graph: Value) -> Value {
             "output",
             "modulation",
             "bindings",
+            "envelfos",
+            "event_connections",
         ]
         .contains(&key.as_str())
     });
