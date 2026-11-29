@@ -1,0 +1,620 @@
+//! Prepare ordered sampler actions and an observational lifecycle snapshot.
+
+use super::eligibility::Trigger;
+use super::playback::PlaybackMode;
+use super::routing::ChannelRoute;
+use super::selection::state::{SelectionSnapshot, SelectionState};
+use super::slots::PreparedSlots;
+use super::variation::{DrawEvent, ResolvedVariation};
+use crate::control::schedule::{EventCoordinate, schedule_coordinates};
+use crate::error::Error;
+use crate::events::{
+    self, ControlScope, EnvelopeCommand, EnvelopeTarget, LfoCommand, PerformanceEvent,
+};
+use crate::identifier::Identifier;
+use crate::instrument_trace::{
+    ActiveTrigger, ActiveVoice, LifecycleSnapshot, reusable_trigger_index,
+};
+use crate::voice_admission::{self, Admission};
+use crate::voice_release::ReleaseEvent;
+use crate::voice_start;
+use serde::Serialize;
+use serde_json::value::RawValue;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Debug, Serialize)]
+pub struct SampleTrace<'a> {
+    pub seed: u64,
+    pub actions: Vec<TraceAction<'a>>,
+    pub snapshots: [SampleSnapshot; 1],
+}
+
+#[derive(Debug, Serialize)]
+pub struct SampleSnapshot {
+    #[serde(flatten)]
+    pub lifecycle: LifecycleSnapshot,
+    pub selection: SelectionSnapshot,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TraceAction<'a> {
+    pub tick: i64,
+    pub ordinal: u64,
+    #[serde(flatten)]
+    pub action: Action<'a>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Action<'a> {
+    TriggerContext {
+        part: Identifier,
+        trigger_id: Identifier,
+        velocity: f64,
+        controls: BTreeMap<Identifier, f64>,
+    },
+    TriggerRelease {
+        part: Identifier,
+        trigger_id: Identifier,
+    },
+    VoiceStart {
+        voice_id: Identifier,
+        part: Identifier,
+        trigger_id: Option<Identifier>,
+        template: Identifier,
+        key: Option<i64>,
+        velocity: f64,
+        pitch_hz: Option<f64>,
+        slice: &'a Identifier,
+        start_frame: i64,
+        alignment_frames: i64,
+        channels: &'a [ChannelRoute],
+        settings: &'a BTreeMap<&'static str, Box<RawValue>>,
+        variation: ResolvedVariation,
+        envelfo_key: u64,
+    },
+    VoiceRetirement {
+        voice_id: Identifier,
+        cause: voice_admission::Cause,
+        action: voice_admission::Action,
+        fade_seconds: Option<f64>,
+    },
+    Control {
+        control: Identifier,
+        value: f64,
+        scope: ControlScope,
+        part: Option<Identifier>,
+        trigger_id: Option<Identifier>,
+    },
+    Lfo {
+        name: Identifier,
+        action: LfoCommand,
+        rate: Option<f64>,
+        position: Option<f64>,
+        offset: Option<f64>,
+    },
+    Envelfo {
+        target: EnvelopeTarget,
+        name: Option<Identifier>,
+        op: Option<Identifier>,
+        part: Identifier,
+        trigger_id: Identifier,
+        action: EnvelopeCommand,
+        position: Option<f64>,
+        offset: Option<f64>,
+    },
+    Diagnostic {
+        code: &'static str,
+        message: String,
+    },
+}
+
+/// Resolve the sampler trace at authored event coordinates without opening assets.
+pub fn prepare<'a>(
+    slots: &'a PreparedSlots,
+    events: &[PerformanceEvent],
+    seed: u64,
+) -> Result<SampleTrace<'a>, Error> {
+    let selection = SelectionState::new(slots, seed)?;
+    let coordinates: Vec<_> = events
+        .iter()
+        .map(|event| EventCoordinate {
+            tick: event.tick,
+            ordinal: event.ordinal,
+            quantize_beats: None,
+        })
+        .collect();
+    let ordered = schedule_coordinates(&coordinates, None)?;
+    let mut state = State {
+        slots,
+        seed,
+        selection,
+        actions: Vec::new(),
+        voices: Vec::new(),
+        triggers: Vec::new(),
+        sustain: BTreeMap::new(),
+        next_voice: 0,
+        pool_by_template: slots
+            .trace_slots
+            .iter()
+            .map(|(name, slot)| (name.clone(), slot.voice_pool.clone()))
+            .collect(),
+        requires_admission: slots.voice_policy.is_some()
+            || !slots.voice_pools.is_empty()
+            || slots
+                .trace_slots
+                .values()
+                .any(|slot| !slot.chokes.is_empty()),
+    };
+    for coordinate in &ordered {
+        let event = &events[coordinate.index];
+        event.payload.validate_controls(slots.controls())?;
+        state.apply(event)?;
+    }
+    let (tick, ordinal) = ordered
+        .last()
+        .map_or((0, 0), |event| (event.tick, event.ordinal));
+    Ok(SampleTrace {
+        seed,
+        actions: state.actions,
+        snapshots: [SampleSnapshot {
+            lifecycle: LifecycleSnapshot {
+                tick,
+                ordinal,
+                voices: state.voices,
+                triggers: state.triggers,
+            },
+            selection: state.selection.into_snapshot(),
+        }],
+    })
+}
+
+struct State<'a> {
+    slots: &'a PreparedSlots,
+    seed: u64,
+    selection: SelectionState<'a>,
+    actions: Vec<TraceAction<'a>>,
+    voices: Vec<ActiveVoice>,
+    triggers: Vec<ActiveTrigger>,
+    sustain: BTreeMap<Identifier, bool>,
+    next_voice: u64,
+    pool_by_template: BTreeMap<Identifier, Option<Identifier>>,
+    requires_admission: bool,
+}
+
+struct Onset<'a> {
+    part: &'a Identifier,
+    trigger_id: Option<&'a Identifier>,
+    key: Option<i64>,
+    velocity: f64,
+    pitch_hz: Option<f64>,
+}
+
+impl<'a> From<&'a ActiveTrigger> for Onset<'a> {
+    fn from(trigger: &'a ActiveTrigger) -> Self {
+        Self {
+            part: &trigger.part,
+            trigger_id: Some(&trigger.trigger_id),
+            key: Some(trigger.key),
+            velocity: trigger.velocity,
+            pitch_hz: trigger.pitch_hz,
+        }
+    }
+}
+
+impl<'a> State<'a> {
+    fn apply(&mut self, event: &PerformanceEvent) -> Result<(), Error> {
+        match event.payload.action() {
+            events::Action::Trigger {
+                part,
+                trigger_id,
+                key,
+                velocity,
+                pitch_hz,
+                controls,
+            } => {
+                if let Some(index) =
+                    reusable_trigger_index(&self.triggers, &self.voices, part, trigger_id)?
+                {
+                    self.triggers.remove(index);
+                }
+                let consumes = self.selection.begin_onset(part, trigger_id, *key)?;
+                let mut onset_controls: BTreeMap<_, _> = self
+                    .slots
+                    .controls()
+                    .iter()
+                    .map(|(name, control)| (name.clone(), control.default_value()))
+                    .collect();
+                onset_controls.extend(controls.iter().map(|(name, value)| (name.clone(), *value)));
+                self.push(
+                    event,
+                    Action::TriggerContext {
+                        part: part.clone(),
+                        trigger_id: trigger_id.clone(),
+                        velocity: *velocity,
+                        controls: onset_controls,
+                    },
+                );
+                let selected = if consumes {
+                    Vec::new()
+                } else {
+                    self.selection
+                        .select(event, part, Trigger::Start, Some(*key), *velocity)?
+                };
+                let trigger = ActiveTrigger {
+                    part: part.clone(),
+                    trigger_id: trigger_id.clone(),
+                    key: *key,
+                    velocity: *velocity,
+                    pitch_hz: *pitch_hz,
+                    templates: selected.clone(),
+                    physically_released: false,
+                    logical_released: false,
+                };
+                self.start_slots(event, (&trigger).into(), Trigger::Start, &selected)?;
+                self.triggers.push(trigger);
+                self.selection.finish_onset(part, *key);
+            }
+            events::Action::Release { part, trigger_id } => {
+                self.key_release(event, part, trigger_id)?
+            }
+            events::Action::ControlChange {
+                control,
+                value,
+                scope,
+                part,
+                trigger_id,
+            } => {
+                self.push(
+                    event,
+                    Action::Control {
+                        control: control.clone(),
+                        value: *value,
+                        scope: *scope,
+                        part: part.clone(),
+                        trigger_id: trigger_id.clone(),
+                    },
+                );
+                if *scope == ControlScope::Part
+                    && let Some(part) = part
+                {
+                    self.selection.observe_part_control(part, control, *value);
+                    if let Some(sustain) = &self.slots.sustain
+                        && control == sustain.control()
+                    {
+                        self.pedal_change(event, part, *value, sustain.threshold())?;
+                    }
+                    self.select_and_start(
+                        event,
+                        Onset {
+                            part,
+                            trigger_id: None,
+                            key: None,
+                            velocity: 1.0,
+                            pitch_hz: None,
+                        },
+                        Trigger::Control,
+                    )?;
+                }
+            }
+            events::Action::LfoChange {
+                name,
+                action,
+                rate,
+                position,
+                offset,
+            } => self.push(
+                event,
+                Action::Lfo {
+                    name: name.clone(),
+                    action: *action,
+                    rate: *rate,
+                    position: *position,
+                    offset: *offset,
+                },
+            ),
+            events::Action::EnvelfoChange {
+                target,
+                name,
+                op,
+                part,
+                trigger_id,
+                action,
+                position,
+                offset,
+                ..
+            } => self.push(
+                event,
+                Action::Envelfo {
+                    target: *target,
+                    name: name.clone(),
+                    op: op.clone(),
+                    part: part.clone(),
+                    trigger_id: trigger_id.clone(),
+                    action: *action,
+                    position: *position,
+                    offset: *offset,
+                },
+            ),
+        }
+        Ok(())
+    }
+
+    fn push(&mut self, event: &PerformanceEvent, action: Action<'a>) {
+        self.actions.push(TraceAction {
+            tick: event.tick,
+            ordinal: event.ordinal,
+            action,
+        });
+    }
+
+    fn select_and_start(
+        &mut self,
+        event: &PerformanceEvent,
+        onset: Onset<'_>,
+        kind: Trigger,
+    ) -> Result<(), Error> {
+        let selected = self
+            .selection
+            .select(event, onset.part, kind, onset.key, onset.velocity)?;
+        self.start_slots(event, onset, kind, &selected)
+    }
+
+    fn start_slots(
+        &mut self,
+        event: &PerformanceEvent,
+        onset: Onset<'_>,
+        kind: Trigger,
+        selected: &[Identifier],
+    ) -> Result<(), Error> {
+        if selected.is_empty() {
+            return Ok(());
+        }
+        if self.requires_admission {
+            let mut counts = BTreeMap::new();
+            let mut chokes = Vec::new();
+            for name in selected {
+                let slot = &self.slots.trace_slots[name];
+                chokes.extend(slot.chokes.iter().cloned());
+                if let Some(pool) = &slot.voice_pool {
+                    *counts.entry(pool.clone()).or_default() += 1;
+                }
+            }
+            let policy = self
+                .slots
+                .voice_policy
+                .filter(|_| matches!(kind, Trigger::Start | Trigger::Control));
+            let batch = Admission::trace_batch(
+                event.tick,
+                event.ordinal,
+                onset.part.clone(),
+                onset.key,
+                chokes,
+                selected.len() as u64,
+                policy,
+            )
+            .with_pools(counts, &self.slots.voice_pools, &self.pool_by_template);
+            for retirement in batch.retirements_for(&self.voices)? {
+                self.voices
+                    .retain(|voice| voice.voice_id != retirement.voice_id);
+                self.push(
+                    event,
+                    Action::VoiceRetirement {
+                        voice_id: retirement.voice_id,
+                        cause: retirement.cause,
+                        action: retirement.action,
+                        fade_seconds: retirement.fade_seconds,
+                    },
+                );
+            }
+        }
+        for name in selected {
+            let slot = &self.slots.trace_slots[name];
+            let (pitch, velocity) = slot
+                .control_start
+                .map_or((onset.pitch_hz, onset.velocity), |(pitch, velocity)| {
+                    (Some(pitch), velocity)
+                });
+            let voice_id = Identifier::new(format!("voice-{}", self.next_voice))?;
+            self.next_voice = self
+                .next_voice
+                .checked_add(1)
+                .ok_or(Error::ArithmeticRange)?;
+            let values = voice_start::prepare_values(self.seed, &voice_id, pitch, 0.0, false)?;
+            let draw = DrawEvent {
+                seed: self.seed,
+                part: onset.part.clone(),
+                trigger_id: onset.trigger_id.cloned(),
+                tick: event.tick,
+                ordinal: event.ordinal,
+            };
+            let identity = onset
+                .trigger_id
+                .and_then(|_| self.slots.take_id(name))
+                .unwrap_or(name);
+            self.push(
+                event,
+                Action::VoiceStart {
+                    voice_id: voice_id.clone(),
+                    part: onset.part.clone(),
+                    trigger_id: onset.trigger_id.cloned(),
+                    template: name.clone(),
+                    key: onset.key,
+                    velocity,
+                    pitch_hz: values.pitch_hz,
+                    slice: &slot.slice,
+                    start_frame: slot
+                        .slice_start
+                        .checked_add(slot.alignment_frames)
+                        .ok_or(Error::ArithmeticRange)?,
+                    alignment_frames: slot.alignment_frames,
+                    channels: slot
+                        .channels
+                        .as_deref()
+                        .map_err(|error| Error::Invalid(error.clone()))?,
+                    settings: &self.slots.settings()[name].settings,
+                    variation: slot.variation.resolve(&draw, identity)?,
+                    envelfo_key: values.envelfo_key,
+                },
+            );
+            self.voices.push(ActiveVoice {
+                voice_id,
+                part: onset.part.clone(),
+                trigger_id: onset.trigger_id.cloned(),
+                template: name.clone(),
+                key: onset.key,
+                template_trigger: kind,
+                choke_group: slot.choke_group.clone(),
+            });
+        }
+        Ok(())
+    }
+
+    fn pedal_pressed(&self, part: &Identifier) -> bool {
+        self.sustain
+            .get(part)
+            .copied()
+            .unwrap_or_else(|| self.slots.sustain_pressed())
+    }
+
+    fn key_release(
+        &mut self,
+        event: &PerformanceEvent,
+        part: &Identifier,
+        trigger_id: &Identifier,
+    ) -> Result<(), Error> {
+        let plan = ReleaseEvent::KeyRelease {
+            part: part.clone(),
+            trigger_id: trigger_id.clone(),
+            sustain_pressed: self.pedal_pressed(part),
+        }
+        .plan(&self.triggers)?;
+        if plan.unknown_release {
+            self.push(
+                event,
+                Action::Diagnostic {
+                    code: "unknown-release",
+                    message: format!("No active trigger {}", trigger_id.as_str()),
+                },
+            );
+        }
+        if let Some(index) = plan.physical_index {
+            self.push(
+                event,
+                Action::TriggerRelease {
+                    part: part.clone(),
+                    trigger_id: trigger_id.clone(),
+                },
+            );
+            self.selection.release_key(part, trigger_id);
+            self.triggers[index].physically_released = true;
+            self.start_release_layers(event, index, Trigger::Release)?;
+        }
+        for index in plan.logical_indices {
+            self.release_logically(event, index)?;
+        }
+        Ok(())
+    }
+
+    fn pedal_change(
+        &mut self,
+        event: &PerformanceEvent,
+        part: &Identifier,
+        value: f64,
+        threshold: f64,
+    ) -> Result<(), Error> {
+        let plan = ReleaseEvent::PedalChange {
+            part: part.clone(),
+            was_pressed: self.pedal_pressed(part),
+            value,
+            threshold,
+        }
+        .plan(&self.triggers)?;
+        self.sustain.insert(
+            part.clone(),
+            plan.sustain_pressed
+                .expect("pedal change determines its state"),
+        );
+        for index in plan.logical_indices {
+            self.release_logically(event, index)?;
+        }
+        if let Some(kind) = plan.sustain_trigger {
+            let keys: BTreeSet<_> = self
+                .slots
+                .trace_slots
+                .values()
+                .filter(|slot| slot.trigger == kind)
+                .filter_map(|slot| slot.event_key)
+                .collect();
+            for key in keys {
+                self.select_and_start(
+                    event,
+                    Onset {
+                        part,
+                        trigger_id: None,
+                        key: Some(key),
+                        velocity: value,
+                        pitch_hz: None,
+                    },
+                    kind,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn start_release_layers(
+        &mut self,
+        event: &PerformanceEvent,
+        index: usize,
+        kind: Trigger,
+    ) -> Result<(), Error> {
+        let trigger = &self.triggers[index];
+        if self.voices.iter().any(|voice| onset_voice(voice, trigger)) {
+            let trigger = trigger.clone();
+            self.select_and_start(event, (&trigger).into(), kind)?;
+        }
+        Ok(())
+    }
+
+    fn release_logically(&mut self, event: &PerformanceEvent, index: usize) -> Result<(), Error> {
+        self.start_release_layers(event, index, Trigger::LogicalRelease)?;
+        let trigger = &mut self.triggers[index];
+        let mut retired = Vec::new();
+        self.voices.retain(|voice| {
+            if onset_voice(voice, trigger)
+                && self
+                    .slots
+                    .playback(voice.template.as_str())
+                    .expect("active slot has playback settings")
+                    .playback
+                    .mode
+                    != PlaybackMode::OneShot
+            {
+                retired.push(voice.voice_id.clone());
+                false
+            } else {
+                true
+            }
+        });
+        trigger.logical_released = true;
+        for voice_id in retired {
+            self.push(
+                event,
+                Action::VoiceRetirement {
+                    voice_id,
+                    cause: voice_admission::Cause::LogicalRelease,
+                    action: voice_admission::Action::Release,
+                    fade_seconds: None,
+                },
+            );
+        }
+        Ok(())
+    }
+}
+
+fn onset_voice(voice: &ActiveVoice, trigger: &ActiveTrigger) -> bool {
+    voice.part == trigger.part
+        && voice.trigger_id.as_ref() == Some(&trigger.trigger_id)
+        && voice.template_trigger == Trigger::Start
+}

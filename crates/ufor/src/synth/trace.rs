@@ -322,11 +322,11 @@ impl<'a> State<'a> {
             return Ok(());
         }
         if self.requires_admission {
-            let batch = Admission::synth_batch(
+            let batch = Admission::trace_batch(
                 point.tick,
                 point.ordinal,
                 onset.part.clone(),
-                onset.key,
+                Some(onset.key),
                 selected
                     .iter()
                     .flat_map(|voice| voice.template().chokes().iter().cloned())
