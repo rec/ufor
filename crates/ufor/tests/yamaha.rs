@@ -5,7 +5,7 @@ use ufor::codec::{
 use ufor::envelfo::PreparationLimits;
 use ufor::score::Score;
 use ufor::synth::VoiceSource;
-use ufor::yamaha::Patch;
+use ufor::yamaha::{Patch, Wt11Aftertouch, Wt11PitchEnvelope};
 
 #[test]
 fn shared_instrument_patches_round_trip_as_yamaha_edit_buffers() {
@@ -295,5 +295,49 @@ fn dx7_instrument_keeps_performance_settings_and_rejects_a_second_envelope() {
             .unwrap_err()
             .to_string()
             .contains("patch operator envelopes")
+    );
+}
+#[test]
+fn wt11_exposes_pitch_and_aftertouch_and_reorders_only_operator_blocks() {
+    let mut voice = [0; 93];
+    for (block, marker) in voice[..52].chunks_exact_mut(13).zip([4, 2, 3, 1]) {
+        block.fill(marker);
+    }
+    voice[75] = 100;
+    voice[87..].copy_from_slice(&[3, 40, 99, 0, 50, 99]);
+    let mut additional = [0; 23];
+    for (block, marker) in additional[..20].chunks_exact_mut(5).zip([4, 2, 3, 1]) {
+        block.fill(marker);
+    }
+    additional[20..].copy_from_slice(&[7, 23, 45]);
+    let additional2 = [95, 88, 50, 77, 1, 2, 3, 4, 5, 6];
+    let Patch::Wt11(patch) = Patch::wt11(&voice, &additional, &additional2).unwrap() else {
+        panic!("expected a WT11 patch");
+    };
+    let (ordered_voice, ordered_additional) = patch.tx81z_operator_order();
+    for (slot, marker) in [4, 3, 2, 1].into_iter().enumerate() {
+        assert_eq!(&ordered_voice[slot * 13..slot * 13 + 13], &[marker; 13]);
+        assert_eq!(&ordered_additional[slot * 5..slot * 5 + 5], &[marker; 5]);
+    }
+    assert_eq!(&ordered_voice[52..], &voice[52..]);
+    assert_eq!(&ordered_additional[20..], &additional[20..]);
+    assert_eq!(patch.data(), &voice);
+    assert_eq!(patch.additional(), &additional);
+    assert_eq!(patch.additional2(), &additional2);
+    assert_eq!(
+        patch.pitch_envelope(),
+        Ok(Wt11PitchEnvelope {
+            rates: [3, 40, 99],
+            levels: [0, 50, 99]
+        })
+    );
+    assert_eq!(
+        patch.aftertouch(),
+        Ok(Wt11Aftertouch {
+            pitch: 95,
+            amplitude: 88,
+            pitch_bias: 50,
+            eg_bias: 77
+        })
     );
 }
