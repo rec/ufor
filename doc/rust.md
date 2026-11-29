@@ -388,6 +388,13 @@ sees the current held key and the previous onset's key. A consumed keyswitch
 still updates both histories when they are used. `into_snapshot` preserves the
 Python selection snapshot fields and the order of take partitions.
 
+`samples::trace::prepare` consumes prepared slots and a batch of validated
+performance events. It resolves selection, voice pools, release and sustain,
+linked-take variation, and the final lifecycle and selection snapshot at the
+authored event coordinates. Voice starts carry resolved `pitch_hz`, sample
+coordinates, routes, and slot settings. Asset access and rendering belong to
+the host.
+
 `samples::variation::DrawEvent` derives the shared random-range draw for
 an event. `Variation::resolve` uses that event and the supplied take or slot
 identity to resolve independent delay, frame offset, pitch and gain draws.

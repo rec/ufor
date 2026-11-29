@@ -1,0 +1,106 @@
+use serde_json::{Value, json};
+use ufor::envelfo::PreparationLimits;
+use ufor::events::PerformanceEvent;
+use ufor::samples::{slots::PreparedSlots, trace};
+
+#[test]
+fn sample_trace_preserves_control_scope_admission_and_selection_history() {
+    for fixture in [
+        include_str!("../../../conformance/note-conditions.json"),
+        include_str!("../../../conformance/control-triggers.json"),
+    ] {
+        let mut case: Value = serde_json::from_str(fixture).unwrap();
+        case["events"].as_array_mut().unwrap().reverse();
+        let result = run(&case);
+        let actions = result["actions"].as_array().unwrap();
+        let starts: Vec<_> = actions
+            .iter()
+            .filter(|action| action["kind"] == "voice_start")
+            .collect();
+        assert_eq!(
+            json!(
+                starts
+                    .iter()
+                    .map(|action| json!([action["tick"], action["template"]]))
+                    .collect::<Vec<_>>()
+            ),
+            case["starts"]
+        );
+        let selection = &result["snapshots"][0]["selection"];
+        assert_eq!(selection["previous_keys"], case["previous_keys"]);
+        assert_eq!(selection["held_keys"], case["held_keys"]);
+        if let Some(retirements) = case.get("retirements") {
+            let actual: Vec<_> = actions
+                .iter()
+                .filter(|action| action["kind"] == "voice_retirement")
+                .map(|action| json!([action["tick"], action["cause"]]))
+                .collect();
+            assert_eq!(json!(actual), *retirements);
+            assert_eq!(starts[0]["pitch_hz"], 220.0);
+            assert_eq!(starts[0]["velocity"], 0.75);
+            assert!(
+                starts
+                    .iter()
+                    .all(|action| action["trigger_id"].is_null() && action["key"].is_null())
+            );
+        }
+    }
+}
+
+#[test]
+fn sample_trace_starts_release_layers_after_key_up_and_leaves_one_shots_active() {
+    let mut case: Value =
+        serde_json::from_str(include_str!("../../../conformance/note-conditions.json")).unwrap();
+    let instrument = &mut case["instrument"];
+    instrument["settings"]["articulations"] = Value::Null;
+    instrument["settings"]["controls"]["sustain"]["default"] = json!(1);
+    let slots = instrument["slots"].as_array_mut().unwrap();
+    slots[0].as_object_mut().unwrap().remove("key_conditions");
+    slots[0]["playback"] = json!({"mode":"one_shot"});
+    slots[1].as_object_mut().unwrap().remove("previous_key");
+    slots[1]["trigger"] = json!("logical_release");
+    slots[1]["playback"] = json!({"mode":"one_shot"});
+    slots[1]["key_conditions"] = json!([{"key":60,"pressed":false}]);
+    case["events"] = json!([
+        {"kind":"trigger","tick":0,"ordinal":0,"part":"main","trigger_id":"note","key":60,"pitch_hz":432},
+        {"kind":"release","tick":1,"ordinal":0,"part":"main","trigger_id":"note"},
+        {"kind":"control_change","tick":2,"ordinal":0,"part":"main","scope":"part","control":"sustain","value":0},
+    ]);
+    let result = run(&case);
+    let actions = result["actions"].as_array().unwrap();
+    assert_eq!(
+        actions
+            .iter()
+            .map(|action| action["kind"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "trigger_context",
+            "voice_start",
+            "trigger_release",
+            "control",
+            "voice_start"
+        ]
+    );
+    assert_eq!(actions[4]["tick"], 2);
+    assert_eq!(actions[4]["pitch_hz"], 432.0);
+    assert_eq!(actions[4]["template"], "previous");
+    assert_eq!(
+        result["snapshots"][0]["voices"].as_array().unwrap().len(),
+        2
+    );
+    assert_eq!(
+        result["snapshots"][0]["triggers"][0]["logical_released"],
+        true
+    );
+}
+
+fn run(case: &Value) -> Value {
+    let slots = PreparedSlots::from_json(
+        &case["instrument"].to_string(),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let trace = trace::prepare(&slots, &events, 1).unwrap();
+    serde_json::from_str(&serde_json::to_string(&trace).unwrap()).unwrap()
+}

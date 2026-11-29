@@ -6,10 +6,11 @@ use super::crossfade::Crossfade;
 use super::eligibility::{Eligibility, Slot, Trigger};
 use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
 use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
-use super::routing::SpatialTarget;
+use super::routing::{ChannelRoute, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
+use super::variation::Variation;
 use crate::modulation::Parameter;
-use crate::voice_admission::{Choke, VoicePool};
+use crate::voice_admission::{Choke, VoicePolicy, VoicePool};
 use crate::voice_release::Sustain;
 use crate::{codec, envelfo::PreparationLimits, error::Error, identifier::Identifier};
 use serde::Deserialize;
@@ -35,6 +36,26 @@ pub struct PreparedSlots {
     selections: Vec<Selection>,
     take_ids: BTreeMap<Identifier, Identifier>,
     pub(crate) has_random_or_shuffled_selection: bool,
+    pub(super) trace_slots: BTreeMap<Identifier, TraceSlot>,
+    pub(super) voice_policy: Option<VoicePolicy>,
+    pub(super) voice_pools: BTreeMap<Identifier, VoicePolicy>,
+    pub(super) sustain: Option<Sustain>,
+}
+
+#[derive(Debug)]
+pub(super) struct TraceSlot {
+    pub(super) slice: Identifier,
+    pub(super) slice_start: i64,
+    pub(super) alignment_frames: i64,
+    // Standalone slot settings can be resolved without complete audio routes.
+    pub(super) channels: Result<Vec<ChannelRoute>, String>,
+    pub(super) trigger: Trigger,
+    pub(super) event_key: Option<i64>,
+    pub(super) control_start: Option<(f64, f64)>,
+    pub(super) voice_pool: Option<Identifier>,
+    pub(super) choke_group: Option<Identifier>,
+    pub(super) chokes: Vec<Choke>,
+    pub(super) variation: Variation,
 }
 
 impl PreparedSlots {
@@ -139,6 +160,7 @@ impl PreparedSlots {
             .collect();
         let mut takes = TakeReferences::default();
         let mut take_ids = BTreeMap::new();
+        let mut trace_slots = BTreeMap::new();
         for (raw, slot) in instrument.slots.into_iter().zip(declarations) {
             slot.predicate
                 .validate_references(controls, articulations)?;
@@ -218,6 +240,31 @@ impl PreparedSlots {
             if let Some(take) = slot.take {
                 take_ids.insert(slot.predicate.name.clone(), take);
             }
+            trace_slots.insert(
+                slot.predicate.name.clone(),
+                TraceSlot {
+                    slice: slot.slice,
+                    slice_start: slice.start_frame(),
+                    alignment_frames: slot.alignment_frames,
+                    channels: slot.channels.map_or_else(
+                        || Ok(Vec::new()),
+                        |routes| {
+                            serde_json::from_str(routes.get()).map_err(|error| error.to_string())
+                        },
+                    ),
+                    trigger: slot.predicate.trigger,
+                    event_key: slot.predicate.mapping.event_key(),
+                    control_start: slot
+                        .predicate
+                        .control_trigger
+                        .as_ref()
+                        .map(|control| (control.pitch_hz, control.velocity)),
+                    voice_pool: slot.voice_pool,
+                    choke_group: slot.choke_group,
+                    chokes: slot.chokes,
+                    variation: slot.variation,
+                },
+            );
             settings.insert(slot.predicate.name.clone(), resolved);
             playback.insert(slot.predicate.name.as_str().to_owned(), traversal);
             slots.push(slot.predicate);
@@ -239,6 +286,14 @@ impl PreparedSlots {
                 .iter()
                 .any(|selection| matches!(selection.mode, Mode::Random | Mode::Shuffle)),
             selections: authored_settings.selections,
+            trace_slots,
+            voice_policy: authored_settings.voice_policy,
+            voice_pools: instrument
+                .voice_pools
+                .into_iter()
+                .map(|pool| (pool.name, pool.policy))
+                .collect(),
+            sustain: authored_settings.sustain,
         })
     }
 
@@ -292,6 +347,10 @@ impl PreparedSlots {
         )
     }
 
+    pub(super) fn take_id(&self, slot: &Identifier) -> Option<&Identifier> {
+        self.take_ids.get(slot)
+    }
+
     pub(super) fn default_articulation(&self) -> Option<&Identifier> {
         self.articulations
             .as_ref()
@@ -333,6 +392,7 @@ struct InstrumentSettings {
     controls: BTreeMap<Identifier, ControlDeclaration>,
     articulations: Option<Articulations>,
     sustain: Option<Sustain>,
+    voice_policy: Option<VoicePolicy>,
 }
 
 #[derive(Default, Deserialize)]
@@ -363,6 +423,9 @@ struct SlotDeclaration {
     microphone: Option<Identifier>,
     #[serde(default)]
     alignment_frames: i64,
+    channels: Option<Box<RawValue>>,
+    #[serde(default)]
+    variation: Variation,
     #[serde(flatten)]
     predicate: Slot,
 }

@@ -159,11 +159,11 @@ impl Admission {
         self.retirements_for(&self.voices)
     }
 
-    pub(crate) fn synth_batch(
+    pub(crate) fn trace_batch(
         tick: i64,
         ordinal: u64,
         part: Identifier,
-        key: i64,
+        key: Option<i64>,
         chokes: Vec<Choke>,
         count: u64,
         policy: Option<VoicePolicy>,
@@ -172,7 +172,7 @@ impl Admission {
             tick,
             ordinal,
             part,
-            key: Some(key),
+            key,
             voices: Vec::new(),
             chokes,
             count,
@@ -181,6 +181,18 @@ impl Admission {
             pools: BTreeMap::new(),
             pool_by_template: BTreeMap::new(),
         }
+    }
+
+    pub(crate) fn with_pools(
+        mut self,
+        counts: BTreeMap<Identifier, u64>,
+        policies: &BTreeMap<Identifier, VoicePolicy>,
+        by_template: &BTreeMap<Identifier, Option<Identifier>>,
+    ) -> Self {
+        self.pool_counts = counts;
+        self.pools.clone_from(policies);
+        self.pool_by_template.clone_from(by_template);
+        self
     }
 
     pub(crate) fn retirements_for(&self, voices: &[ActiveVoice]) -> Result<Vec<Retirement>, Error> {

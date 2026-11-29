@@ -118,7 +118,7 @@ pub(super) struct Slot {
     #[serde(default)]
     control_conditions: Vec<ControlCondition>,
     #[serde(default)]
-    control_trigger: Option<ControlTrigger>,
+    pub(super) control_trigger: Option<ControlTrigger>,
     #[serde(default)]
     sequence: Option<Sequence>,
     #[serde(default)]
@@ -192,14 +192,14 @@ impl ControlCondition {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ControlTrigger {
+pub(super) struct ControlTrigger {
     control: Identifier,
     #[serde(default)]
     minimum_value: f64,
     #[serde(default = "one")]
     maximum_value: f64,
-    pitch_hz: f64,
-    velocity: f64,
+    pub(super) pitch_hz: f64,
+    pub(super) velocity: f64,
 }
 
 #[derive(Debug, Deserialize)]

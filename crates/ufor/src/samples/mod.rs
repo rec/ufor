@@ -13,4 +13,5 @@ mod random;
 pub mod routing;
 pub mod selection;
 pub mod slots;
+pub mod trace;
 pub mod variation;
