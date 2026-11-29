@@ -222,13 +222,6 @@ struct Definition {
     points: Vec<TempoPoint>,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Ratio {
-    Integer(i64),
-    Text(String),
-}
-
 fn seconds<'de, D: Deserializer<'de>>(d: D) -> Result<Rational, D::Error> {
     read_ratio(d, "seconds")
 }
@@ -242,9 +235,9 @@ fn bpm<'de, D: Deserializer<'de>>(d: D) -> Result<Rational, D::Error> {
 }
 
 fn read_ratio<'de, D: Deserializer<'de>>(d: D, unit: &str) -> Result<Rational, D::Error> {
-    match Ratio::deserialize(d)? {
-        Ratio::Integer(value) => Ok(value.into()),
-        Ratio::Text(text) => {
+    match quantity::ExactInput::deserialize(d)? {
+        quantity::ExactInput::Integer(value) => Ok(value.into()),
+        quantity::ExactInput::Text(text) => {
             let text = text.trim();
             let (text, unit) = if unit == "bpm" {
                 (
@@ -263,7 +256,7 @@ fn read_ratio<'de, D: Deserializer<'de>>(d: D, unit: &str) -> Result<Rational, D
 }
 
 fn write_ratio<S: Serializer>(value: &Rational, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.collect_str(value)
+    quantity::serialize_exact(value, serializer)
 }
 
 fn running() -> bool {

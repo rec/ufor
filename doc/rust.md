@@ -62,6 +62,12 @@ note-gap observations, and marked sample slices. It validates references
 against the event ledger and applies the preparation record budget to the
 capture. Python and Rust exercise the same four capture fixtures.
 
+`arpeggiator_capture::Occurrence` describes an output lifetime with an exact
+beat or seconds clock and exact transposition in cents. `arpeggiator_ports`
+validates scalar controls and ordered rhythm and note notifications. It caps
+each notification list at 65,536 entries. The shared port cases exercise
+both language implementations. Scheduling and delivery belong to the host.
+
 The arpeggiator score codec validates authored rhythm and selection rules,
 explicit seeds for stochastic choices, tuning constraints, and distinct MIDI
 channels for ordered lanes. Beat durations and timing ratios use checked
