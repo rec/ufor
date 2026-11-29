@@ -1,0 +1,198 @@
+//! Event history used for sampler eligibility and linked-take choices.
+
+use super::{Sequence, TakeSelector};
+use crate::error::Error;
+use crate::events::{Action, PerformanceEvent};
+use crate::identifier::Identifier;
+use crate::samples::articulations::KeySwitch;
+use crate::samples::eligibility::{Context, History, Trigger};
+use crate::samples::slots::PreparedSlots;
+use crate::samples::variation::DrawEvent;
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+#[derive(Debug, Serialize)]
+pub struct SelectionSnapshot {
+    pub seed: u64,
+    pub sequences: Vec<Sequence>,
+    pub note_on_counts: BTreeMap<Identifier, u64>,
+    pub articulations: BTreeMap<Identifier, Option<Identifier>>,
+    pub controls: BTreeMap<Identifier, BTreeMap<Identifier, f64>>,
+    pub held_keys: BTreeMap<Identifier, BTreeMap<Identifier, i64>>,
+    pub previous_keys: BTreeMap<Identifier, i64>,
+}
+
+/// Selection and event facts owned by one trace preparation.
+pub struct SelectionState<'a> {
+    slots: &'a PreparedSlots,
+    selector: TakeSelector,
+    keyswitches: BTreeMap<i64, &'a KeySwitch>,
+    history: History,
+    state: SelectionSnapshot,
+}
+
+impl<'a> SelectionState<'a> {
+    pub fn new(slots: &'a PreparedSlots, seed: u64) -> Result<Self, Error> {
+        let keyswitches = slots
+            .latched_keys()?
+            .iter()
+            .map(|switch| (switch.key, switch))
+            .collect();
+        Ok(Self {
+            slots,
+            selector: slots.take_selector(seed)?,
+            keyswitches,
+            history: slots.eligibility().history(),
+            state: SelectionSnapshot {
+                seed,
+                sequences: Vec::new(),
+                note_on_counts: BTreeMap::new(),
+                articulations: BTreeMap::new(),
+                controls: BTreeMap::new(),
+                held_keys: BTreeMap::new(),
+                previous_keys: BTreeMap::new(),
+            },
+        })
+    }
+
+    /// Track a physical onset before matching slots. Returns whether its keyswitch consumes it.
+    pub fn begin_onset(
+        &mut self,
+        part: &Identifier,
+        trigger_id: &Identifier,
+        key: i64,
+    ) -> Result<bool, Error> {
+        if self.history.note_on_counts {
+            let count = self.state.note_on_counts.entry(part.clone()).or_default();
+            *count = count.checked_add(1).ok_or(Error::ArithmeticRange)?;
+        }
+        if self.history.held_keys {
+            self.state
+                .held_keys
+                .entry(part.clone())
+                .or_default()
+                .insert(trigger_id.clone(), key);
+        }
+        let Some(switch) = self.keyswitches.get(&key) else {
+            return Ok(false);
+        };
+        self.state
+            .articulations
+            .insert(part.clone(), switch.articulation.clone());
+        Ok(switch.consume)
+    }
+
+    /// Remember the key after matching, including onsets consumed by a keyswitch.
+    pub fn finish_onset(&mut self, part: &Identifier, key: i64) {
+        if self.history.previous_keys {
+            self.state.previous_keys.insert(part.clone(), key);
+        }
+    }
+
+    /// Drop the held key before evaluating physical and logical release layers.
+    pub fn release_key(&mut self, part: &Identifier, trigger_id: &Identifier) {
+        if self.history.held_keys {
+            self.state
+                .held_keys
+                .entry(part.clone())
+                .or_default()
+                .remove(trigger_id);
+        }
+    }
+
+    /// Record a validated part-scoped control before evaluating control-triggered slots.
+    pub fn observe_part_control(&mut self, part: &Identifier, control: &Identifier, value: f64) {
+        self.state
+            .controls
+            .entry(part.clone())
+            .or_default()
+            .insert(control.clone(), value);
+    }
+
+    /// Match slots and advance take choice using the source event's identity and coordinates.
+    pub fn select(
+        &mut self,
+        event: &PerformanceEvent,
+        part: &Identifier,
+        trigger: Trigger,
+        key: Option<i64>,
+        velocity: f64,
+    ) -> Result<Vec<Identifier>, Error> {
+        let mut controls: BTreeMap<_, _> = self
+            .slots
+            .controls()
+            .iter()
+            .map(|(name, declaration)| (name.clone(), declaration.default_value()))
+            .collect();
+        if let Some(part_controls) = self.state.controls.get(part) {
+            controls.extend(
+                part_controls
+                    .iter()
+                    .map(|(name, value)| (name.clone(), *value)),
+            );
+        }
+        let (trigger_id, control_event) = match event.payload.action() {
+            Action::Trigger {
+                controls: overrides,
+                trigger_id,
+                ..
+            } => {
+                controls.extend(overrides.iter().map(|(name, value)| (name.clone(), *value)));
+                (Some(trigger_id), None)
+            }
+            Action::ControlChange {
+                control,
+                value,
+                trigger_id,
+                ..
+            } => (trigger_id.as_ref(), Some((control.clone(), *value))),
+            Action::Release { trigger_id, .. } | Action::EnvelfoChange { trigger_id, .. } => {
+                (Some(trigger_id), None)
+            }
+            Action::LfoChange { .. } => (None, None),
+        };
+        let draw = DrawEvent {
+            seed: self.state.seed,
+            part: part.clone(),
+            trigger_id: trigger_id.cloned(),
+            tick: event.tick,
+            ordinal: event.ordinal,
+        };
+        let context = Context {
+            trigger,
+            key,
+            velocity,
+            active_articulation: self
+                .state
+                .articulations
+                .get(part)
+                .map_or_else(|| self.slots.default_articulation(), Option::as_ref)
+                .cloned(),
+            held_keys: self
+                .state
+                .held_keys
+                .get(part)
+                .into_iter()
+                .flat_map(|keys| keys.values().copied())
+                .collect(),
+            previous_key: self.state.previous_keys.get(part).copied(),
+            controls,
+            control_event,
+            note_on_count: self
+                .state
+                .note_on_counts
+                .get(part)
+                .copied()
+                .unwrap_or_default(),
+            random_value: draw.random_range_value(),
+        };
+        let eligible = self.slots.eligibility().matching_slots(&context)?;
+        let names: Vec<_> = eligible.into_iter().cloned().collect();
+        self.selector.select(&names, part, trigger, key)
+    }
+
+    pub fn into_snapshot(mut self) -> SelectionSnapshot {
+        self.state.sequences = self.selector.sequences().cloned().collect();
+        self.state
+    }
+}

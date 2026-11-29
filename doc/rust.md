@@ -381,6 +381,13 @@ sharing the chosen take stay together. The snapshot contains partitions in
 order of their latest successful choice, matching the Python trace format.
 The preparation limit counts the root, selection declarations and slots.
 
+`samples::selection::state::SelectionState` builds eligibility facts and take
+choices from prepared sampler slots. It tracks part controls, latched
+keyswitches, held keys, previous notes, and note-on counts. Onset selection
+sees the current held key and the previous onset's key. A consumed keyswitch
+still updates both histories when they are used. `into_snapshot` preserves the
+Python selection snapshot fields and the order of take partitions.
+
 `samples::variation::DrawEvent` derives the shared random-range draw for
 an event. `Variation::resolve` uses that event and the supplied take or slot
 identity to resolve independent delay, frame offset, pitch and gain draws.

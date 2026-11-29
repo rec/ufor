@@ -222,7 +222,24 @@ struct RandomRange {
 #[derive(Debug)]
 pub struct Eligibility(Vec<Slot>);
 
+#[derive(Default)]
+pub(super) struct History {
+    pub(super) held_keys: bool,
+    pub(super) previous_keys: bool,
+    pub(super) note_on_counts: bool,
+}
+
 impl Eligibility {
+    pub(super) fn history(&self) -> History {
+        let mut history = History::default();
+        for slot in &self.0 {
+            history.held_keys |= !slot.key_conditions.is_empty();
+            history.previous_keys |= slot.previous_key.is_some();
+            history.note_on_counts |= slot.sequence.is_some();
+        }
+        history
+    }
+
     pub(crate) fn requires_pitch(&self, key: i64, velocity: f64) -> bool {
         self.0
             .iter()

@@ -9,6 +9,8 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
 
+pub mod state;
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
@@ -37,6 +39,10 @@ impl TakeSelector {
         if 1 + definition.selections.len() + definition.slots.len() > limits.max_records() {
             return Err(Error::Limit("sample take selector records"));
         }
+        Self::prepare(definition, seed)
+    }
+
+    pub(super) fn prepare(definition: Definition, seed: u64) -> Result<Self, Error> {
         let mut selections = BTreeMap::new();
         for (index, selection) in definition.selections.iter().enumerate() {
             if selections.insert(selection.name.clone(), index).is_some() {
@@ -157,12 +163,12 @@ impl TakeSelector {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Definition {
-    selections: Vec<Selection>,
-    slots: Vec<SlotSelection>,
+pub(super) struct Definition {
+    pub(super) selections: Vec<Selection>,
+    pub(super) slots: Vec<SlotSelection>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Selection {
     pub(super) name: Identifier,
@@ -171,10 +177,10 @@ pub(super) struct Selection {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SlotSelection {
-    name: Identifier,
-    selection: Option<Identifier>,
-    take: Option<Identifier>,
+pub(super) struct SlotSelection {
+    pub(super) name: Identifier,
+    pub(super) selection: Option<Identifier>,
+    pub(super) take: Option<Identifier>,
 }
 
 struct Slot {
