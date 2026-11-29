@@ -189,9 +189,16 @@ record or bank payload.
 
 `yamaha::wt11::Bank::new` accepts a WT11 bank message from the bulk parser.
 Its 32 records retain their one-based slot numbers and original packed bytes.
-`Record::decode` yields a WT11 patch for VMEM, unpacked PCED bytes for PMEM,
+`Record::decode` yields a WT11 patch for VMEM, a typed PCED buffer for PMEM,
 or access to the DSP enables and settings for PMEM2. Parameter errors leave
 the packed record available for inspection.
+
+`yamaha::performance::Performance` decodes TX81Z and WT11 PCED allocations
+using each model's voice-number and effect ranges. It retains the raw bytes,
+including the original title, and reports parameter diagnostics independently
+of buffer validity. `yamaha::wt11::PerformanceEdit2` decodes PCED2 DSP settings
+and checks the fixed-on enables. Packed PMEM2 and PCED2 share the DSP setting
+ranges.
 
 `vl70::parse_vl70` inspects VL70m bulk dumps as borrowed spans with their
 original offsets. It retains repeated messages and opaque bytes.

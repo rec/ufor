@@ -1,6 +1,7 @@
 use ufor::yamaha::Patch;
 use ufor::yamaha::bulk::{Kind, Message, Model, parse};
-use ufor::yamaha::wt11::{Bank, DecodedRecord, PerformanceSettings};
+use ufor::yamaha::performance::{self, Instrument, Performance};
+use ufor::yamaha::wt11::{Bank, DecodedRecord, PerformanceEdit2, PerformanceSettings};
 
 #[test]
 fn recognizes_dx7_voices_and_banks_without_changing_the_payload() {
@@ -168,9 +169,14 @@ fn unpacks_wt11_performance_and_preserves_pmem2_dsp_enable_bits() {
     let DecodedRecord::Performance(pced) = slot.decode().unwrap() else {
         panic!("expected a PCED performance");
     };
-    assert_eq!(&pced[..12], &[1, 1, 72, 16, 0, 127, 7, 24, 99, 3, 3, 1]);
-    assert_eq!(&pced[96..100], &[12, 1, 12, 11]);
-    assert_eq!(&pced[100..], b"WT11 PMEM ");
+    assert_eq!(
+        &pced.data()[..12],
+        &[1, 1, 72, 16, 0, 127, 7, 24, 99, 3, 3, 1]
+    );
+    assert_eq!(&pced.data()[96..100], &[12, 1, 12, 11]);
+    assert_eq!(pced.title(), "WT11 PMEM ");
+    assert_eq!(pced.instrument(1).unwrap().voice_number, 200);
+    assert_eq!(pced.parameter_diagnostic(), None);
 
     let mut packed = [0; 25];
     packed[..8].copy_from_slice(&[1, 66, 3, 68, 5, 70, 7, 72]);
@@ -218,6 +224,102 @@ fn rejects_unsupported_wt11_banks_and_malformed_raw_payloads() {
     ] {
         assert!(Bank::new(Message { kind, payload }).is_err());
     }
+}
+
+#[test]
+fn diagnoses_pced_using_the_instruments_model_and_slot_order() {
+    let mut data = [0; 110];
+    data[84..96].copy_from_slice(&[8, 1, 31, 16, 60, 72, 14, 48, 99, 3, 2, 1]);
+    data[96..100].copy_from_slice(&[12, 1, 3, 11]);
+    data[100..].copy_from_slice(b"YAMAHA    ");
+    let dump = message([0x7e, 0, 120], b"LM  8976PE", &data);
+    let bulk = parse(&dump, Model::Tx81z)[0].message.unwrap();
+    let tx81z = Performance::new(performance::Model::Tx81z, bulk.payload).unwrap();
+    assert_eq!(tx81z.data(), &data);
+    assert_eq!(tx81z.title(), "YAMAHA    ");
+    assert_eq!(tx81z.parameter_diagnostic(), None);
+    assert!(tx81z.instrument(0).is_err());
+    assert!(tx81z.instrument(9).is_err());
+    assert_eq!(
+        tx81z.instrument(8).unwrap(),
+        Instrument {
+            number: 8,
+            maximum_notes: 8,
+            voice_number: 159,
+            receive_channel: 16,
+            low_note: 60,
+            high_note: 72,
+            detune: 14,
+            note_shift: 48,
+            volume: 99,
+            output_assign: 3,
+            lfo_select: 2,
+            micro_tune_enable: 1,
+        }
+    );
+
+    data[86] = 32;
+    data[98] = 12;
+    let tx81z = Performance::new(performance::Model::Tx81z, &data).unwrap();
+    let wt11 = Performance::new(performance::Model::Wt11, &data).unwrap();
+    assert_eq!(
+        tx81z.parameter_diagnostic().as_deref(),
+        Some("TX81Z instrument 8 has invalid voice_number")
+    );
+    assert_eq!(wt11.instrument(8).unwrap().voice_number, 160);
+    assert_eq!(wt11.parameter_diagnostic(), None);
+    data[86] = 31;
+    let tx81z = Performance::new(performance::Model::Tx81z, &data).unwrap();
+    assert_eq!(
+        tx81z.parameter_diagnostic().as_deref(),
+        Some("TX81Z performance has invalid effect select")
+    );
+    data[109] = 31;
+    let wt11 = Performance::new(performance::Model::Wt11, &data).unwrap();
+    assert_eq!(
+        wt11.parameter_diagnostic().as_deref(),
+        Some("WT11 performance has invalid title")
+    );
+    data[0] = 128;
+    assert!(Performance::new(performance::Model::Wt11, &data).is_err());
+}
+
+#[test]
+fn checks_fixed_pced2_enables_before_dsp_settings() {
+    let mut data = [1; 33];
+    data[16] = 10;
+    data[17] = 99;
+    data[20] = 36;
+    data[23] = 2;
+    data[32] = 127;
+    let dump = message([0x7e, 0, 43], b"LM  8073PE", &data);
+    let bulk = parse(&dump, Model::Wt11)[0].message.unwrap();
+    let edit = PerformanceEdit2::new(bulk.payload).unwrap();
+    assert_eq!(edit.data(), &data);
+    assert_eq!(
+        edit.settings().unwrap(),
+        PerformanceSettings {
+            dsp_select: 10,
+            balance: 99,
+            time: 36,
+            lfo_control: 2
+        }
+    );
+    assert_eq!(edit.parameter_diagnostic(), None);
+    data[13] = 0;
+    data[20] = 37;
+    let edit = PerformanceEdit2::new(&data).unwrap();
+    assert_eq!(
+        edit.parameter_diagnostic().as_deref(),
+        Some("WT11 instrument 7 DSP enable must be 1")
+    );
+    assert!(edit.settings().is_err());
+    data[13] = 1;
+    let edit = PerformanceEdit2::new(&data).unwrap();
+    assert_eq!(
+        edit.parameter_diagnostic().as_deref(),
+        Some("WT11 performance has invalid time")
+    );
 }
 
 fn message(header: [u8; 3], identifier: &[u8], payload: &[u8]) -> Vec<u8> {

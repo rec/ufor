@@ -1,6 +1,7 @@
 //! Lossless Yamaha edit buffers as stored in synth instrument declarations.
 
 pub mod bulk;
+pub mod performance;
 pub mod wt11;
 
 use crate::error::Error;
