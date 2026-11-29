@@ -1,12 +1,15 @@
 //! Effect connections, named layouts, and latency alignment.
 use super::{Definition, Processor};
+use crate::assets::Asset;
 use crate::control::Scope as ControlScope;
 use crate::envelfo::{Generator, PreparationLimits};
 use crate::error::Error;
 use crate::identifier::Identifier;
 use crate::modulation::Modulation;
+use crate::quantity;
 use crate::samples::bindings::validate_available_bindings;
 use crate::samples::processing::{Binding, EnvelfoEventConnection, validate_local_with_limit};
+use crate::time::Timebase;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,9 +27,10 @@ pub struct Topology {
 
 impl Topology {
     pub fn decode(value: Value, limits: PreparationLimits) -> Result<Self, Error> {
-        crate::envelfo::preparation_records(&value, limits)?;
+        let records = crate::envelfo::preparation_records(&value, limits)?;
         let body: Body =
             serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
+        body.validate_declarations(records, limits)?;
         let modulation = match body.modulation {
             Some(value) => Modulation::decode(value, limits.max_records())
                 .map_err(|error| invalid(error.to_string()))?,
@@ -303,6 +307,173 @@ struct Body {
     envelfos: Option<BTreeMap<Identifier, Value>>,
     #[serde(default)]
     event_connections: Vec<EnvelfoEventConnection>,
+    #[serde(default, deserialize_with = "optional_declaration")]
+    timebases: Option<Vec<Timebase>>,
+    #[serde(default, deserialize_with = "optional_declaration")]
+    assets: Option<Vec<AudioAsset>>,
+    #[serde(default, deserialize_with = "optional_declaration")]
+    maximum_block_frames: Option<Frames>,
+    #[serde(default, deserialize_with = "optional_declaration")]
+    maximum_voices: Option<i64>,
+    #[serde(default, deserialize_with = "optional_declaration")]
+    maximum_tails: Option<i64>,
+    #[serde(default, deserialize_with = "optional_declaration")]
+    maximum_action_batches: Option<i64>,
+    #[serde(default, deserialize_with = "optional_declaration")]
+    maximum_actions_per_batch: Option<i64>,
+    #[serde(default, deserialize_with = "optional_declaration")]
+    maximum_actions_per_frame: Option<i64>,
+    #[serde(default, deserialize_with = "optional_declaration")]
+    scheduling_lead_frames: Option<Frames>,
+    #[serde(default, deserialize_with = "optional_declaration")]
+    tail_retirement_fade_frames: Option<Frames>,
+}
+
+impl Body {
+    fn validate_declarations(
+        &self,
+        records: usize,
+        limits: PreparationLimits,
+    ) -> Result<(), Error> {
+        for (field, count) in [
+            (
+                "maximum_block_frames",
+                self.maximum_block_frames.map(|frames| frames.0),
+            ),
+            ("maximum_voices", self.maximum_voices),
+            ("maximum_tails", self.maximum_tails),
+            ("maximum_action_batches", self.maximum_action_batches),
+            ("maximum_actions_per_batch", self.maximum_actions_per_batch),
+            ("maximum_actions_per_frame", self.maximum_actions_per_frame),
+            (
+                "scheduling_lead_frames",
+                self.scheduling_lead_frames.map(|frames| frames.0),
+            ),
+            (
+                "tail_retirement_fade_frames",
+                self.tail_retirement_fade_frames.map(|frames| frames.0),
+            ),
+        ] {
+            if count.is_some_and(|count| count <= 0) {
+                return Err(invalid(format!("{field} must be positive")));
+            }
+        }
+        if self.assets.is_none() && self.timebases.is_none() {
+            return Ok(());
+        }
+        let clocks = self.timebases.as_deref().unwrap_or_default();
+        let assets = self.assets.as_deref().unwrap_or_default();
+        let records = records
+            .checked_add(clocks.len())
+            .and_then(|count| count.checked_add(assets.len()))
+            .ok_or(Error::ArithmeticRange)?;
+        limits.check_records(records)?;
+        let clock_names: BTreeSet<_> = clocks.iter().map(Timebase::name).collect();
+        if clock_names.len() != clocks.len() {
+            return Err(invalid("duplicate effect timebase"));
+        }
+        let mut by_name = BTreeMap::new();
+        for asset in assets {
+            if by_name.insert(asset.asset.name(), asset).is_some() {
+                return Err(invalid("duplicate effect asset"));
+            }
+            if !clock_names.contains(&asset.audio.timebase) {
+                return Err(invalid("effect asset requires a declared local timebase"));
+            }
+            let channels: BTreeSet<_> = asset.audio.channels.iter().collect();
+            if channels.is_empty()
+                || channels.len() != asset.audio.channels.len()
+                || channels.iter().any(|name| name.is_empty())
+            {
+                return Err(invalid("effect asset requires distinct named channels"));
+            }
+            if asset.audio.frames.is_some_and(|frames| frames.0 < 0)
+                || (asset.asset.location().is_finite_audio_source() && asset.audio.frames.is_none())
+            {
+                return Err(invalid(
+                    "effect asset requires a nonnegative audio extent for finite sources",
+                ));
+            }
+        }
+        for processor in &self.processors {
+            if let Definition::Convolution { kernels, .. } = &processor.0 {
+                for kernel in kernels {
+                    let asset = by_name.get(&kernel.asset).ok_or_else(|| {
+                        invalid(format!(
+                            "unknown convolution asset {}",
+                            kernel.asset.as_str()
+                        ))
+                    })?;
+                    if !asset.asset.location().is_finite_audio_source()
+                        || asset.audio.frames.is_none_or(|frames| frames.0 == 0)
+                    {
+                        return Err(invalid(
+                            "convolution requires finite nonempty impulse assets",
+                        ));
+                    }
+                    if !asset
+                        .audio
+                        .channels
+                        .iter()
+                        .any(|channel| channel == kernel.channel.as_str())
+                    {
+                        return Err(invalid(format!(
+                            "unknown impulse channel {}",
+                            kernel.channel.as_str()
+                        )));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+struct AudioAsset {
+    #[serde(flatten)]
+    asset: Asset,
+    audio: AudioDescription,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AudioDescription {
+    timebase: Identifier,
+    channels: Vec<String>,
+    frames: Option<Frames>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(try_from = "FrameWire")]
+struct Frames(i64);
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum FrameWire {
+    Integer(i64),
+    Text(String),
+}
+
+impl TryFrom<FrameWire> for Frames {
+    type Error = Error;
+
+    fn try_from(value: FrameWire) -> Result<Self, Error> {
+        let value = match value {
+            FrameWire::Integer(value) => return Ok(Self(value)),
+            FrameWire::Text(text) => quantity::exact(&text, "frames")?,
+        };
+        if value.denominator() != 1 {
+            return Err(invalid("frame count must be an exact integer"));
+        }
+        Ok(Self(value.numerator()))
+    }
+}
+
+fn optional_declaration<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    decoder: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(decoder).map(Some)
 }
 
 #[derive(Clone, Copy, PartialEq, Deserialize)]

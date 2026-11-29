@@ -148,11 +148,83 @@ fn mixer_layout_and_convolution_latency_match_shared_effect_cases() {
 
     let convolution: Value =
         serde_json::from_str(include_str!("../../../conformance/convolution.json")).unwrap();
-    let topology = Topology::decode(projection(convolution.clone()), limits).unwrap();
-    assert_eq!(
-        json!(topology.latencies(48000).unwrap()),
-        json!({"room": convolution["processors"][0]["partition_frames"]})
+    for (text, format) in [
+        (convolution.to_string(), Format::Json),
+        (toml::to_string(&convolution).unwrap(), Format::Toml),
+    ] {
+        let topology = codec::parse_effect_topology(&text, format, limits).unwrap();
+        assert_eq!(
+            json!(topology.latencies(48000).unwrap()),
+            json!({"room": convolution["processors"][0]["partition_frames"]})
+        );
+    }
+}
+
+#[test]
+fn convolution_requires_declared_clocks_and_finite_nonempty_impulses() {
+    let mut graph: Value =
+        serde_json::from_str(include_str!("../../../conformance/convolution.json")).unwrap();
+    let limits = PreparationLimits::default();
+    for (pointer, replacement, message) in [
+        ("/timebases", json!([]), "declared local timebase"),
+        ("/assets", json!([]), "unknown convolution asset"),
+        (
+            "/assets/0/audio/frames",
+            json!(0),
+            "finite nonempty impulse",
+        ),
+        ("/assets/0/audio/frames", Value::Null, "audio extent"),
+        (
+            "/assets/0/audio/channels",
+            json!(["ll", "ll"]),
+            "distinct named channels",
+        ),
+        (
+            "/processors/0/kernels/0/channel",
+            json!("missing"),
+            "unknown impulse channel",
+        ),
+    ] {
+        let mut invalid = graph.clone();
+        *invalid.pointer_mut(pointer).unwrap() = replacement;
+        let error = Topology::decode(invalid, limits).unwrap_err();
+        assert!(error.to_string().contains(message), "{error}");
+    }
+    graph["assets"][0]["location"] = json!({"kind":"python_provider","module":"impulses","function":"open_asset","delivery":"callback"});
+    graph["assets"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("content");
+    assert!(
+        Topology::decode(graph, limits)
+            .unwrap_err()
+            .to_string()
+            .contains("finite nonempty impulse")
     );
+}
+
+#[test]
+fn authored_effect_capacities_are_positive_and_assets_share_the_record_budget() {
+    let mut graph: Value =
+        serde_json::from_str(include_str!("../../../conformance/convolution.json")).unwrap();
+    let limits = PreparationLimits::default();
+    graph["maximum_block_frames"] = json!("256 frames");
+    graph["scheduling_lead_frames"] = json!("1 frame");
+    graph["assets"][0]["audio"]["frames"] = json!("48000 frames");
+    assert!(Topology::decode(graph.clone(), limits).is_ok());
+    for (key, value) in [
+        ("maximum_block_frames", json!("1/2 frame")),
+        ("maximum_voices", json!(0)),
+        ("maximum_actions_per_batch", json!(false)),
+        ("tail_retirement_fade_frames", Value::Null),
+    ] {
+        let mut invalid = graph.clone();
+        invalid[key] = value;
+        assert!(Topology::decode(invalid, limits).is_err(), "{key}");
+    }
+    let records = ufor::envelfo::preparation_records(&graph, limits).unwrap();
+    assert!(Topology::decode(graph.clone(), PreparationLimits::new(records + 1).unwrap()).is_err());
+    assert!(Topology::decode(graph, PreparationLimits::new(records + 2).unwrap()).is_ok());
 }
 
 #[test]

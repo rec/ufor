@@ -269,7 +269,10 @@ owner, inputs, processors, connections, output, modulation, bindings, generators
 and event connections. It checks processor parameter domains and their coupled
 ranges, plus local generator bindings and event ports. Unresolved generator
 references still require a host before execution. A topology-only projection
-may omit the generator map and event connections.
+may omit the generator map and event connections. The complete declaration can
+also supply graph capacities, timebases, and assets. Rust checks positive
+capacities and resolves convolution kernels to named channels on finite,
+nonempty authored impulse assets. Asset bytes are still supplied by the host.
 It checks connections and named layouts, preserves Python's sorted order
 within each dependency layer, and includes follower edges in latency
 alignment. `Topology::latencies` uses checked 64-bit frames at the host
