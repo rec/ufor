@@ -139,6 +139,7 @@ impl Instrument<'_> {
             Action::Release { .. } | Action::ControlChange { .. } => {
                 payload.validate_controls(controls)
             }
+            Action::KeyPressure { .. } => Ok(()),
             _ => Err(invalid("instrument accepts only performance events")),
         }
     }

@@ -13,7 +13,7 @@ from .automation import ArrangementGainTarget, AutomationScore
 from .automation import evaluate as evaluate_automation
 from .base import Model, UnitScalar
 from .control import Scope
-from .events import ControlChange, Release, StoredEvent, Trigger
+from .events import ControlChange, KeyPressure, Release, StoredEvent, Trigger
 from .interface import (
     ControlBinding,
     ControlType,
@@ -476,7 +476,7 @@ class Composition:
         for event in converted:
             if event.tick < 0:
                 raise ValueError('negative performance positions are unsupported')
-            if not isinstance(event, (Trigger, Release, ControlChange)):
+            if not isinstance(event, (Trigger, Release, ControlChange, KeyPressure)):
                 raise ValueError('instrument accepts only performance events')
             score.body.validate_event(event)
             if (

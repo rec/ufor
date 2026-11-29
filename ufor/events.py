@@ -7,7 +7,7 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, field_validator, model_validator
 from reccy.configuration import units
 
-from .base import Identifier, Model
+from .base import Identifier, Model, UnitInterval
 from .control import Rational
 
 
@@ -128,6 +128,15 @@ class Release(Event):
     trigger_id: Identifier
 
 
+class KeyPressure(Event):
+    """Set the normalized pressure of a key in one part."""
+
+    kind: Literal['key_pressure'] = 'key_pressure'
+    part: Identifier
+    key: int = Field(strict=True)
+    value: UnitInterval
+
+
 class ControlChange(Event):
     kind: Literal['control_change'] = 'control_change'
     control: Identifier
@@ -202,7 +211,7 @@ class EnvelfoChange(Event):
 
 
 PerformanceEvent = Annotated[
-    Trigger | Release | ControlChange | LFOChange | EnvelfoChange,
+    Trigger | Release | KeyPressure | ControlChange | LFOChange | EnvelfoChange,
     Field(discriminator='kind'),
 ]
 StoredEvent = Annotated[
@@ -212,6 +221,7 @@ StoredEvent = Annotated[
     | KeyEvent
     | Trigger
     | Release
+    | KeyPressure
     | ControlChange
     | LFOChange
     | EnvelfoChange,

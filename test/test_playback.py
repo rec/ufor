@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from ufor.events import ControlChange, MidiEvent, Release, Trigger
+from ufor.events import ControlChange, KeyPressure, MidiEvent, Release, Trigger
 from ufor.playback import SequenceSelection, plan_playback, state_at
 from ufor.sequence import EventSequence
 from ufor.time import TickRange
@@ -69,6 +69,30 @@ def test_loop_closes_each_owned_note_and_preserves_raw_capture() -> None:
     assert first.cleanup[0].trigger_id == first.events[2].trigger_id
     assert first.captured[0].data == [0x90, 60, 127]
     assert source.events[4].tick == 5
+
+
+def test_seek_reconstructs_key_pressure_and_replays_subsequent_changes() -> None:
+    source = EventSequence(
+        timebase='clock',
+        end=6,
+        events=[
+            KeyPressure(tick=0, ordinal=0, part='piano', key=60, value=0.2),
+            KeyPressure(tick=1, ordinal=1, part='piano', key=60, value=0.6),
+            Trigger(tick=2, ordinal=2, part='piano', trigger_id='a', key=60),
+            KeyPressure(tick=3, ordinal=3, part='piano', key=60, value=0.9),
+        ],
+    )
+    loop = next(
+        plan_playback(
+            source, SequenceSelection(name='phrase', interval=TickRange(start=2, end=6))
+        )
+    )
+    assert loop.controls == [
+        KeyPressure(tick=0, ordinal=0, part='piano', key=60, value=0.6)
+    ]
+    assert loop.events[1] == KeyPressure(
+        tick=1, ordinal=1, part='piano', key=60, value=0.9
+    )
 
 
 def test_omit_active_drops_only_that_notes_controls_and_release() -> None:

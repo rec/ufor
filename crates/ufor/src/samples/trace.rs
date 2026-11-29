@@ -269,6 +269,9 @@ impl<'a> State<'a> {
             events::Action::Release { part, trigger_id } => {
                 self.key_release(event, part, trigger_id)?
             }
+            events::Action::KeyPressure { part, key, value } => {
+                self.selection.observe_key_pressure(part, *key, *value);
+            }
             events::Action::ControlChange {
                 control,
                 value,

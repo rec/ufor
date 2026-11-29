@@ -1,5 +1,14 @@
 # Sample performance requirements
 
+`key_pressure` events record a normalized value from 0 through 1 for one
+part and key, independently of active notes. A sample slot's optional
+`key_pressure` condition uses inclusive `minimum` and `maximum` bounds
+(default 0 and 1) at note selection. An untouched key has pressure zero.
+This condition applies to attack and release slots. The logical-release
+selection profile determines whether a delayed release reads the pressure
+at physical note-off or at logical release. Selection snapshots retain the
+latest per-part, per-key values.
+
 These musical behavior requirements were retained from the Recsam specification
 when its types moved to Ufor. The [native instrument format](instrument-format.md)
 defines the implemented data. This appendix records the intended future player

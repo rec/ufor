@@ -449,6 +449,23 @@ impl MidiBindings {
         }))
     }
 
+    pub fn polyphonic_pressure(
+        &self,
+        channel: u8,
+        key: u8,
+        value: u8,
+    ) -> Result<Option<(&Identifier, f64)>, Error> {
+        if key > 127 || value > 127 {
+            return Err(invalid(
+                "MIDI polyphonic pressure key and value must be in [0, 127]",
+            ));
+        }
+        Ok(self
+            .input(channel)
+            .filter(|input| input.polyphonic_pressure)
+            .map(|input| (&input.part, f64::from(value) / 127.0)))
+    }
+
     fn input(&self, channel: u8) -> Option<&Input> {
         let slot = channel_index(channel)?;
         self.channels[slot].map(|index| &self.inputs[index])
@@ -490,6 +507,8 @@ struct Input {
     pitch_bend: Option<PitchBend>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     channel_pressure: Option<Identifier>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    polyphonic_pressure: bool,
     tuning: Option<ScoreReference>,
 }
 

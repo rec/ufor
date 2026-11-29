@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, StrictBool, model_validator
 
 from .base import Bipolar, Identifier, Model, unique
 from .interface import ScoreReference
@@ -47,6 +47,7 @@ class MidiPerformanceInput(Model):
     channel_pressure: Identifier | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+    polyphonic_pressure: StrictBool = Field(default=False, exclude_if=lambda v: not v)
 
     @model_validator(mode='after')
     def distinct_sources(self) -> Self:

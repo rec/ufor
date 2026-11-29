@@ -35,6 +35,7 @@ impl StoredPayload {
             Self::Performance(payload) => match payload.action() {
                 Action::Trigger { .. } => EventKind::Trigger,
                 Action::Release { .. } => EventKind::Release,
+                Action::KeyPressure { .. } => EventKind::KeyPressure,
                 Action::ControlChange { .. } => EventKind::ControlChange,
                 Action::LfoChange { .. } => EventKind::LfoChange,
                 Action::EnvelfoChange { .. } => EventKind::EnvelfoChange,
@@ -65,6 +66,7 @@ pub enum EventKind {
     Key,
     Trigger,
     Release,
+    KeyPressure,
     ControlChange,
     LfoChange,
     EnvelfoChange,
@@ -156,6 +158,11 @@ pub enum Action {
         part: Identifier,
         trigger_id: Identifier,
     },
+    KeyPressure {
+        part: Identifier,
+        key: i64,
+        value: f64,
+    },
     ControlChange {
         control: Identifier,
         value: f64,
@@ -244,6 +251,11 @@ impl TryFrom<Action> for PerformancePayload {
                     || controls.values().any(|value| !(-1.0..=1.0).contains(value))
                 {
                     return Err(invalid("Invalid trigger velocity, pitch or control value"));
+                }
+            }
+            Action::KeyPressure { value, .. } => {
+                if !(0.0..=1.0).contains(value) {
+                    return Err(invalid("Key pressure must be in [0, 1]"));
                 }
             }
             Action::ControlChange {
