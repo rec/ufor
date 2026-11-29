@@ -33,7 +33,7 @@ fn name(value: &str, score: bool) -> Result<(), Error> {
     }
     Ok(())
 }
-pub(super) fn selector(value: &str) -> Result<String, Error> {
+pub(crate) fn selector(value: &str) -> Result<String, Error> {
     text(value)?;
     let mut rest = value.trim_matches(whitespace);
     let mut result = String::new();

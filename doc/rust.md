@@ -27,8 +27,9 @@ declarations.
 | `arrangement` | JSON/TOML score, local part and mixer graphs, public port contracts, and control clip placement |
 | `fixture` | JSON/TOML score, fixture profiles, semantic cues, raw DMX captures, and offline patch validation |
 | `slideshow` | JSON/TOML score, finite assets, slide and caption timelines, directory selection, and run observations |
+| `arpeggiator` | JSON/TOML score, typed banks and ranks, exact rhythm declarations, pitch transforms, and grammar expansion |
 | `animation` | Standalone envelope curves and LFO definitions |
-| `arpeggiator`, `binding`, `broadcast` | Python score models |
+| `binding`, `broadcast` | Python score models |
 
 ## Preparation and evaluation APIs
 
@@ -37,6 +38,13 @@ TOML. It retains original event order, note identities, control entry state,
 note-gap observations, and marked sample slices. It validates references
 against the event ledger and applies the preparation record budget to the
 capture. Python and Rust exercise the same four capture fixtures.
+
+The arpeggiator score codec validates authored rhythm and selection rules,
+explicit seeds for stochastic choices, tuning constraints, and distinct MIDI
+channels for ordered lanes. Beat durations and timing ratios use checked
+64-bit rationals. `Grammar::expand` produces the authored rank sequence
+within the same 32-round and 4,096-symbol bounds as Python. Scheduling,
+device I/O, and generator state belong to the arpeggiator host.
 
 Recording scores validate asset and timebase references, sealed and open
 session state, explicit audio coverage and exact alternate captures, native
