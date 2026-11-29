@@ -6,6 +6,36 @@ use ufor::envelfo::PreparationLimits;
 use ufor::score::Score;
 use ufor::synth::VoiceSource;
 use ufor::yamaha::dx7::algorithm;
+use ufor::yamaha::{FourOperatorGlobals, FourOperatorModel};
+
+#[test]
+fn validates_tx81z_and_wt11_global_parameter_domains() {
+    let mut data = [0; 93];
+    data[54..77].copy_from_slice(&[
+        95, 86, 77, 68, 1, 3, 7, 2, 48, 1, 12, 1, 90, 89, 1, 1, 0, 78, 67, 56, 45, 100, 34,
+    ]);
+    let globals = FourOperatorGlobals::new(&data, FourOperatorModel::Wt11).unwrap();
+    assert_eq!(globals.lfo_speed, 95);
+    assert_eq!(globals.lfo_delay, 86);
+    assert!(globals.lfo_sync);
+    assert_eq!(globals.lfo_waveform, 3);
+    assert_eq!(globals.transpose, 48);
+    assert_eq!(globals.breath_pitch_bias, 100);
+    assert_eq!(globals.breath_eg_bias, 34);
+    assert_eq!(globals.pitch_bend_range, 12);
+    assert_eq!(globals.modulation_wheel_pitch, 78);
+    assert_eq!(globals.breath_amplitude, 45);
+    assert_eq!(
+        FourOperatorGlobals::new(&data, FourOperatorModel::Tx81z).unwrap_err(),
+        "TX81Z VCED parameter 75 must be from 0 through 99"
+    );
+    data[59] = 4;
+    assert_eq!(
+        FourOperatorGlobals::new(&data, FourOperatorModel::Wt11).unwrap_err(),
+        "WT11 VCED parameter 59 must be from 0 through 3"
+    );
+    assert!(FourOperatorGlobals::new(&data[..92], FourOperatorModel::Wt11).is_err());
+}
 use ufor::yamaha::{
     Dx7Operator, Dx7Voice, FourOperator, Patch, Tx81zVoice, Wt11Aftertouch, Wt11PitchEnvelope,
     Wt11Voice,
