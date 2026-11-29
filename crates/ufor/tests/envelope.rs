@@ -2,7 +2,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use ufor::codec::{Format, curve_text, parse_curve, parse_generator};
 use ufor::envelfo::{Body, PreparationLimits};
-use ufor::envelope::{curve_progress, frame_spans};
+use ufor::envelope::{curve_progress, frame_spans, modulation_frame_spans};
 use ufor::quantity::exact;
 
 #[test]
@@ -97,4 +97,17 @@ fn release_spans_end_on_the_first_frame_at_or_after_the_boundary() {
     assert_eq!(spans[1].origin, 1.0 / 3.0);
     assert_eq!(spans[1].duration_frames, 1.5);
     assert_eq!((spans[2].first, spans[2].end, spans[2].entry), (1, 4, 0.0),);
+
+    let spans = modulation_frame_spans(
+        1.0,
+        envelope.release(),
+        exact("-1/16", "seconds").unwrap(),
+        1.into(),
+        4,
+        8,
+    )
+    .unwrap();
+    assert_eq!((spans[0].first, spans[0].end, spans[0].entry), (0, 4, 1.0));
+    assert_eq!((spans[1].first, spans[1].end), (1, 2));
+    assert_eq!((spans[2].first, spans[2].end, spans[2].entry), (2, 4, 0.25));
 }
