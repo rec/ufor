@@ -189,3 +189,19 @@ def test_every_location_round_trips_through_toml() -> None:
         data = {'asset': value.model_dump(mode='json', exclude_none=True)}
         text = tomlkit.dumps(data)
         assert Asset.model_validate(tomlkit.parse(text).unwrap()['asset']) == value
+
+
+def test_shared_location_policy() -> None:
+    cases = json.loads(Path('conformance/assets.json').read_text())
+    originals = {a['location']['kind']: a for a in cases['valid']}
+    for case in cases['location_policy']:
+        data = originals[case['kind']]
+        asset = data | {
+            'location': data['location']
+            | {k: v for k, v in case.items() if k != 'valid'}
+        }
+        if case['valid']:
+            Asset.model_validate(asset)
+        else:
+            with pytest.raises(ValidationError):
+                Asset.model_validate(asset)

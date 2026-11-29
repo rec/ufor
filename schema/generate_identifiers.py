@@ -1,6 +1,7 @@
 """Pin portable identifier properties to Python 3.13's Unicode repertoire."""
 
 import json
+import keyword
 import sys
 import unicodedata
 from collections.abc import Callable
@@ -28,6 +29,30 @@ def generate() -> None:
         source += '];\n'
     rust = Path(__file__).parents[1] / 'crates/ufor/src/identifier_ranges.rs'
     rust.write_text(source)
+    asset_source = source.splitlines(keepends=True)[0]
+    for name, pairs in [
+        ('PYTHON_START', ranges(str.isidentifier)),
+        ('PYTHON_CONTINUE_ONLY', ranges(_python_continue_only)),
+        ('URL_DELIMITERS', ranges(_normalizes_to_url_delimiter)),
+    ]:
+        asset_source += f'pub(super) const {name}: &[[u32; 2]] = &[\n'
+        asset_source += ''.join(f'    [{a}, {b}],\n' for a, b in pairs)
+        asset_source += '];\n'
+    asset_source += 'pub(super) const PYTHON_KEYWORDS: &[&str] = &[\n'
+    asset_source += ''.join(f'    "{word}",\n' for word in sorted(keyword.kwlist))
+    asset_source += '];\n'
+    rust.with_name('assets').joinpath('unicode.rs').write_text(asset_source)
+
+
+def _python_continue_only(character: str) -> bool:
+    return not character.isidentifier() and ('_' + character).isidentifier()
+
+
+def _normalizes_to_url_delimiter(character: str) -> bool:
+    delimiters = '/?#@:'
+    return character not in delimiters and any(
+        c in delimiters for c in unicodedata.normalize('NFKC', character)
+    )
 
 
 def ranges(predicate: Callable[[str], bool]) -> list[list[int]]:

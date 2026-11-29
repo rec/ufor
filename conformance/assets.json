@@ -81,5 +81,25 @@
       "encoding": "audio/mpeg",
       "content": {"byte_length": 44, "sha256": "0000000000000000000000000000000000000000000000000000000000000000"}
     }
+  ],
+  "location_policy": [
+    {"kind": "download", "url": "HTTPS://média.example:443/take.flac#", "valid": true},
+    {"kind": "download", "url": "http://audio.example/take.flac", "valid": false},
+    {"kind": "download", "url": "https://audio.example/take.flac#preview", "valid": false},
+    {"kind": "download", "url": "https://secret@audio.example/take.flac", "valid": false},
+    {"kind": "download", "url": "https://audio.example:0/take.flac", "valid": false},
+    {"kind": "download", "url": "https://audio.example:65536/take.flac", "valid": false},
+    {"kind": "download", "url": "https://audio℀example/take.flac", "valid": false},
+    {"kind": "download", "url": "https://[not-an-ip]/take.flac", "valid": false},
+    {"kind": "git_file", "repository": "git+ssh://git@[fe80::1%25en0]:22/takes.git", "valid": true},
+    {"kind": "git_file", "repository": "ssh://git:@git.example/takes.git", "valid": false},
+    {"kind": "git_file", "repository": "http://git.example/takes.git", "valid": false},
+    {"kind": "stream", "url": "icy://radio.example/live", "valid": true},
+    {"kind": "stream", "url": "icy://user@radio.example/live", "valid": false},
+    {"kind": "python_provider", "module": "mód._Δ", "function": "音_2", "valid": true},
+    {"kind": "python_provider", "module": "mód._Δ", "function": "match", "valid": true},
+    {"kind": "python_provider", "module": "kit.class", "function": "tone", "valid": false},
+    {"kind": "python_provider", "module": "kit..audio", "function": "tone", "valid": false},
+    {"kind": "python_provider", "module": "kit", "function": "make.tone", "valid": false}
   ]
 }

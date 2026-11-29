@@ -39,7 +39,7 @@ impl From<Identifier> for String {
     }
 }
 
-fn contains(ranges: &[[u32; 2]], value: char) -> bool {
+pub(crate) fn contains(ranges: &[[u32; 2]], value: char) -> bool {
     let value = value as u32;
     let index = ranges.partition_point(|r| r[0] <= value);
     index != 0 && value <= ranges[index - 1][1]
