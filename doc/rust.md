@@ -34,6 +34,15 @@ declarations.
 
 ## Preparation and evaluation APIs
 
+`samples::controls::ControlState` represents one linear source-control ramp
+on an exact seconds clock. It starts at the declared or supplied value,
+captures the current value when interrupted, and orders same-time updates by
+event ordinal. State serializes with the Python field names and rational
+strings. `value_at` evaluates one observation and `fill_frames` writes a
+block into caller-owned storage, using exact time to determine the first
+settled frame. Rust and Python exercise the same
+[control evolution cases](../conformance/control-evolution.json).
+
 `codec::parse_light_effect` and `light_effect_text` interchange the 42 RGB
 effect declarations as JSON or TOML. The Rust types preserve the effect
 family, validate RGB bytes and effect-specific domains, and normalize portable
