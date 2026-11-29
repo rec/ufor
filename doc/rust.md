@@ -182,6 +182,11 @@ in front-panel operator order. Structurally valid buffers retain their raw
 bytes even when they have a diagnostic. The patch codec covers the Yamaha
 discriminator and edit buffers within an authored voice.
 
+`yamaha::bulk::parse` inspects DX7, TX81Z, and WT11 dumps. It reports bulk
+format and checksum diagnostics independently of parameter validity. Each
+entry borrows its original byte span, and a supported entry also exposes its
+record or bank payload.
+
 `vl70::parse_vl70` inspects VL70m bulk dumps as borrowed spans with their
 original offsets. It retains repeated messages and opaque bytes.
 `Vl70Patch` exposes the title and address of a validated message and creates
