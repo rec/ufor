@@ -38,6 +38,8 @@ declarations.
 forward envelope phase. Boundaries remain rational until they are assigned
 to frames. Later spans override earlier spans, including terminal silence
 after a release.
+`envelope::modulation_frame_spans` holds the initial level before the first segment and the
+final level after the last segment, including after a release.
 
 `envelfo::lfo_block::sample` evaluates forward seconds-clock LFO blocks from
 an exact event anchor. It resolves duty and activation boundaries before

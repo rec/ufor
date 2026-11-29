@@ -17,6 +17,13 @@ pub struct FrameSpan {
     pub curve: f64,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum FrameSpanMode {
+    Amplitude,
+    ReleaseAmplitude,
+    Modulation,
+}
+
 /// Resolve half-open frame spans for a forward, already materialized envelope
 /// phase. Later spans override earlier spans. Release tails settle to silence.
 pub fn frame_spans(
@@ -27,6 +34,44 @@ pub fn frame_spans(
     frames: i64,
     sample_rate: i64,
     release: bool,
+) -> Result<Vec<FrameSpan>, Error> {
+    let mode = if release {
+        FrameSpanMode::ReleaseAmplitude
+    } else {
+        FrameSpanMode::Amplitude
+    };
+    plan_frame_spans(initial, segments, elapsed, speed, frames, sample_rate, mode)
+}
+
+/// Prepare a resolved modulation phase, holding the initial and final levels
+/// before and after the authored segments.
+pub fn modulation_frame_spans(
+    initial: f64,
+    segments: &[EnvelopeSegment],
+    elapsed: Rational,
+    speed: Rational,
+    frames: i64,
+    sample_rate: i64,
+) -> Result<Vec<FrameSpan>, Error> {
+    plan_frame_spans(
+        initial,
+        segments,
+        elapsed,
+        speed,
+        frames,
+        sample_rate,
+        FrameSpanMode::Modulation,
+    )
+}
+
+fn plan_frame_spans(
+    initial: f64,
+    segments: &[EnvelopeSegment],
+    elapsed: Rational,
+    speed: Rational,
+    frames: i64,
+    sample_rate: i64,
+    mode: FrameSpanMode,
 ) -> Result<Vec<FrameSpan>, Error> {
     finite(initial)?;
     if frames < 0 || sample_rate <= 0 || speed <= 0.into() {
@@ -49,7 +94,9 @@ pub fn frame_spans(
             EnvelopeSegment::Definite(segment) => segment,
             EnvelopeSegment::Indefinite => {
                 spans.push(constant_span(boundary_frame(boundary)?, frames, entry));
-                spans[0].entry = entry;
+                if mode != FrameSpanMode::Modulation {
+                    spans[0].entry = entry;
+                }
                 return Ok(spans);
             }
             EnvelopeSegment::Approach(_) => {
@@ -80,9 +127,17 @@ pub fn frame_spans(
         boundary = end;
         entry = target;
     }
-    spans[0].entry = entry;
-    if release {
-        spans.push(constant_span(boundary_frame(boundary)?, frames, 0.0));
+    if mode != FrameSpanMode::Modulation {
+        spans[0].entry = entry;
+    }
+    match mode {
+        FrameSpanMode::Amplitude => {}
+        FrameSpanMode::ReleaseAmplitude => {
+            spans.push(constant_span(boundary_frame(boundary)?, frames, 0.0));
+        }
+        FrameSpanMode::Modulation => {
+            spans.push(constant_span(boundary_frame(boundary)?, frames, entry));
+        }
     }
     Ok(spans)
 }
