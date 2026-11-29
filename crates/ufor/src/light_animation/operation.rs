@@ -159,7 +159,7 @@ impl Operation {
         }
     }
 
-    fn validate(&self) -> Result<(), Error> {
+    pub(crate) fn validate(&self) -> Result<(), Error> {
         match self {
             Self::Composition(Composition::Fill { values }) => {
                 if values.is_empty() {
@@ -274,6 +274,22 @@ pub struct Fade {
     pub easing: Easing,
 }
 
+impl Fade {
+    pub fn progress(&self, at: Rational) -> Result<f64, Error> {
+        if self.duration.0 <= 0.into() {
+            return Err(invalid("fade duration must be positive"));
+        }
+        let fraction = at
+            .clamp(0.into(), self.duration.0)
+            .checked_div(self.duration.0)?;
+        let progress = fraction.to_f64();
+        Ok(match self.easing {
+            Easing::Linear => progress,
+            Easing::Smooth => progress * progress * (3.0 - 2.0 * progress),
+        })
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cue {
@@ -314,6 +330,37 @@ impl Serialize for Seconds {
     fn serialize<S: Serializer>(&self, encoder: S) -> Result<S::Ok, S::Error> {
         encoder.collect_str(&self.0)
     }
+}
+
+/// Return the active outputs, their cue-local seconds, and their blend weights.
+pub fn cue_weights(
+    cues: &[Cue],
+    easing: Easing,
+    at: Rational,
+) -> Result<Vec<(&OutputSelection, Rational, f64)>, Error> {
+    validate_cues(cues)?;
+    let mut active = Vec::new();
+    let mut first_end = Rational::from(0);
+    for cue in cues.iter().take_while(|cue| cue.start.0 <= at) {
+        let end = cue.start.0.checked_add(cue.duration.0)?;
+        if at >= end {
+            continue;
+        }
+        let local = at.checked_sub(cue.start.0)?;
+        if let Some((_, _, first_weight)) = active.first_mut() {
+            let fade = Fade {
+                duration: Seconds(first_end.checked_sub(cue.start.0)?),
+                easing,
+            };
+            let progress = fade.progress(local)?;
+            *first_weight = 1.0 - progress;
+            active.push((&cue.source, local, progress));
+        } else {
+            first_end = end;
+            active.push((&cue.source, local, 1.0));
+        }
+    }
+    Ok(active)
 }
 
 fn validate_cues(cues: &[Cue]) -> Result<(), Error> {

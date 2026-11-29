@@ -4,7 +4,7 @@ pub mod operation;
 
 use crate::{
     control::Scope,
-    envelfo::{self, Body, Clock, Generator, PreparationLimits, Rate, Reset},
+    envelfo::{self, Body, Clock, Generator, Lfo, PreparationLimits, Rate, Reset},
     envelope::Curve,
     error::Error,
     identifier::Identifier,
@@ -12,14 +12,16 @@ use crate::{
         ParameterExport, Part, PartScore, decode_part, parts_to_toml, validate_parameter_exports,
     },
     lights::LightStream,
-    modulation::{Modulation, Parameter, SourceScope},
+    modulation::{self, Modulation, Parameter, ParameterValue, SourceScope, SourceValue, Target},
     musical::header,
+    number::Rational,
+    oscillator::shape_value,
     time::Timebase,
 };
 use operation::Operation;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, value::RawValue};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(transparent)]
@@ -76,6 +78,34 @@ pub struct Animation {
     pub controls: Vec<Control>,
 }
 
+impl Animation {
+    /// Evaluate autonomous controls and apply the resulting values to operation fields.
+    pub fn operation_at(
+        &self,
+        at: Rational,
+        parameters: &BTreeMap<Identifier, f64>,
+    ) -> Result<Operation, Error> {
+        let name = Identifier::new("animation".into())?;
+        let base = parameters
+            .iter()
+            .map(|(parameter, &value)| {
+                ParameterValue::new(Target::new(name.clone(), parameter.clone()), value)
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        let controls = self
+            .controls
+            .iter()
+            .map(|control| Ok((control.name.clone(), control.curve.value_at(at)?)))
+            .collect::<Result<BTreeMap<_, _>, Error>>()?;
+        let values = modulation::evaluate(&self.modulation, &controls, &base)?;
+        self.operation.configured(
+            values
+                .iter()
+                .map(|value| (value.target().parameter().as_str(), value.value())),
+        )
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Control {
     pub name: Identifier,
@@ -87,6 +117,39 @@ pub struct Control {
 pub enum ControlCurve {
     Envelope(Curve),
     Lfo(Generator),
+}
+
+impl ControlCurve {
+    pub fn value_at(&self, at: Rational) -> Result<SourceValue, Error> {
+        let generator = match self {
+            Self::Envelope(curve) => return SourceValue::new(curve.at(at)?, 1.0),
+            Self::Lfo(generator) => generator,
+        };
+        let (lfo, rate) = autonomous_lfo(generator)?;
+        if at < 0.into() {
+            return Err(invalid("light time must not be negative"));
+        }
+        let turn = Rational::from(1);
+        let mut phase = lfo
+            .phase()
+            .checked_add(rate.checked_mul(at)?)?
+            .checked_rem(turn)?;
+        if phase < 0.into() {
+            phase = phase.checked_add(turn)?;
+        }
+        let value = lfo.center() + lfo.depth() * shape_value(lfo.shape(), phase, lfo.duty_cycle())?;
+        let weight = if at < lfo.delay() {
+            0.0
+        } else if lfo.fade_in() == 0.into() {
+            1.0
+        } else {
+            at.checked_sub(lfo.delay())?
+                .min(lfo.fade_in())
+                .checked_div(lfo.fade_in())?
+                .to_f64()
+        };
+        SourceValue::new(value, weight)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -317,20 +380,7 @@ impl<T> AnimationWire<T> {
             let (curve, length) = if control.curve.get("kind").is_some() {
                 let length = envelfo::preparation_records(&control.curve, remaining)?;
                 let generator = Generator::decode(control.curve, remaining).map_err(serde_error)?;
-                let Body::Lfo(lfo) = generator.body() else {
-                    return Err(invalid(
-                        "animation control requires an envelope curve or LFO",
-                    ));
-                };
-                if generator.settings().scope() != Scope::Part
-                    || generator.settings().clock() != Clock::Seconds
-                    || lfo.reset() != Reset::Free
-                    || !matches!(lfo.rate(), Rate::Literal(_))
-                {
-                    return Err(invalid(
-                        "light LFO requires seconds, part scope, free reset and a literal rate",
-                    ));
-                }
+                autonomous_lfo(&generator)?;
                 (ControlCurve::Lfo(generator), length)
             } else {
                 let curve = Curve::deserialize(control.curve).map_err(serde_error)?;
@@ -358,6 +408,26 @@ impl<T> AnimationWire<T> {
             renderer_parameters: self.renderer_parameters,
             controls,
         })
+    }
+}
+
+fn autonomous_lfo(generator: &Generator) -> Result<(&Lfo, Rational), Error> {
+    let Body::Lfo(lfo) = generator.body() else {
+        return Err(invalid(
+            "animation control requires an envelope curve or LFO",
+        ));
+    };
+    match lfo.rate() {
+        Rate::Literal(rate)
+            if generator.settings().scope() == Scope::Part
+                && generator.settings().clock() == Clock::Seconds
+                && lfo.reset() == Reset::Free =>
+        {
+            Ok((lfo, *rate))
+        }
+        _ => Err(invalid(
+            "light LFO requires seconds, part scope, free reset and a literal rate",
+        )),
     }
 }
 

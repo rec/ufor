@@ -44,8 +44,14 @@ with `uv run python schema/generate_light_effect_defaults.py`.
 Animation scores validate cue timing, local part and control references,
 public light contracts, and numeric parameter bounds. Inline animation
 parts use the same versioned codec and relative references as arrangements.
-Resolved light composition, frame evaluation, and host effect rendering
-are separate layers.
+`Animation::operation_at` evaluates autonomous envelope or LFO controls and
+applies modulation to operation fields. `light_animation::operation::cue_weights`
+returns active outputs with their local times and blend weights.
+`light_math::compose_frame` combines supplied child frames in logical order.
+`light_math::wire_frame` applies a physical output permutation, and
+`light_math::byte_frame` converts frame values to clamped 8-bit values.
+Resolving child streams and generating RGB effect frames require additional
+preparation and host rendering, respectively.
 
 `codec::parse_captured_phrase` reads arpeggiator source material in JSON or
 TOML. It retains original event order, note identities, control entry state,

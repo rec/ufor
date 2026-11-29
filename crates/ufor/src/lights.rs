@@ -113,6 +113,36 @@ pub struct Light {
     pub position: Vec<f64>,
 }
 
+/// For each physical output slot, select a logical light by name.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wiring {
+    pub order: Vec<Identifier>,
+}
+
+impl Wiring {
+    pub fn indexes(&self, layout: &Layout) -> Result<Vec<usize>, Error> {
+        let indexes: BTreeMap<_, _> = layout
+            .lights
+            .iter()
+            .enumerate()
+            .map(|(index, light)| (&light.name, index))
+            .collect();
+        let error = || invalid("wiring must be a permutation of layout light names");
+        if self.order.is_empty()
+            || self.order.len() != layout.lights.len()
+            || self.order.len() != indexes.len()
+            || self.order.iter().collect::<BTreeSet<_>>().len() != indexes.len()
+        {
+            return Err(error());
+        }
+        self.order
+            .iter()
+            .map(|name| indexes.get(name).copied().ok_or_else(error))
+            .collect()
+    }
+}
+
 fn local_frame() -> Identifier {
     Identifier::new("local".into()).expect("valid default frame")
 }
