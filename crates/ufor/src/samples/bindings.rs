@@ -102,7 +102,7 @@ pub fn validate_generator_bindings(
     )
 }
 
-pub(super) fn validate_available_bindings(
+pub(crate) fn validate_available_bindings(
     definition: &Modulation,
     bindings: &[Binding],
     controls: Option<&BTreeMap<Identifier, ControlDeclaration>>,

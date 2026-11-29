@@ -265,7 +265,11 @@ check combined base-delay and depth ranges. Matrix and convolution declarations
 have no modulation targets.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
-owner, inputs, processors, connections, output, modulation, and bindings.
+owner, inputs, processors, connections, output, modulation, bindings, generators,
+and event connections. It checks processor parameter domains and their coupled
+ranges, plus local generator bindings and event ports. Unresolved generator
+references still require a host before execution. A topology-only projection
+may omit the generator map and event connections.
 It checks connections and named layouts, preserves Python's sorted order
 within each dependency layer, and includes follower edges in latency
 alignment. `Topology::latencies` uses checked 64-bit frames at the host

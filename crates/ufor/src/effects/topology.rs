@@ -1,10 +1,12 @@
 //! Effect connections, named layouts, and latency alignment.
 use super::{Definition, Processor};
-use crate::envelfo::PreparationLimits;
+use crate::control::Scope as ControlScope;
+use crate::envelfo::{Generator, PreparationLimits};
 use crate::error::Error;
 use crate::identifier::Identifier;
 use crate::modulation::Modulation;
-use crate::samples::processing::Binding;
+use crate::samples::bindings::validate_available_bindings;
+use crate::samples::processing::{Binding, EnvelfoEventConnection, validate_local_with_limit};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,6 +32,39 @@ impl Topology {
                 .map_err(|error| invalid(error.to_string()))?,
             None => Modulation::default(),
         };
+        if let Some(envelfos) = body.envelfos {
+            let envelfos = envelfos
+                .into_iter()
+                .map(|(name, value)| {
+                    Generator::decode(value, limits)
+                        .map(|generator| (name, generator))
+                        .map_err(|error| invalid(error.to_string()))
+                })
+                .collect::<Result<BTreeMap<_, _>, _>>()?;
+            if envelfos
+                .values()
+                .any(|generator| generator.settings().scope() != ControlScope::Voice)
+            {
+                return Err(invalid(
+                    "effect generators use voice scope for one graph instance",
+                ));
+            }
+            validate_available_bindings(
+                &modulation,
+                &body.bindings,
+                None,
+                &envelfos,
+                &body.event_connections,
+                limits,
+            )?;
+        } else {
+            if !body.event_connections.is_empty() {
+                return Err(invalid(
+                    "effect event connections require generator definitions",
+                ));
+            }
+            validate_local_with_limit(&modulation, &body.bindings, None, limits.max_records())?;
+        }
         if matches!(body.scope, Scope::Voice | Scope::Master) != body.owner.is_none() {
             return Err(invalid(
                 "voice/master graphs omit owner; instrument/host require it",
@@ -64,6 +99,25 @@ impl Topology {
         }
         if processors.is_empty() {
             return Err(invalid("effect graph requires at least one processor"));
+        }
+        let mut targets = BTreeMap::<_, Vec<_>>::new();
+        for parameter in modulation.parameters() {
+            if parameter.scope() != ControlScope::Voice {
+                return Err(invalid("effect parameters belong to one graph instance"));
+            }
+            targets
+                .entry(parameter.target().name())
+                .or_default()
+                .push(parameter);
+        }
+        for (name, parameters) in targets {
+            let processor = processors.get(name).ok_or_else(|| {
+                invalid(format!(
+                    "unknown effect modulation target processor {}",
+                    name.as_str()
+                ))
+            })?;
+            processor.validate_parameters(parameters)?;
         }
         let mut dependencies: BTreeMap<_, BTreeSet<_>> = processors
             .keys()
@@ -109,17 +163,8 @@ impl Topology {
                 )));
             }
         }
-        let sources: BTreeSet<_> = modulation
-            .sources()
-            .iter()
-            .map(|source| source.name())
-            .collect();
-        let mut bound = BTreeSet::new();
         let mut followers = BTreeMap::new();
         for binding in &body.bindings {
-            if !bound.insert(binding.name()) || !sources.contains(binding.name()) {
-                return Err(invalid("duplicate or unknown effect modulation binding"));
-            }
             match binding {
                 Binding::Follower(binding) => {
                     if !processors
@@ -137,9 +182,6 @@ impl Topology {
                     ));
                 }
             }
-        }
-        if bound != sources {
-            return Err(invalid("each effect modulation source requires a binding"));
         }
         for route in modulation.routes() {
             let prerequisites = dependencies
@@ -257,6 +299,10 @@ struct Body {
     modulation: Option<Value>,
     #[serde(default)]
     bindings: Vec<Binding>,
+    #[serde(default)]
+    envelfos: Option<BTreeMap<Identifier, Value>>,
+    #[serde(default)]
+    event_connections: Vec<EnvelfoEventConnection>,
 }
 
 #[derive(Clone, Copy, PartialEq, Deserialize)]

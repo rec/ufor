@@ -199,7 +199,7 @@ pub fn validate_local_bindings(
         crate::quantity::MAX_RECORDS,
     )
 }
-pub(super) fn validate_local_with_limit(
+pub(crate) fn validate_local_with_limit(
     definition: &Modulation,
     bindings: &[Binding],
     controls: Option<&BTreeMap<Identifier, ControlDeclaration>>,
