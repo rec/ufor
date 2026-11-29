@@ -1,4 +1,4 @@
-//! Prepare slot predicates, inherited settings and playback from an authored JSON body.
+//! Prepare slot predicates, inherited settings and playback from an authored sampler body.
 
 use super::articulations::{Articulations, KeySwitch};
 use super::controls::ControlDeclaration;
@@ -37,6 +37,10 @@ impl PreparedSlots {
     /// stages. Raw setting fragments preserve nested declaration order.
     pub fn from_json(text: &str, limits: PreparationLimits) -> Result<Self, Error> {
         codec::parse_value(text, codec::Format::Json)?;
+        Self::decode(text, limits)
+    }
+
+    pub(crate) fn decode(text: &str, limits: PreparationLimits) -> Result<Self, Error> {
         let instrument: Declaration<'_> = decode(text)?;
         if instrument.slots.is_empty() {
             return Err(invalid("sample instrument requires at least one slot"));
