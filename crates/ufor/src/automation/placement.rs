@@ -7,12 +7,7 @@ use crate::identifier::Identifier;
 use crate::time::{Rate, TickRange, Timebase, convert_exact_distance};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct OutputSelection {
-    pub part: Identifier,
-    pub output: Identifier,
-}
+pub use crate::interface::OutputSelection;
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(try_from = "Definition")]

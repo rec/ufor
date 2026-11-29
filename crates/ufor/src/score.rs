@@ -1,4 +1,5 @@
 //! The implemented score kinds, sharing the existing version 4 envelope.
+use crate::arrangement::{ArrangementScore, ScoreWire as ArrangementScoreWire};
 use crate::automation::AutomationScore;
 use crate::envelfo::{self, EnvelfoScore, PreparationLimits};
 use crate::musical::{OscillatorScore, ScaleScore, TuningScore};
@@ -23,6 +24,7 @@ pub enum Score {
     Instrument(Box<SampleInstrumentScore>),
     Recording(Box<RecordingScore>),
     Preset(PresetScore),
+    Arrangement(Box<ArrangementScore>),
 }
 impl Score {
     pub fn name(&self) -> &str {
@@ -38,6 +40,7 @@ impl Score {
             Self::Instrument(v) => v.name(),
             Self::Recording(v) => v.name(),
             Self::Preset(v) => v.name(),
+            Self::Arrangement(v) => v.name(),
         }
     }
     pub fn title(&self) -> &str {
@@ -53,6 +56,7 @@ impl Score {
             Self::Instrument(v) => v.title(),
             Self::Recording(v) => v.title(),
             Self::Preset(v) => v.title(),
+            Self::Arrangement(v) => v.title(),
         }
     }
     pub fn tags(&self) -> &[String] {
@@ -68,6 +72,7 @@ impl Score {
             Self::Instrument(v) => v.tags(),
             Self::Recording(v) => v.tags(),
             Self::Preset(v) => v.tags(),
+            Self::Arrangement(v) => v.tags(),
         }
     }
     pub(crate) fn decode<'de, D: Deserializer<'de>>(
@@ -116,6 +121,11 @@ impl Score {
                 .prepare(limits)
                 .map(Self::Preset)
                 .map_err(serde::de::Error::custom),
+            ScoreDefinition::Arrangement(v) => v
+                .prepare(limits)
+                .map(Box::new)
+                .map(Self::Arrangement)
+                .map_err(serde::de::Error::custom),
         }
     }
 }
@@ -138,6 +148,7 @@ impl Serialize for Score {
             Self::Instrument(v) => v.serialize(s),
             Self::Recording(v) => v.serialize(s),
             Self::Preset(v) => v.serialize(s),
+            Self::Arrangement(v) => v.serialize(s),
         }
     }
 }
@@ -155,4 +166,5 @@ enum ScoreDefinition {
     Instrument(SampleScoreWire),
     Recording(RecordingScoreWire),
     Preset(PresetScoreWire),
+    Arrangement(Box<ArrangementScoreWire<serde_json::Value>>),
 }

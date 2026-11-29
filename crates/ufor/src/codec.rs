@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::arrangement::ArrangementScore;
 use crate::automation::Automation;
 use crate::automation::placement::ControlClip;
 use crate::control::tempo::TempoMap;
@@ -562,6 +563,11 @@ pub fn parse_score(text: &str, format: Format, limits: PreparationLimits) -> Res
                 .map(Box::new)
                 .map(Score::Instrument)
         }
+        Format::Json if document["kind"] == "arrangement" => {
+            ArrangementScore::decode_json(text, limits)
+                .map(Box::new)
+                .map(Score::Arrangement)
+        }
         Format::Json => {
             let mut decoder = serde_json::Deserializer::from_str(text);
             let value =
@@ -597,6 +603,9 @@ pub fn score_text(value: &Score, format: Format) -> Result<String, Error> {
         }
         (Format::Toml, Score::Instrument(instrument)) => {
             return write(&instrument.to_toml()?, format);
+        }
+        (Format::Toml, Score::Arrangement(arrangement)) => {
+            return write(&arrangement.to_toml()?, format);
         }
         _ => (),
     }
@@ -638,6 +647,46 @@ pub fn parse_value(text: &str, format: Format) -> Result<Value, Error> {
         }
     }
     Ok(value)
+}
+
+pub(crate) fn toml_value(value: Value, arguments: bool) -> Result<toml::Value, Error> {
+    Ok(match value {
+        Value::Null => {
+            return Err(Error::Invalid(
+                "TOML cannot represent null here; use JSON".into(),
+            ));
+        }
+        Value::Bool(value) => toml::Value::Boolean(value),
+        Value::String(value) => toml::Value::String(value),
+        Value::Number(value) => {
+            if let Some(integer) = value.as_i64() {
+                toml::Value::Integer(integer)
+            } else if value.is_f64() {
+                toml::Value::Float(value.as_f64().ok_or(Error::ArithmeticRange)?)
+            } else {
+                return Err(Error::Invalid(
+                    "TOML cannot represent this integer; use JSON".into(),
+                ));
+            }
+        }
+        Value::Array(values) => toml::Value::Array(
+            values
+                .into_iter()
+                .map(|value| toml_value(value, arguments))
+                .collect::<Result<_, _>>()?,
+        ),
+        Value::Object(values) => {
+            let mut table = toml::Table::new();
+            for (key, value) in values {
+                if !arguments && value.is_null() {
+                    continue;
+                }
+                let value = toml_value(value, arguments || key == "arguments")?;
+                table.insert(key, value);
+            }
+            toml::Value::Table(table)
+        }
+    })
 }
 
 fn write<T: Serialize>(value: &T, format: Format) -> Result<String, Error> {

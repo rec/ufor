@@ -288,7 +288,7 @@ impl SampleInstrumentScore {
                 }
             }
         }
-        toml_value(value, false)
+        crate::codec::toml_value(value, false)
     }
 }
 
@@ -459,38 +459,4 @@ fn invalid(message: impl Into<String>) -> Error {
 
 fn sample_score_kind() -> String {
     "instrument".into()
-}
-
-fn toml_value(value: Value, arguments: bool) -> Result<toml::Value, Error> {
-    Ok(match value {
-        Value::Null => return Err(invalid("TOML cannot represent null here; use JSON")),
-        Value::Bool(value) => toml::Value::Boolean(value),
-        Value::String(value) => toml::Value::String(value),
-        Value::Number(value) => {
-            if let Some(integer) = value.as_i64() {
-                toml::Value::Integer(integer)
-            } else if value.is_f64() {
-                toml::Value::Float(value.as_f64().ok_or(Error::ArithmeticRange)?)
-            } else {
-                return Err(invalid("TOML cannot represent this integer; use JSON"));
-            }
-        }
-        Value::Array(values) => toml::Value::Array(
-            values
-                .into_iter()
-                .map(|value| toml_value(value, arguments))
-                .collect::<Result<_, _>>()?,
-        ),
-        Value::Object(values) => {
-            let mut table = toml::Table::new();
-            for (key, value) in values {
-                if !arguments && value.is_null() {
-                    continue;
-                }
-                let value = toml_value(value, arguments || key == "arguments")?;
-                table.insert(key, value);
-            }
-            toml::Value::Table(table)
-        }
-    })
 }
