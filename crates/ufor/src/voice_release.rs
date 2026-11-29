@@ -1,6 +1,7 @@
 //! Physical key release and per-part sustain transitions for semantic traces.
 
 use crate::control::Polarity;
+use crate::instrument_trace::ActiveTrigger;
 use crate::samples::controls::ControlDeclaration;
 use crate::{error::Error, identifier::Identifier, samples::eligibility::Trigger};
 use serde::{Deserialize, Serialize};
@@ -61,13 +62,13 @@ fn half() -> f64 {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReleaseRequest {
-    triggers: Vec<ActiveTrigger>,
-    event: Event,
+    triggers: Vec<ReleaseTrigger>,
+    event: ReleaseEvent,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ActiveTrigger {
+struct ReleaseTrigger {
     part: Identifier,
     trigger_id: Identifier,
     #[serde(default)]
@@ -78,7 +79,7 @@ struct ActiveTrigger {
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum Event {
+pub enum ReleaseEvent {
     KeyRelease {
         part: Identifier,
         trigger_id: Identifier,
@@ -104,15 +105,40 @@ pub struct ReleasePlan {
 
 impl ReleaseRequest {
     pub fn plan(&self) -> Result<ReleasePlan, Error> {
-        match &self.event {
-            Event::KeyRelease {
+        self.event
+            .plan_with(self.triggers.iter().map(|trigger| TriggerStatus {
+                part: &trigger.part,
+                trigger_id: &trigger.trigger_id,
+                physically_released: trigger.physically_released,
+                logical_released: trigger.logical_released,
+            }))
+    }
+}
+
+impl ReleaseEvent {
+    /// Plan a release directly against ordered lifecycle state.
+    pub fn plan(&self, triggers: &[ActiveTrigger]) -> Result<ReleasePlan, Error> {
+        self.plan_with(triggers.iter().map(|trigger| TriggerStatus {
+            part: &trigger.part,
+            trigger_id: &trigger.trigger_id,
+            physically_released: trigger.physically_released,
+            logical_released: trigger.logical_released,
+        }))
+    }
+
+    fn plan_with<'a>(
+        &self,
+        triggers: impl Iterator<Item = TriggerStatus<'a>>,
+    ) -> Result<ReleasePlan, Error> {
+        match self {
+            Self::KeyRelease {
                 part,
                 trigger_id,
                 sustain_pressed,
             } => {
-                let active = self.triggers.iter().enumerate().find(|(_, trigger)| {
-                    &trigger.part == part && &trigger.trigger_id == trigger_id
-                });
+                let active = triggers
+                    .enumerate()
+                    .find(|(_, trigger)| trigger.part == part && trigger.trigger_id == trigger_id);
                 let Some((index, trigger)) = active else {
                     return Ok(ReleasePlan {
                         unknown_release: true,
@@ -132,7 +158,7 @@ impl ReleaseRequest {
                     ..ReleasePlan::default()
                 })
             }
-            Event::PedalChange {
+            Self::PedalChange {
                 part,
                 was_pressed,
                 value,
@@ -153,12 +179,10 @@ impl ReleaseRequest {
                         plan.sustain_trigger = Some(Trigger::SustainPress);
                     } else {
                         plan.sustain_trigger = Some(Trigger::SustainRelease);
-                        plan.logical_indices = self
-                            .triggers
-                            .iter()
+                        plan.logical_indices = triggers
                             .enumerate()
                             .filter_map(|(i, trigger)| {
-                                (&trigger.part == part
+                                (trigger.part == part
                                     && trigger.physically_released
                                     && !trigger.logical_released)
                                     .then_some(i)
@@ -170,4 +194,11 @@ impl ReleaseRequest {
             }
         }
     }
+}
+
+struct TriggerStatus<'a> {
+    part: &'a Identifier,
+    trigger_id: &'a Identifier,
+    physically_released: bool,
+    logical_released: bool,
 }
