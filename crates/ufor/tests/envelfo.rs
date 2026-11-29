@@ -1,8 +1,10 @@
 //! Preparation foundations for the shared generator-definition contract.
 use serde_json::{Value, json};
 use ufor::codec::{self, Format};
+use ufor::envelfo::lfo_block::{self, Anchor};
 use ufor::envelfo::{Body, ExponentialApproach, Generator, quantize_value};
 use ufor::envelfo::{PreparationLimits, preparation_records};
+use ufor::number::Rational;
 use ufor::quantity::exact;
 
 fn cases() -> Value {
@@ -10,6 +12,31 @@ fn cases() -> Value {
         "../../../conformance/envelfo-definitions.json"
     ))
     .unwrap()
+}
+
+#[test]
+fn fast_lfo_wraps_exactly_at_large_frame_coordinates() {
+    let generator = codec::parse_generator(
+        r#"{"kind":"lfo","shape":"square","rate":"144001/3","duty_cycle":"1/3"}"#,
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let Body::Lfo(definition) = generator.body() else {
+        panic!("expected LFO");
+    };
+    let start = (1_i64 << 53) + 37;
+    let anchor = Anchor {
+        at: 0.into(),
+        coordinate: 0.into(),
+        age: 0.into(),
+        rate: Rational::new(144_001, 3).unwrap(),
+    };
+    let frames = lfo_block::sample(definition, anchor, start, 48_000, 48_000, 1).unwrap();
+    for (offset, actual) in frames.into_iter().enumerate() {
+        let phase = (start + offset as i64).rem_euclid(144_000);
+        assert_eq!(actual, [if phase < 48_000 { 1.0 } else { -1.0 }, 1.0]);
+    }
 }
 
 #[test]
