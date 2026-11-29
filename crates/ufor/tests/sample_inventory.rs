@@ -1,7 +1,10 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use ufor::codec::{Format, parse_sample_inventory, parse_sample_score_inventory};
+use ufor::codec::{
+    Format, parse_sample_inventory, parse_sample_score_inventory, parse_score, score_text,
+};
 use ufor::envelfo::PreparationLimits;
+use ufor::score::Score;
 
 const INVENTORY: &str = r#"{
     "timebases": [
@@ -155,6 +158,57 @@ fn authored_sampler_score_checks_finite_sources_and_port_connections() {
             .unwrap();
         assert!(err.to_string().contains(expected), "{err}");
     }
+}
+
+#[test]
+fn versioned_sampler_score_round_trips_through_the_common_codec() {
+    let limits = PreparationLimits::default();
+    let source = include_str!("../../../conformance/instrument.json");
+    let score = parse_score(source, Format::Json, limits).unwrap();
+    assert_eq!(score.name(), "glass");
+    for format in [Format::Json, Format::Toml] {
+        let text = score_text(&score, format).unwrap();
+        let restored = parse_score(&text, format, limits).unwrap();
+        let Score::Instrument(sampler) = restored else {
+            panic!("expected a sampler");
+        };
+        assert_eq!(sampler.name(), "glass");
+        assert!(sampler.slots().settings().values().next().is_some());
+        let decoded = BTreeMap::from([("asset-1".into(), vec![44100, 1])]);
+        let (output, rates) = sampler.inventory().integer_rates(&decoded).unwrap();
+        assert_eq!(output, 48000);
+        assert_eq!(rates["asset-1"], 44100);
+        let restored = score_text(&Score::Instrument(sampler), Format::Json).unwrap();
+        let value: Value = serde_json::from_str(&restored).unwrap();
+        assert_eq!(value["assets"][0]["location"]["path"], "audio/glass.wav");
+        assert_eq!(value["assets"][0]["content"]["byte_length"], 88244);
+    }
+}
+
+#[test]
+fn versioned_sampler_json_keeps_generator_order_and_full_play_count() {
+    let source = include_str!("../../../conformance/instrument.json");
+    let mut value: Value = serde_json::from_str(source).unwrap();
+    let slot = &mut value["body"]["slots"][0];
+    slot["playback"] = json!({"mode":"one_shot","play_count":"wide-count"});
+    slot["envelfos"] = serde_json::from_str(
+        r#"{"z-held":{"kind":"envelope","segments":[{}]},"a-held":{"kind":"envelope","segments":[{}]}}"#,
+    ).unwrap();
+    let limits = PreparationLimits::default();
+    let source = value
+        .to_string()
+        .replace("\"wide-count\"", "18446744073709551616");
+    let score = parse_score(&source, Format::Json, limits).unwrap();
+    let restored = score_text(&score, Format::Json).unwrap();
+    assert!(restored.contains("18446744073709551616"));
+    assert!(restored.find("z-held").unwrap() < restored.find("a-held").unwrap());
+    assert!(
+        score_text(&score, Format::Toml)
+            .unwrap_err()
+            .to_string()
+            .contains("use JSON")
+    );
+    assert_eq!(parse_score(&restored, Format::Json, limits).unwrap(), score);
 }
 
 fn sample_score() -> Value {
