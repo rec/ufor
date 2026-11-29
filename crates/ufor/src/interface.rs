@@ -4,6 +4,20 @@ use crate::{error::Error, identifier::Identifier, modulation::Target, quantity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputSelection {
+    pub part: Identifier,
+    pub output: Identifier,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct InputSelection {
+    pub part: Identifier,
+    pub input: Identifier,
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum ParameterValue {

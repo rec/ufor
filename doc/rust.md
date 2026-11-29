@@ -24,7 +24,7 @@ declarations.
 | `recording` | JSON/TOML recording score, native capture extents, gaps and discontinuities, and public stream exports |
 | `performance_binding` | JSON/TOML score, MIDI channel assignments, and contextual preparation against supplied controls and resolved tunings |
 | `preset` | JSON/TOML score and application to resolved sampler and EnveLFO parameter contracts |
-| `arrangement` | `parse_control_clip` prepares automation placement and exact source requests |
+| `arrangement` | JSON/TOML score, local part and mixer graphs, public port contracts, and control clip placement |
 | `animation` | Standalone envelope curves and LFO definitions |
 | `arpeggiator`, `binding`, `broadcast`, `fixture`, `slideshow` | Python score models |
 
@@ -43,6 +43,13 @@ public parameter defaults, and applies the preset's name, title, and tags.
 Sampler exports honor both the internal modulation range and the export's
 own restrictions. Metadata-only presets can alias any resolved score.
 Reference resolution and integrity checks belong to the caller.
+
+Arrangement scores validate local part references, clip extents, track and
+bus layouts, route and connection cycles, public ports, and render
+destinations. Rust keeps relative score references and supports inline scores
+for the kinds in the Rust codec. Inline JSON samplers retain exact play
+counts. Hosts resolve referenced scores and check child port compatibility
+before rendering.
 
 `codec::parse_yamaha_patch` and `codec::yamaha_patch_text` read and write the
 hexadecimal edit buffers used by DX7, TX81Z, and WT11 voice declarations.
