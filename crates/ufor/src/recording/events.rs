@@ -17,6 +17,13 @@ pub struct EventTrack {
 }
 
 impl EventTrack {
+    pub(super) fn exported_event(&self) -> Option<(&Identifier, EventKind)> {
+        if self.event_schema != EventSchema::RecsEvents {
+            return None;
+        }
+        Some((self.timebase.as_ref()?, self.event_kind?))
+    }
+
     pub(super) fn validate(&self) -> Result<(), Error> {
         if self.source_id.is_empty() {
             return Err(invalid("event source ID must be nonempty"));

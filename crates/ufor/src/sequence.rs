@@ -156,6 +156,16 @@ pub struct EventStream {
     pub kinds: Vec<EventKind>,
 }
 
+impl EventStream {
+    pub(crate) fn single(timebase: Identifier, kind: EventKind) -> Self {
+        Self {
+            family: EventFamily::Event,
+            timebase,
+            kinds: vec![kind],
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum EventFamily {
