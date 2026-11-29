@@ -1,6 +1,24 @@
 use crate::{error::Error, identifier::Identifier};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+pub(crate) fn indexed_execution_order(
+    pending: &mut [usize],
+    successors: &[Vec<usize>],
+) -> Vec<usize> {
+    let mut ready: Vec<_> = (0..pending.len()).filter(|&i| pending[i] == 0).collect();
+    let mut order = Vec::with_capacity(pending.len());
+    while let Some(operator) = ready.pop() {
+        order.push(operator);
+        for &destination in &successors[operator] {
+            pending[destination] -= 1;
+            if pending[destination] == 0 {
+                ready.push(destination);
+            }
+        }
+    }
+    order
+}
+
 pub(crate) fn dependency_order<'a>(
     nodes: impl Iterator<Item = &'a Identifier>,
     edges: impl Iterator<Item = (&'a Identifier, &'a Identifier)>,

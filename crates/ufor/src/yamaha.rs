@@ -1,6 +1,7 @@
 //! Lossless Yamaha edit buffers as stored in synth instrument declarations.
 
 pub mod bulk;
+pub mod dx7;
 pub mod performance;
 pub mod wt11;
 
