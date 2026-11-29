@@ -34,6 +34,12 @@ declarations.
 
 ## Preparation and evaluation APIs
 
+`envelfo::lfo_block::sample` evaluates forward seconds-clock LFO blocks from
+an exact event anchor. It resolves duty and activation boundaries before
+converting to binary64 and supports an event-anchored sine interpolation
+interval. Phase wrapping uses widened intermediate products, keeping the
+returned rational phases within the portable 64-bit range.
+
 `samples::controls::ControlState` represents one linear source-control ramp
 on an exact seconds clock. It starts at the declared or supplied value,
 captures the current value when interrupted, and orders same-time updates by

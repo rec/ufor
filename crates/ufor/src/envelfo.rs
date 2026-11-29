@@ -1,6 +1,7 @@
 //! Portable generator definitions and preparation, without generator execution.
 #![doc = include_str!("../../../doc/rust-envelfo.md")]
 
+pub mod lfo_block;
 mod validation;
 pub(crate) mod wire;
 
