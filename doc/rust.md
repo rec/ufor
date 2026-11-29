@@ -333,6 +333,10 @@ The score exposes typed `assets::Asset` declarations. Rust validates
 contained file paths, full Git commit IDs, encoding names, and encoded-source
 content identity, including nonnegative byte lengths and lowercase SHA-256
 digests. URL parsing and Python identifier validation are still in Python.
+Sampler public parameter exports preserve numeric values and quantity text.
+Rust checks unique parameter names and bindings and the ordering of numeric
+ranges. Active pan and stereo balance also require their authored channel
+layouts and canonical routes, including when a slot inherits its settings.
 
 `codec::parse_sample_score_inventory` prepares the asset inventory directly
 from an authored sampler score in JSON or TOML. It checks the public

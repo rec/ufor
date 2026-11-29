@@ -17,6 +17,7 @@ pub mod expression;
 pub mod fm;
 pub mod identifier;
 mod identifier_ranges;
+pub mod interface;
 pub mod modulation;
 pub mod musical;
 pub mod number;
