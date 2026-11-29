@@ -472,6 +472,33 @@ pub struct FourOperatorGlobals {
     pub breath_eg_bias: u8,
 }
 
+/// Reverb and foot-controller fields from a TX81Z-compatible ACED buffer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FourOperatorAdditionalGlobals {
+    pub reverb_rate: u8,
+    pub foot_pitch: u8,
+    pub foot_amplitude: u8,
+}
+
+impl FourOperatorAdditionalGlobals {
+    pub fn new(data: &[u8]) -> Result<Self, String> {
+        let data = buffer::<23>("TX81Z ACED", data).map_err(|error| error.to_string())?;
+        for (index, (&value, maximum)) in data[20..].iter().zip([7, 99, 99]).enumerate() {
+            if value > maximum {
+                return Err(format!(
+                    "TX81Z ACED parameter {} must be from 0 through {maximum}",
+                    20 + index
+                ));
+            }
+        }
+        Ok(Self {
+            reverb_rate: data[20],
+            foot_pitch: data[21],
+            foot_amplitude: data[22],
+        })
+    }
+}
+
 impl FourOperatorGlobals {
     pub fn new(patch: &[u8], model: FourOperatorModel) -> Result<Self, String> {
         let (name, bias_max) = match model {

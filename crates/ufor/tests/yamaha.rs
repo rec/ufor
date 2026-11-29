@@ -6,7 +6,32 @@ use ufor::envelfo::PreparationLimits;
 use ufor::score::Score;
 use ufor::synth::VoiceSource;
 use ufor::yamaha::dx7::algorithm;
-use ufor::yamaha::{FourOperatorGlobals, FourOperatorModel};
+use ufor::yamaha::{FourOperatorAdditionalGlobals, FourOperatorGlobals, FourOperatorModel};
+
+#[test]
+fn decodes_aced_reverb_and_foot_assignments() {
+    let mut data = [0; 23];
+    data[20..].copy_from_slice(&[7, 99, 81]);
+    assert_eq!(
+        FourOperatorAdditionalGlobals::new(&data),
+        Ok(FourOperatorAdditionalGlobals {
+            reverb_rate: 7,
+            foot_pitch: 99,
+            foot_amplitude: 81,
+        })
+    );
+    data[20] = 8;
+    data[22] = 100;
+    assert_eq!(
+        FourOperatorAdditionalGlobals::new(&data).unwrap_err(),
+        "TX81Z ACED parameter 20 must be from 0 through 7"
+    );
+    data[20] = 7;
+    assert_eq!(
+        FourOperatorAdditionalGlobals::new(&data).unwrap_err(),
+        "TX81Z ACED parameter 22 must be from 0 through 99"
+    );
+}
 
 #[test]
 fn validates_tx81z_and_wt11_global_parameter_domains() {
