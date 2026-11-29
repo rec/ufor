@@ -13,7 +13,7 @@ use crate::number::Rational;
 use crate::quantity::finite;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -624,6 +624,50 @@ impl Patch {
     }
     pub fn signal_ranges(&self) -> &[(Identifier, (f64, f64))] {
         &self.signal_ranges
+    }
+
+    /// Return the literal generators needed by selected outputs and all event wiring,
+    /// in child declaration order.
+    pub fn generator_dependencies(
+        &self,
+        outputs: &[&Identifier],
+    ) -> Result<Vec<&Identifier>, Error> {
+        let output_nodes: BTreeMap<_, _> = self.outputs.iter().map(|(n, v)| (n, v)).collect();
+        let mut pending = Vec::new();
+        for output in outputs {
+            let name = output_nodes.get(output).ok_or_else(|| {
+                Error::Invalid(format!("unknown patch output: {}", output.as_str()))
+            })?;
+            pending.push(name.as_str());
+        }
+        for source in self
+            .event_outputs
+            .iter()
+            .map(|(_, source)| source.as_str())
+            .chain(self.events.iter().map(PatchEventConnection::source))
+        {
+            pending.push(source.split_once('.').expect("validated event port").0);
+        }
+        for event in &self.events {
+            pending.push(event.target().as_str());
+        }
+        let nodes: BTreeMap<_, _> = self.envelfos.iter().map(|(n, b)| (n.as_str(), b)).collect();
+        let mut visited = BTreeSet::new();
+        while let Some(name) = pending.pop() {
+            if visited.insert(name)
+                && let PatchNode::Signal(node) = nodes[name]
+            {
+                pending.extend(node.inputs().iter().map(Identifier::as_str));
+            }
+        }
+        Ok(self
+            .envelfos
+            .iter()
+            .filter_map(|(name, body)| {
+                (visited.contains(name.as_str()) && matches!(body, PatchNode::Generator(_)))
+                    .then_some(name)
+            })
+            .collect())
     }
 }
 

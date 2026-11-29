@@ -149,6 +149,12 @@ Serde map visitors for generator maps. Named adapters decode the original text
 after budget checks, rather than reusing a sorted generic JSON map. TOML also
 requires its parser's `preserve_order` feature to retain declared table order.
 
+`Patch.generator_dependencies` in Python and `Patch::generator_dependencies`
+in Rust return the literal generator children required by the selected signal
+outputs, internal event connections, and exported event ports. They follow
+transitive signal inputs, return shared children once in child declaration
+order, and reject unknown signal output names.
+
 Current Python signal ranges conservatively give ordinary generators [-1,1],
 except unipolar Envelope [0,1]. In particular, SampleHold's narrower declared
 range does not currently narrow Patch range propagation. Preserve this existing

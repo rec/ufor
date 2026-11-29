@@ -225,6 +225,17 @@ def test_generator_definitions_and_interchange(case: dict[str, object]) -> None:
                 else []
             )
             assert all(positions[i] < positions[name] for i in inputs)
+    if 'dependencies' in case:
+        assert isinstance(value, envelfo.Patch)
+        for selection in case['dependencies']:
+            if selection.get('rejected'):
+                with pytest.raises(ValueError, match='unknown patch output'):
+                    value.generator_dependencies(selection['outputs'])
+            else:
+                assert (
+                    value.generator_dependencies(selection['outputs'])
+                    == selection['expected']
+                )
     if 'output_order' in case:
         assert isinstance(value, envelfo.Patch)
         assert list(value.outputs) == case['output_order']

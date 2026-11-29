@@ -1,6 +1,6 @@
 """Portable definitions for reusable control envelfos."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from enum import StrEnum, auto
 from fractions import Fraction
 from functools import cached_property
@@ -662,8 +662,8 @@ class Patch(EnveLFO):
     events: list[PatchEventConnection] = Field(default_factory=list)
 
     @cached_property
-    def signal_order(self) -> list[str]:
-        graph = {
+    def _signal_inputs(self) -> dict[str, list[str]]:
+        return {
             n: b.inputs
             if isinstance(b, (Sum, Product))
             else [b.input]
@@ -671,12 +671,38 @@ class Patch(EnveLFO):
             else []
             for n, b in self.envelfos.items()
         }
+
+    @cached_property
+    def signal_order(self) -> list[str]:
+        graph = self._signal_inputs
         if any(i not in graph for d in graph.values() for i in d):
             raise ValueError('patch signal input references an unknown child')
         try:
             return list(TopologicalSorter(graph).static_order())
         except CycleError:
             raise ValueError('patch signal dependencies contain a cycle') from None
+
+    def generator_dependencies(self, outputs: Iterable[str]) -> list[str]:
+        """Return literal generators needed by selected outputs and all event wiring."""
+        pending = []
+        for output in outputs:
+            if output not in self.outputs:
+                raise ValueError(f'unknown patch output: {output}')
+            pending.append(self.outputs[output])
+        pending.extend(s.partition('.')[0] for s in self.event_outputs.values())
+        for event in self.events:
+            pending.extend((event.source.partition('.')[0], event.target))
+        visited: set[str] = set()
+        while pending:
+            name = pending.pop()
+            if name not in visited:
+                visited.add(name)
+                pending.extend(self._signal_inputs[name])
+        return [
+            n
+            for n, b in self.envelfos.items()
+            if n in visited and isinstance(b, (LFO, Envelope, Stages, SampleHold))
+        ]
 
     @cached_property
     def signal_ranges(self) -> dict[str, tuple[float, float]]:
