@@ -186,6 +186,8 @@ discriminator and edit buffers within an authored voice.
 each model's front-panel order, retaining raw flag values.
 `FourOperatorGlobals` validates and decodes TX81Z and WT11 VCED globals,
 including each model's breath pitch-bias range.
+`FourOperatorAdditionalGlobals` exposes the ACED reverb rate and foot
+controller pitch and amplitude depths.
 `yamaha::dx7::algorithm` exposes the 32 DX7 topologies in front-panel order,
 including carriers, delayed feedback and current-sample operator order.
 `yamaha::Wt11Voice` exposes validated pitch-envelope and aftertouch fields.
