@@ -39,10 +39,7 @@ impl Patch {
     }
 
     pub fn wt11(patch: &[u8], additional: &[u8], additional2: &[u8]) -> Result<Self, Error> {
-        Ok(Self::Wt11(Wt11Voice {
-            data: four_operator_data(["WT11 VCED", "WT11 ACED"], patch, additional)?,
-            additional2: buffer("WT11 ACED2", additional2)?,
-        }))
+        Wt11Voice::new(patch, additional, additional2).map(Self::Wt11)
     }
 
     /// Return the first invalid decoded parameter, even when the dump can be stored.
@@ -166,6 +163,13 @@ pub struct Wt11Voice {
 }
 
 impl Wt11Voice {
+    pub fn new(patch: &[u8], additional: &[u8], additional2: &[u8]) -> Result<Self, Error> {
+        Ok(Self {
+            data: four_operator_data(["WT11 VCED", "WT11 ACED"], patch, additional)?,
+            additional2: buffer("WT11 ACED2", additional2)?,
+        })
+    }
+
     pub fn data(&self) -> &[u8; 93] {
         &self.data.patch
     }
@@ -178,7 +182,54 @@ impl Wt11Voice {
         &self.additional2
     }
 
-    fn parameter_diagnostic(&self) -> Option<String> {
+    /// Copy the voice and additional buffers in TX81Z operator order.
+    /// The global fields retain their WT11 meanings and values.
+    pub fn tx81z_operator_order(&self) -> ([u8; 93], [u8; 23]) {
+        let mut voice = self.data.patch;
+        let mut additional = self.data.additional;
+        for (target, source) in TX81Z_ORDER.into_iter().zip(WT11_ORDER) {
+            let target_voice = target * 13;
+            let source_voice = source * 13;
+            voice[target_voice..target_voice + 13]
+                .copy_from_slice(&self.data.patch[source_voice..source_voice + 13]);
+            let target_additional = target * 5;
+            let source_additional = source * 5;
+            additional[target_additional..target_additional + 5]
+                .copy_from_slice(&self.data.additional[source_additional..source_additional + 5]);
+        }
+        (voice, additional)
+    }
+
+    /// Three rates and three levels in wire order. Level 50 is the pitch center.
+    pub fn pitch_envelope(&self) -> Result<Wt11PitchEnvelope, &'static str> {
+        let [rate1, rate2, rate3, level1, level2, level3] = self.data.patch[87..93]
+            .try_into()
+            .expect("WT11 pitch envelope size");
+        if [rate1, rate2, rate3, level1, level2, level3]
+            .into_iter()
+            .any(|value| value > 99)
+        {
+            return Err("WT11 pitch envelope has a rate or level outside 0 through 99");
+        }
+        Ok(Wt11PitchEnvelope {
+            rates: [rate1, rate2, rate3],
+            levels: [level1, level2, level3],
+        })
+    }
+
+    pub fn aftertouch(&self) -> Result<Wt11Aftertouch, String> {
+        if let Some(field) = outside(&self.additional2, WT11_AFTERTOUCH) {
+            return Err(format!("WT11 aftertouch has invalid {field}"));
+        }
+        Ok(Wt11Aftertouch {
+            pitch: self.additional2[0],
+            amplitude: self.additional2[1],
+            pitch_bias: self.additional2[2],
+            eg_bias: self.additional2[3],
+        })
+    }
+
+    pub fn parameter_diagnostic(&self) -> Option<String> {
         let data = &self.data.patch;
         if data[52] > 7 || data[53] > 7 {
             return Some("WT11 algorithm or feedback is outside 0 through 7".into());
@@ -189,16 +240,27 @@ impl Wt11Voice {
         if data[75] > 100 {
             return Some("WT11 breath pitch bias is outside 0 through 100".into());
         }
-        if data[87..93].iter().any(|&value| value > 99) {
-            return Some("WT11 pitch envelope has a rate or level outside 0 through 99".into());
+        if let Err(diagnostic) = self.pitch_envelope() {
+            return Some(diagnostic.into());
         }
         self.data
             .additional_diagnostic("WT11", WT11_ORDER)
-            .or_else(|| {
-                outside(&self.additional2, WT11_AFTERTOUCH)
-                    .map(|field| format!("WT11 aftertouch has invalid {field}"))
-            })
+            .or_else(|| self.aftertouch().err())
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Wt11PitchEnvelope {
+    pub rates: [u8; 3],
+    pub levels: [u8; 3],
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Wt11Aftertouch {
+    pub pitch: u8,
+    pub amplitude: u8,
+    pub pitch_bias: u8,
+    pub eg_bias: u8,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

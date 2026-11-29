@@ -181,6 +181,9 @@ bytes. `yamaha::Patch::parameter_diagnostic` reports invalid decoded parameters
 in front-panel operator order. Structurally valid buffers retain their raw
 bytes even when they have a diagnostic. The patch codec covers the Yamaha
 discriminator and edit buffers within an authored voice.
+`yamaha::Wt11Voice` exposes validated pitch-envelope and aftertouch fields.
+It can also copy the VCED and ACED operator blocks into TX81Z order while
+retaining the WT11 global fields and original edit buffers.
 
 `yamaha::bulk::parse` inspects DX7, TX81Z, and WT11 dumps. It reports bulk
 format and checksum diagnostics independently of parameter validity. Each
