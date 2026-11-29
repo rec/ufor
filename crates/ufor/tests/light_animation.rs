@@ -2,9 +2,10 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::{
     codec::{Format, parse_score, parse_value, score_text},
-    envelfo::PreparationLimits,
+    envelfo::{PreparationLimits, ScoreReference},
+    error::Error,
     identifier::Identifier,
-    interface::{OutputSelection, PartScore},
+    interface::{OutputSelection, ParameterValue, PartScore},
     light_animation::{
         ControlCurve,
         operation::{Composition, Operation, Seconds, cue_weights},
@@ -13,24 +14,20 @@ use ufor::{
     lights::{Layout, Wiring},
     number::Rational,
     score::Score,
+    time::TickRange,
 };
 
 const BRIGHTNESS: &str = include_str!("../../../conformance/lights/brightness.toml");
 const MAIN: &str = include_str!("../../../conformance/lights/main.toml");
 const MIRROR: &str = include_str!("../../../conformance/lights/mirror.toml");
 const RIPPLES: &str = include_str!("../../../conformance/lights/ripples.toml");
+const AURORA: &str = include_str!("../../../conformance/lights/aurora.toml");
+const LIMBS: &str = include_str!("../../../conformance/lights/limbs.toml");
 
 #[test]
 fn shared_animation_scores_round_trip_with_typed_effects_and_controls() {
     let limits = PreparationLimits::default();
-    for fixture in [
-        BRIGHTNESS,
-        MAIN,
-        MIRROR,
-        RIPPLES,
-        include_str!("../../../conformance/lights/aurora.toml"),
-        include_str!("../../../conformance/lights/limbs.toml"),
-    ] {
+    for fixture in [BRIGHTNESS, MAIN, MIRROR, RIPPLES, AURORA, LIMBS] {
         let score = parse_score(fixture, Format::Toml, limits).unwrap();
         assert!(matches!(score, Score::Animation(_)));
         for format in [Format::Json, Format::Toml] {
@@ -55,6 +52,197 @@ fn shared_animation_scores_round_trip_with_typed_effects_and_controls() {
         brightness.body().operation_at(half, &overrides).unwrap(),
         Operation::Composition(Composition::Gain { amount: 0.75, .. })
     ));
+}
+
+#[test]
+fn mirrored_cues_resolve_native_extents_pre_roll_and_public_parameters() {
+    let scores = animation_fixtures();
+    let Score::Animation(brightness) = &scores["brightness.toml"] else {
+        panic!("expected animation")
+    };
+    let resolve = |_: &str, reference: &ScoreReference| resolve_fixture(&scores, reference);
+    let prepared = brightness
+        .resolve_streams("brightness.toml", PreparationLimits::default(), resolve)
+        .unwrap();
+    let light = &brightness.output().name;
+    assert_eq!(prepared.extent(&[], light).unwrap(), (0, Some(200)));
+    let windows = prepared
+        .evaluation_windows(TickRange::new(90, 100).unwrap())
+        .unwrap();
+    for (path, start, end) in [
+        ("root", 90, 100),
+        ("root/main", 0, 100),
+        ("root/main/aurora", 0, 20),
+        ("root/main/limbs/ripples", 0, 100),
+        ("root/main/limbs/mirror/ripples", 0, 100),
+    ] {
+        assert_eq!(
+            windows[&(path.into(), light.clone())],
+            TickRange::new(start, end).unwrap()
+        );
+    }
+    assert!(
+        prepared
+            .evaluation_windows(TickRange::new(199, 201).unwrap())
+            .is_err()
+    );
+    let Score::Animation(main) = &scores["main.toml"] else {
+        panic!("expected animation")
+    };
+    let prepared_cues = main
+        .resolve_streams("main.toml", PreparationLimits::default(), resolve)
+        .unwrap();
+    let late = prepared_cues
+        .evaluation_windows(TickRange::new(130, 140).unwrap())
+        .unwrap();
+    assert!(!late.keys().any(|(path, _)| path.starts_with("root/limbs")));
+
+    let name = Identifier::new("brightness".into()).unwrap();
+    let contract = prepared.parameter_contract(&[], &name).unwrap();
+    assert_eq!(
+        (contract.minimum, contract.maximum, contract.default),
+        (0.0, 2.0, 1.0)
+    );
+    let configured = prepared
+        .configure_parameters(&BTreeMap::from([(
+            name.clone(),
+            ParameterValue::Number(2.0),
+        )]))
+        .unwrap();
+    assert_eq!(configured["root"][&name], 2.0);
+    assert!(matches!(
+        brightness.resolve_streams(
+            "brightness.toml",
+            PreparationLimits::new(6).unwrap(),
+            resolve
+        ),
+        Err(Error::Limit("resolved animation parts"))
+    ));
+}
+
+#[test]
+fn animation_and_arrangement_share_resolved_forwarding_and_parameter_inheritance() {
+    let scores = animation_fixtures();
+    let mut document = fixture(BRIGHTNESS);
+    document["parameters"] = json!([{
+        "name":"level", "binding":{"name":"main","parameter":"brightness"}, "maximum":1.75
+    }]);
+    document["body"] = json!({
+        "operation":{"effect":"reverse", "source":selection("main")},
+        "parts":[{"name":"main", "score":{"path":"brightness.toml"},"parameters":{"brightness":1.25}}]
+    });
+    let Score::Animation(animation) = parse(&document).unwrap() else {
+        panic!("expected animation")
+    };
+    let resolve = |_: &str, reference: &ScoreReference| resolve_fixture(&scores, reference);
+    let prepared = animation
+        .resolve_streams("parent.toml", PreparationLimits::default(), resolve)
+        .unwrap();
+    let level = Identifier::new("level".into()).unwrap();
+    let brightness = Identifier::new("brightness".into()).unwrap();
+    let contract = prepared.parameter_contract(&[], &level).unwrap();
+    assert_eq!((contract.maximum, contract.default), (1.75, 1.25));
+    let configured = prepared
+        .configure_parameters(&BTreeMap::from([(level, ParameterValue::Number(1.5))]))
+        .unwrap();
+    assert_eq!(configured["root/main"][&brightness], 1.5);
+
+    document["kind"] = json!("arrangement");
+    document["outputs"][0]["binding"] = json!(selection("main"));
+    document["body"]
+        .as_object_mut()
+        .unwrap()
+        .remove("operation");
+    document["body"]["timebase"] = json!("frames");
+    document["body"]["media_types"] = json!(["light"]);
+    let Score::Arrangement(arrangement) = parse(&document).unwrap() else {
+        panic!("expected arrangement")
+    };
+    let prepared = arrangement
+        .resolve_streams("parent.toml", PreparationLimits::default(), resolve)
+        .unwrap();
+    let window = TickRange::new(90, 100).unwrap();
+    let windows = prepared.evaluation_windows(window, None).unwrap();
+    assert_eq!(
+        windows[&("root/main".into(), animation.output().name.clone())],
+        window
+    );
+    assert_eq!(
+        windows[&(
+            "root/main/main/aurora".into(),
+            animation.output().name.clone()
+        )],
+        TickRange::new(0, 20).unwrap()
+    );
+    assert!(prepared.performance_trace(window, None).unwrap().is_empty());
+}
+
+#[test]
+fn resolution_checks_light_rates_layouts_and_finite_cue_sources() {
+    let Score::Animation(mirror) = parse(&fixture(MIRROR)).unwrap() else {
+        panic!("expected animation")
+    };
+    let mut child = fixture(RIPPLES);
+    child["timebases"][0]["rate"] = json!({"numerator":40,"denominator":2});
+    let equivalent = parse(&child).unwrap();
+    assert!(
+        mirror
+            .resolve_streams("mirror", PreparationLimits::default(), |_, _| Ok((
+                "ripples",
+                &equivalent
+            )))
+            .is_ok()
+    );
+    child["timebases"][0]["rate"] = json!({"numerator":40,"denominator":1});
+    let wrong_rate = parse(&child).unwrap();
+    let error = mirror
+        .resolve_streams("mirror", PreparationLimits::default(), |_, _| {
+            Ok(("ripples", &wrong_rate))
+        })
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("share the logical update rate"));
+    child["timebases"][0]["rate"] = json!({"numerator":20,"denominator":1});
+    child["outputs"][0]["stream"]["layout"]["lights"][0]["position"] = json!([42.0]);
+    let wrong_layout = parse(&child).unwrap();
+    let error = mirror
+        .resolve_streams("mirror", PreparationLimits::default(), |_, _| {
+            Ok(("ripples", &wrong_layout))
+        })
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("light layouts must match"));
+
+    let mut document = fixture(BRIGHTNESS);
+    document["parameters"] = json!([]);
+    document["body"] = json!({
+        "operation":{"effect":"cues", "cues":[{"source":selection("main"), "start":0, "duration":11}]},
+        "parts":[{"name":"main", "score":{"path":"main.toml"}}]
+    });
+    let Score::Animation(root) = parse(&document).unwrap() else {
+        panic!("expected animation")
+    };
+    let scores = animation_fixtures();
+    let error = root
+        .resolve_streams(
+            "outer.toml",
+            PreparationLimits::default(),
+            |_, reference| resolve_fixture(&scores, reference),
+        )
+        .err()
+        .unwrap();
+    assert!(
+        error
+            .to_string()
+            .contains("cue duration exceeds its source extent")
+    );
+    let cycle = root
+        .resolve_streams("outer.toml", PreparationLimits::default(), |_, _| {
+            Ok(("outer.toml", &scores["main.toml"]))
+        })
+        .err()
+        .unwrap();
+    assert!(cycle.to_string().contains("score reference cycle"));
 }
 
 #[test]
@@ -256,6 +444,30 @@ fn inline_light_parts_remain_typed_across_json_and_toml() {
 
 fn fixture(text: &str) -> Value {
     parse_value(text, Format::Toml).unwrap()
+}
+
+fn animation_fixtures() -> BTreeMap<&'static str, Score> {
+    [
+        ("brightness.toml", BRIGHTNESS),
+        ("main.toml", MAIN),
+        ("mirror.toml", MIRROR),
+        ("ripples.toml", RIPPLES),
+        ("aurora.toml", AURORA),
+        ("limbs.toml", LIMBS),
+    ]
+    .into_iter()
+    .map(|(name, text)| (name, parse(&fixture(text)).unwrap()))
+    .collect()
+}
+
+fn resolve_fixture<'a>(
+    scores: &'a BTreeMap<&'static str, Score>,
+    reference: &ScoreReference,
+) -> Result<(&'a str, &'a Score), Error> {
+    scores
+        .get_key_value(reference.path().unwrap())
+        .map(|(&identity, score)| (identity, score))
+        .ok_or_else(|| Error::Invalid(format!("missing {}", reference.key())))
 }
 
 fn parse(document: &Value) -> Result<Score, ufor::error::Error> {

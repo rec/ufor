@@ -394,7 +394,7 @@ fn validate_cues(cues: &[Cue]) -> Result<(), Error> {
     Ok(())
 }
 
-pub(super) fn logical_tick(seconds: Seconds, rate: Rate) -> Result<i64, Error> {
+pub(crate) fn logical_tick(seconds: Seconds, rate: Rate) -> Result<i64, Error> {
     let ticks = seconds
         .0
         .checked_mul(Rational::new(rate.numerator(), rate.denominator())?)?;

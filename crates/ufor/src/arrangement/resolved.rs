@@ -1,10 +1,12 @@
+mod animation;
 mod parameters;
 mod performance;
+pub use animation::ResolvedAnimation;
 pub use performance::EventDelivery;
 use performance::Instrument;
 
 use super::{
-    ArrangementScore, PartScore, invalid,
+    ArrangementScore, Part, PartScore, invalid,
     ports::{LightStream, MixBinding, OutputBinding, Stream},
 };
 use crate::{
@@ -18,6 +20,7 @@ use crate::{
     identifier::Identifier,
     interface::OutputSelection,
     interface::ParameterContract,
+    light_animation::{AnimationScore, operation::Cue},
     recording::{self, RecordingScore},
     score::Score,
     sequence::EventStream,
@@ -52,14 +55,7 @@ impl ArrangementScore {
         limits: PreparationLimits,
         resolve: impl FnMut(&str, &ScoreReference) -> Result<(&'a str, &'a Score), Error>,
     ) -> Result<ResolvedArrangement<'a>, Error> {
-        let mut context = Resolution {
-            resolve,
-            ancestry: vec![identity],
-            remaining: limits
-                .max_records()
-                .checked_sub(1)
-                .ok_or(Error::Limit("resolved arrangement parts"))?,
-        };
+        let mut context = Resolution::new(resolve, identity, limits, "resolved arrangement parts")?;
         context
             .arrangement(self, identity, "root", 0)
             .map(ResolvedArrangement)
@@ -80,14 +76,24 @@ impl ResolvedArrangement<'_> {
         window: TickRange,
         outputs: Option<&[Identifier]>,
     ) -> Result<BTreeMap<(String, Identifier), TickRange>, Error> {
+        self.0.evaluation_windows(window, outputs)
+    }
+}
+
+impl Ports<'_> {
+    fn evaluation_windows(
+        &self,
+        window: TickRange,
+        outputs: Option<&[Identifier]>,
+    ) -> Result<BTreeMap<(String, Identifier), TickRange>, Error> {
         if window.start() < 0 {
             return Err(invalid("evaluation requires a nonnegative interval"));
         }
         let mut requests = BTreeMap::new();
-        let mut request = |name: &Identifier| self.0.request("root", name, window, &mut requests);
+        let mut request = |name: &Identifier| self.request("root", name, window, &mut requests);
         match outputs {
             Some(outputs) => outputs.iter().try_for_each(&mut request)?,
-            None => self.0.outputs.keys().copied().try_for_each(&mut request)?,
+            None => self.outputs.keys().copied().try_for_each(&mut request)?,
         };
         Ok(requests)
     }
@@ -97,29 +103,47 @@ struct Resolution<'a, F> {
     resolve: F,
     ancestry: Vec<&'a str>,
     remaining: usize,
+    limit_name: &'static str,
 }
 
 impl<'a, F> Resolution<'a, F>
 where
     F: FnMut(&str, &ScoreReference) -> Result<(&'a str, &'a Score), Error>,
 {
-    fn arrangement(
+    fn new(
+        resolve: F,
+        identity: &'a str,
+        limits: PreparationLimits,
+        limit_name: &'static str,
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            resolve,
+            ancestry: vec![identity],
+            remaining: limits
+                .max_records()
+                .checked_sub(1)
+                .ok_or(Error::Limit(limit_name))?,
+            limit_name,
+        })
+    }
+
+    fn children(
         &mut self,
-        score: &'a ArrangementScore,
+        parts: &'a [Part],
         identity: &'a str,
         path: &str,
         depth: usize,
-    ) -> Result<Ports<'a>, Error> {
+    ) -> Result<BTreeMap<&'a Identifier, Ports<'a>>, Error> {
         if depth >= 64 {
-            return Err(Error::Limit("arrangement nesting depth"));
+            return Err(Error::Limit("composition nesting depth"));
         }
         self.remaining = self
             .remaining
-            .checked_sub(score.body().parts.len())
-            .ok_or(Error::Limit("resolved arrangement parts"))?;
+            .checked_sub(parts.len())
+            .ok_or(Error::Limit(self.limit_name))?;
 
         let mut children = BTreeMap::new();
-        for part in &score.body().parts {
+        for part in parts {
             let part_path = format!("{path}/{}", part.name.as_str());
             let ports = match &part.score {
                 PartScore::Inline(child) => self.part(child, identity, &part_path, depth + 1)?,
@@ -138,7 +162,17 @@ where
             };
             children.insert(&part.name, ports);
         }
+        Ok(children)
+    }
 
+    fn arrangement(
+        &mut self,
+        score: &'a ArrangementScore,
+        identity: &'a str,
+        path: &str,
+        depth: usize,
+    ) -> Result<Ports<'a>, Error> {
+        let children = self.children(&score.body().parts, identity, path, depth)?;
         let rate = score.timebase().rate();
         let mut inputs = BTreeMap::new();
         let mut supplied = BTreeSet::new();
@@ -290,6 +324,7 @@ where
     ) -> Result<Ports<'a>, Error> {
         let ports = match score {
             Score::Arrangement(score) => return self.arrangement(score, identity, path, depth),
+            Score::Animation(score) => return self.animation(score, identity, path, depth),
             Score::SynthInstrument(score) => instrument(
                 score.timebases(),
                 score.input(),
@@ -380,9 +415,41 @@ enum Body<'a> {
         children: BTreeMap<&'a Identifier, Ports<'a>>,
         controls: Vec<(&'a ControlClip, Placement)>,
     },
+    Animation {
+        score: &'a AnimationScore,
+        children: BTreeMap<&'a Identifier, Ports<'a>>,
+        cues: Vec<(&'a Cue, TickRange)>,
+    },
+}
+
+impl<'a> Body<'a> {
+    fn children(&self) -> Option<&BTreeMap<&'a Identifier, Ports<'a>>> {
+        match self {
+            Self::Animation { children, .. } | Self::Arrangement { children, .. } => Some(children),
+            Self::Leaf | Self::Automation(_) => None,
+        }
+    }
 }
 
 impl<'a> Ports<'a> {
+    fn descendant(&self, parts: &[Identifier]) -> Result<(&Ports<'a>, String), Error> {
+        let mut node = self;
+        let mut path = String::from("root");
+        for part in parts {
+            let children = node.body.children().ok_or_else(|| {
+                invalid(format!(
+                    "{path}: instance path descends through a leaf score"
+                ))
+            })?;
+            path.push('/');
+            path.push_str(part.as_str());
+            node = children
+                .get(part)
+                .ok_or_else(|| invalid(format!("{path}: unknown part")))?;
+        }
+        Ok((node, path))
+    }
+
     fn input(&self, name: &Identifier, path: &str) -> Result<&Input<'a>, Error> {
         self.inputs
             .get(name)
@@ -420,6 +487,14 @@ impl<'a> Ports<'a> {
             request.end().max(window.end()),
         )?;
 
+        if let Body::Animation {
+            score,
+            children,
+            cues,
+        } = &self.body
+        {
+            return animation::request(score, children, cues, path, window, requests);
+        }
         let Body::Arrangement {
             score,
             children,
@@ -580,8 +655,7 @@ impl<'a> Contract<'a> {
     }
 
     fn check(self, target: Self, known_events: bool) -> Result<(), Error> {
-        let numerator = target.rate.numerator() as u128 * self.rate.denominator() as u128;
-        let denominator = self.rate.numerator() as u128 * target.rate.denominator() as u128;
+        let (numerator, denominator) = clock_ratio(self.rate, target.rate);
         let same_rate = numerator == denominator;
         let compatible = match (self.stream, target.stream) {
             (StreamRef::Audio(a), StreamRef::Audio(b)) => same_rate && a.channels == b.channels,
@@ -608,6 +682,13 @@ impl<'a> Contract<'a> {
         }
         Ok(())
     }
+}
+
+fn clock_ratio(source: Rate, target: Rate) -> (u128, u128) {
+    (
+        target.numerator() as u128 * source.denominator() as u128,
+        source.numerator() as u128 * target.denominator() as u128,
+    )
 }
 
 #[derive(Clone, Copy)]

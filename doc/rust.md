@@ -50,8 +50,11 @@ returns active outputs with their local times and blend weights.
 `light_math::compose_frame` combines supplied child frames in logical order.
 `light_math::wire_frame` applies a physical output permutation, and
 `light_math::byte_frame` converts frame values to clamped 8-bit values.
-Resolving child streams and generating RGB effect frames require additional
-preparation and host rendering, respectively.
+`AnimationScore::resolve_streams` validates the resolved graph against the
+logical update rate, component and layout contracts, and cue source extents.
+The prepared graph exposes native output extents, evaluation windows with
+child pre-roll, and inherited public parameters. Arrangements can forward
+these light outputs. RGB effect frame generation belongs to the host renderer.
 
 `codec::parse_captured_phrase` reads arpeggiator source material in JSON or
 TOML. It retains original event order, note identities, control entry state,

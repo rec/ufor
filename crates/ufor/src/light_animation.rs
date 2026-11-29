@@ -1,6 +1,7 @@
 //! Versioned light animations with shared generator controls and public exports.
 
 pub mod operation;
+pub use crate::arrangement::resolved::ResolvedAnimation;
 
 use crate::{
     control::Scope,
