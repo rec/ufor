@@ -10,6 +10,7 @@ pub mod inheritance;
 pub mod playback;
 pub mod processing;
 mod random;
+pub mod regions;
 pub mod routing;
 pub mod selection;
 pub mod slots;
