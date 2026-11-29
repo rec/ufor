@@ -28,8 +28,9 @@ declarations.
 | `fixture` | JSON/TOML score, fixture profiles, semantic cues, raw DMX captures, and offline patch validation |
 | `slideshow` | JSON/TOML score, finite assets, slide and caption timelines, directory selection, and run observations |
 | `arpeggiator` | JSON/TOML score, typed banks and ranks, exact rhythm declarations, pitch transforms, and grammar expansion |
+| `broadcast` | JSON/TOML score, source and timing declarations, provisional sections, and as-aired observations |
 | `animation` | Standalone envelope curves and LFO definitions |
-| `binding`, `broadcast` | Python score models |
+| `binding` | Python score model |
 
 ## Preparation and evaluation APIs
 

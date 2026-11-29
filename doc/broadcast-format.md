@@ -18,3 +18,10 @@ does not connect inputs, capture live sources, or deliver output.
 `after` them, transitively, in authored order. Their complete timing is unknown
 until live decisions are available. Only cue starts may declare `earliest` or
 `deadline`; fixed and relative starts reject these fields.
+
+Rust reads and writes version 4 broadcast scores in JSON and TOML.
+`Broadcast::provisional_sections` reports the same authored order as Python.
+The [shared broadcast case](../conformance/broadcast.json) covers a relay buffer,
+transitive cue dependencies, replacement sources, and separate submission and
+delivery observations. Hosts resolve source names, supply live decisions, and
+play or capture the media.
