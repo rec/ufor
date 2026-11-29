@@ -1,7 +1,9 @@
-//! Packed Yamaha WT11 voice and performance banks.
+//! Yamaha WT11 voice and performance banks and PCED2 edit buffers.
 
 use super::Patch;
+use super::buffer;
 use super::bulk::{Kind, Message};
+use super::performance::{Model, Performance};
 use super::seven_bit;
 use crate::error::Error;
 
@@ -71,7 +73,8 @@ impl<'a> Record<'a> {
     pub fn decode(&self) -> Result<DecodedRecord, Error> {
         match self.kind {
             Kind::VoiceBank => decode_voice(self.data).map(DecodedRecord::Voice),
-            Kind::PerformanceBank => Ok(DecodedRecord::Performance(decode_performance(self.data))),
+            Kind::PerformanceBank => Performance::new(Model::Wt11, &decode_performance(self.data))
+                .map(DecodedRecord::Performance),
             Kind::PerformanceBank2 => Ok(DecodedRecord::Performance2(Performance2(
                 self.data.try_into().expect("validated PMEM2 record size"),
             ))),
@@ -83,8 +86,7 @@ impl<'a> Record<'a> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DecodedRecord {
     Voice(Patch),
-    /// Unpacked PCED bytes, including values outside the instrument's ranges.
-    Performance([u8; 110]),
+    Performance(Performance),
     Performance2(Performance2),
 }
 
@@ -98,25 +100,42 @@ impl Performance2 {
     }
 
     pub fn settings(&self) -> Result<PerformanceSettings, Error> {
-        let settings = PerformanceSettings {
-            dsp_select: self.0[8],
-            balance: self.0[9],
-            time: self.0[12],
-            lfo_control: self.0[15],
-        };
-        for (value, maximum, field) in [
-            (settings.dsp_select, 10, "dsp_select"),
-            (settings.balance, 99, "balance"),
-            (settings.time, 36, "time"),
-            (settings.lfo_control, 2, "lfo_control"),
-        ] {
-            if value > maximum {
-                return Err(Error::Invalid(format!(
-                    "WT11 performance has invalid {field}"
-                )));
+        PerformanceSettings::decode(self.0[8], self.0[9], self.0[12], self.0[15])
+            .map_err(Error::Invalid)
+    }
+}
+
+/// WT11 PCED2, including the reserved bytes and fixed-on DSP enable values.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PerformanceEdit2([u8; 33]);
+
+impl PerformanceEdit2 {
+    pub fn new(data: &[u8]) -> Result<Self, Error> {
+        buffer("WT11 PCED2", data).map(Self)
+    }
+
+    pub fn data(&self) -> &[u8; 33] {
+        &self.0
+    }
+
+    pub fn settings(&self) -> Result<PerformanceSettings, Error> {
+        self.decode_settings().map_err(Error::Invalid)
+    }
+
+    pub fn parameter_diagnostic(&self) -> Option<String> {
+        for (index, instrument) in self.0[..16].chunks_exact(2).enumerate() {
+            if instrument[1] != 1 {
+                return Some(format!(
+                    "WT11 instrument {} DSP enable must be 1",
+                    index + 1
+                ));
             }
         }
-        Ok(settings)
+        self.decode_settings().err()
+    }
+
+    fn decode_settings(&self) -> Result<PerformanceSettings, String> {
+        PerformanceSettings::decode(self.0[16], self.0[17], self.0[20], self.0[23])
     }
 }
 
@@ -126,6 +145,27 @@ pub struct PerformanceSettings {
     pub balance: u8,
     pub time: u8,
     pub lfo_control: u8,
+}
+
+impl PerformanceSettings {
+    fn decode(dsp_select: u8, balance: u8, time: u8, lfo_control: u8) -> Result<Self, String> {
+        for (value, maximum, field) in [
+            (dsp_select, 10, "dsp_select"),
+            (balance, 99, "balance"),
+            (time, 36, "time"),
+            (lfo_control, 2, "lfo_control"),
+        ] {
+            if value > maximum {
+                return Err(format!("WT11 performance has invalid {field}"));
+            }
+        }
+        Ok(Self {
+            dsp_select,
+            balance,
+            time,
+            lfo_control,
+        })
+    }
 }
 
 fn decode_voice(packed: &[u8]) -> Result<Patch, Error> {
