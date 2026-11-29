@@ -438,6 +438,86 @@ pub struct FourOperator {
     pub eg_shift: u8,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FourOperatorModel {
+    Tx81z,
+    Wt11,
+}
+
+/// Validated VCED global parameters, in the stored Yamaha parameter domains.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FourOperatorGlobals {
+    pub lfo_speed: u8,
+    pub lfo_delay: u8,
+    pub pitch_modulation_depth: u8,
+    pub amplitude_modulation_depth: u8,
+    pub lfo_sync: bool,
+    pub lfo_waveform: u8,
+    pub pitch_modulation_sensitivity: u8,
+    pub amplitude_modulation_sensitivity: u8,
+    pub transpose: u8,
+    pub mono: bool,
+    pub pitch_bend_range: u8,
+    pub portamento_mode: bool,
+    pub portamento_time: u8,
+    pub foot_volume: u8,
+    pub sustain: bool,
+    pub portamento: bool,
+    pub chorus: bool,
+    pub modulation_wheel_pitch: u8,
+    pub modulation_wheel_amplitude: u8,
+    pub breath_pitch: u8,
+    pub breath_amplitude: u8,
+    pub breath_pitch_bias: u8,
+    pub breath_eg_bias: u8,
+}
+
+impl FourOperatorGlobals {
+    pub fn new(patch: &[u8], model: FourOperatorModel) -> Result<Self, String> {
+        let (name, bias_max) = match model {
+            FourOperatorModel::Tx81z => ("TX81Z VCED", 99),
+            FourOperatorModel::Wt11 => ("WT11 VCED", 100),
+        };
+        let data = buffer::<93>(name, patch).map_err(|error| error.to_string())?;
+        let limits = [
+            99, 99, 99, 99, 1, 3, 7, 3, 48, 1, 12, 1, 99, 99, 1, 1, 1, 99, 99, 99, 99, bias_max, 99,
+        ];
+        for (offset, (&value, maximum)) in data[54..77].iter().zip(limits).enumerate() {
+            if value > maximum {
+                return Err(format!(
+                    "{name} parameter {} must be from 0 through {maximum}",
+                    54 + offset
+                ));
+            }
+        }
+        Ok(Self {
+            lfo_speed: data[54],
+            lfo_delay: data[55],
+            pitch_modulation_depth: data[56],
+            amplitude_modulation_depth: data[57],
+            lfo_sync: data[58] != 0,
+            lfo_waveform: data[59],
+            pitch_modulation_sensitivity: data[60],
+            amplitude_modulation_sensitivity: data[61],
+            transpose: data[62],
+            mono: data[63] != 0,
+            pitch_bend_range: data[64],
+            portamento_mode: data[65] != 0,
+            portamento_time: data[66],
+            foot_volume: data[67],
+            sustain: data[68] != 0,
+            portamento: data[69] != 0,
+            chorus: data[70] != 0,
+            modulation_wheel_pitch: data[71],
+            modulation_wheel_amplitude: data[72],
+            breath_pitch: data[73],
+            breath_amplitude: data[74],
+            breath_pitch_bias: data[75],
+            breath_eg_bias: data[76],
+        })
+    }
+}
+
 impl FourOperatorData {
     fn operators(&self, order: [usize; 4]) -> [FourOperator; 4] {
         std::array::from_fn(|index| {
