@@ -43,6 +43,7 @@ pub struct PreparedSlots {
     pub(super) sustain: Option<Sustain>,
     pub(super) processing: Processing,
     pub(super) logical_release_at_note_off: bool,
+    pub(super) physical_release_without_attack: bool,
 }
 
 #[derive(Debug)]
@@ -303,6 +304,7 @@ impl PreparedSlots {
             sustain: authored_settings.sustain,
             processing: common.processing().clone(),
             logical_release_at_note_off: instrument.logical_release_at_note_off,
+            physical_release_without_attack: instrument.physical_release_without_attack,
         })
     }
 
@@ -382,6 +384,8 @@ struct Declaration<'a> {
     _kind: Kind,
     #[serde(default)]
     logical_release_at_note_off: bool,
+    #[serde(default)]
+    physical_release_without_attack: bool,
     slices: Vec<Slice>,
     #[serde(default, borrow)]
     settings: Option<&'a RawValue>,

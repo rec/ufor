@@ -606,21 +606,25 @@ def prepare(
                         update={'held_keys': state.held_keys | {trigger.part: held}}
                     )
                 trigger = update_trigger(trigger, physically_released=True)
-                if start_voices(trigger):
-                    if instrument.logical_release_at_note_off:
-                        trigger = update_trigger(
-                            trigger,
-                            logical_release_templates=[
-                                s.name
-                                for s in selected_slots(
-                                    trigger.part,
-                                    enums.TriggerKind.logical_release,
-                                    trigger.key,
-                                    trigger.velocity,
-                                    event,
-                                )
-                            ],
-                        )
+                has_attack = bool(start_voices(trigger))
+                if has_attack and instrument.logical_release_at_note_off:
+                    trigger = update_trigger(
+                        trigger,
+                        logical_release_templates=[
+                            s.name
+                            for s in selected_slots(
+                                trigger.part,
+                                enums.TriggerKind.logical_release,
+                                trigger.key,
+                                trigger.velocity,
+                                event,
+                            )
+                        ],
+                    )
+                if has_attack or (
+                    instrument.physical_release_without_attack
+                    and not keyswitches.get(trigger.key, (None, False))[1]
+                ):
                     start_slots(
                         selected_slots(
                             trigger.part,

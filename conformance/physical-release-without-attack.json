@@ -1,0 +1,35 @@
+{
+  "instrument": {
+    "kind": "sample_instrument",
+    "physical_release_without_attack": true,
+    "settings": {
+      "controls": {"sustain": {"default": 1}},
+      "sustain": {"control": "sustain"},
+      "articulations": {"ids": [], "keys": [{"key": 24, "consume": true}]}
+    },
+    "slices": [{"name": "sample", "asset": "sample", "end_frame": 48000}],
+    "slots": [
+      {
+        "name": "physical", "slice": "sample", "trigger": "release",
+        "playback": {"mode": "one_shot"},
+        "mapping": {"lowest_key": 24, "highest_key": 60, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+      },
+      {
+        "name": "logical", "slice": "sample", "trigger": "logical_release",
+        "playback": {"mode": "one_shot"},
+        "mapping": {"lowest_key": 24, "highest_key": 60, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+      }
+    ]
+  },
+  "events": [
+    {"kind": "trigger", "tick": 0, "ordinal": 0, "part": "main", "trigger_id": "switch", "key": 24},
+    {"kind": "release", "tick": 1, "ordinal": 0, "part": "main", "trigger_id": "switch"},
+    {"kind": "trigger", "tick": 2, "ordinal": 0, "part": "main", "trigger_id": "played", "key": 60},
+    {"kind": "release", "tick": 3, "ordinal": 0, "part": "main", "trigger_id": "played"},
+    {"kind": "release", "tick": 4, "ordinal": 0, "part": "main", "trigger_id": "played"},
+    {"kind": "control_change", "tick": 5, "ordinal": 0, "scope": "part", "part": "main", "control": "sustain", "value": 0}
+  ],
+  "starts": [[3, "played", "physical"]]
+}

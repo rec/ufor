@@ -797,6 +797,22 @@ def test_prepare_preserves_logical_release_selection_for_each_trigger() -> None:
     assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
 
 
+@pytest.mark.parametrize('enabled', [False, True])
+def test_prepare_can_release_a_note_without_an_attack_voice(enabled: bool) -> None:
+    case = json.loads(
+        Path('conformance/physical-release-without-attack.json').read_text()
+    )
+    case['instrument']['physical_release_without_attack'] = enabled
+    instrument = SampleInstrument.model_validate(case['instrument'])
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    result = trace.prepare(instrument, events, seed=1)
+    assert [
+        [a.tick, a.trigger_id, a.template]
+        for a in result.actions
+        if isinstance(a, trace.VoiceStart)
+    ] == (case['starts'] if enabled else [])
+
+
 def test_prepare_defers_logical_release_and_emits_sustain_crossings() -> None:
     raw = document(
         instrument={'controls': {'sustain': {}}, 'sustain': {'control': 'sustain'}}
