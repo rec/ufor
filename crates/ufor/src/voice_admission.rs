@@ -1,6 +1,6 @@
 //! Ordered retirement actions for a selected batch of instrument voices.
 
-use crate::{error::Error, identifier::Identifier, samples::eligibility::Trigger};
+use crate::{error::Error, identifier::Identifier, instrument_trace::ActiveVoice};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
@@ -22,20 +22,6 @@ pub struct Admission {
     pools: BTreeMap<Identifier, VoicePolicy>,
     #[serde(default)]
     pool_by_template: BTreeMap<Identifier, Option<Identifier>>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ActiveVoice {
-    voice_id: Identifier,
-    part: Identifier,
-    template: Identifier,
-    key: Option<i64>,
-    choke_group: Option<Identifier>,
-    #[serde(rename = "trigger_id", default)]
-    _trigger_id: Option<Identifier>,
-    #[serde(rename = "template_trigger", default)]
-    _template_trigger: Trigger,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]

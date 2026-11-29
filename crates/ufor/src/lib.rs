@@ -25,6 +25,7 @@ pub mod fm;
 mod graph;
 pub mod identifier;
 mod identifier_ranges;
+pub mod instrument_trace;
 pub mod interface;
 pub mod library;
 pub mod light_animation;
