@@ -272,6 +272,9 @@ class SampleInstrument(Model):
 
     kind: Literal['sample_instrument'] = 'sample_instrument'
     pan_law: PanLaw = PanLaw.native
+    logical_release_at_note_off: bool = Field(
+        default=False, strict=True, exclude_if=lambda v: not v
+    )
     slices: list[Slice] = Field(min_length=1)
     settings: SampleSettings
     groups: list[SlotGroup] = Field(default_factory=list)

@@ -248,6 +248,7 @@ impl<'a> State<'a> {
                     velocity: *velocity,
                     pitch_hz: *pitch_hz,
                     templates: selected.clone(),
+                    logical_release_templates: Vec::new(),
                     physically_released: false,
                     logical_released: false,
                 };
@@ -508,6 +509,21 @@ impl<'a> State<'a> {
             );
             self.selection.release_key(part, trigger_id);
             self.triggers[index].physically_released = true;
+            if self.slots.logical_release_at_note_off
+                && self
+                    .voices
+                    .iter()
+                    .any(|voice| onset_voice(voice, &self.triggers[index]))
+            {
+                let trigger = &mut self.triggers[index];
+                trigger.logical_release_templates = self.selection.select(
+                    event,
+                    &trigger.part,
+                    Trigger::LogicalRelease,
+                    Some(trigger.key),
+                    trigger.velocity,
+                )?;
+            }
             self.start_release_layers(event, index, Trigger::Release)?;
         }
         for index in plan.logical_indices {
@@ -572,7 +588,16 @@ impl<'a> State<'a> {
         let trigger = &self.triggers[index];
         if self.voices.iter().any(|voice| onset_voice(voice, trigger)) {
             let trigger = trigger.clone();
-            self.select_and_start(event, (&trigger).into(), kind)?;
+            if kind == Trigger::LogicalRelease && self.slots.logical_release_at_note_off {
+                self.start_slots(
+                    event,
+                    (&trigger).into(),
+                    kind,
+                    &trigger.logical_release_templates,
+                )?;
+            } else {
+                self.select_and_start(event, (&trigger).into(), kind)?;
+            }
         }
         Ok(())
     }

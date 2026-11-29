@@ -28,6 +28,8 @@ pub struct ActiveTrigger {
     pub pitch_hz: Option<f64>,
     #[serde(default)]
     pub templates: Vec<Identifier>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub logical_release_templates: Vec<Identifier>,
     #[serde(default)]
     pub physically_released: bool,
     #[serde(default)]

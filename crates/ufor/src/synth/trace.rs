@@ -220,6 +220,7 @@ impl<'a> State<'a> {
                         .map(|voice| voice.template().name().clone())
                         .collect(),
                     physically_released: false,
+                    logical_release_templates: Vec::new(),
                     logical_released: false,
                 };
                 self.start_voices(point, (&trigger).into(), Trigger::Start, selected)?;
