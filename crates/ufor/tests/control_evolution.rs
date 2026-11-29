@@ -1,7 +1,7 @@
 use serde_json::Value;
 use ufor::number::Rational;
 use ufor::quantity;
-use ufor::samples::controls::{ControlDeclaration, ControlState};
+use ufor::samples::controls::{ControlDeclaration, ControlState, FrameRamp, FrameSmoothing};
 
 #[test]
 fn interrupted_ramps_and_snapshot_restore_match_the_shared_cases() {
@@ -91,6 +91,33 @@ fn controls_reject_reordered_events_invalid_values_and_rewinds() {
         .is_err()
     );
     assert_eq!(state.value_at(Rational::new(3, 2).unwrap()).unwrap(), 0.5);
+}
+
+#[test]
+fn callback_ramps_interrupt_at_fractional_frame_durations() {
+    let smoothing = FrameSmoothing::new(3, 2).unwrap();
+    let mut ramp = FrameRamp::new(0.0);
+    ramp.retarget(1.0, smoothing);
+    assert_eq!(ramp.value(smoothing), 0.0);
+    ramp.advance();
+    assert_eq!(ramp.value(smoothing), 2.0 / 3.0);
+    ramp.retarget(-1.0, smoothing);
+    assert_eq!(ramp.value(smoothing), 2.0 / 3.0);
+    ramp.advance();
+    assert!((ramp.value(smoothing) + 4.0 / 9.0).abs() < 1e-15);
+    ramp.advance();
+    assert_eq!(ramp.value(smoothing), -1.0);
+
+    let immediate = FrameSmoothing::new(0, 1).unwrap();
+    ramp.retarget(0.25, immediate);
+    assert_eq!(ramp.value(immediate), 0.25);
+    assert!(FrameSmoothing::new(1, 0).is_err());
+
+    let smoothing = FrameSmoothing::new(11, 3).unwrap();
+    let mut ramp = FrameRamp::new(0.0);
+    ramp.retarget(0.87, smoothing);
+    ramp.advance();
+    assert_eq!(ramp.value(smoothing), 0.23727272727272727);
 }
 
 fn time(value: &Value) -> Rational {

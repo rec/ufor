@@ -42,6 +42,10 @@ strings. `value_at` evaluates one observation and `fill_frames` writes a
 block into caller-owned storage, using exact time to determine the first
 settled frame. Rust and Python exercise the same
 [control evolution cases](../conformance/control-evolution.json).
+Live hosts can prepare a fractional frame duration with `FrameSmoothing`
+and use `FrameRamp` to read, advance, or retarget a ramp without allocating.
+The frame evaluator compares the integer frame position with the exact
+duration before applying the live interpolation arithmetic.
 
 `codec::parse_light_effect` and `light_effect_text` interchange the 42 RGB
 effect declarations as JSON or TOML. The Rust types preserve the effect
