@@ -25,6 +25,7 @@ pub mod oscillator;
 pub mod performance_binding;
 pub mod playback;
 pub mod quantity;
+pub mod recording;
 pub mod samples;
 pub mod scala;
 pub mod scale;

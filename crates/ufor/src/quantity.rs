@@ -32,6 +32,17 @@ pub fn finite(value: f64) -> Result<f64, Error> {
     }
 }
 
+pub(crate) fn deserialize_optional_seconds<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<f64>, D::Error> {
+    #[derive(Deserialize)]
+    struct Seconds(#[serde(deserialize_with = "seconds")] f64);
+    fn seconds<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+        deserialize_scalar(d, "seconds")
+    }
+    Option::<Seconds>::deserialize(d).map(|value| value.map(|seconds| seconds.0))
+}
+
 pub(crate) fn deserialize_optional_hertz<'de, D: Deserializer<'de>>(
     d: D,
 ) -> Result<Option<f64>, D::Error> {

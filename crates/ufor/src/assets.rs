@@ -34,6 +34,17 @@ impl Asset {
     pub fn content(&self) -> Option<&ContentIdentity> {
         self.content.as_ref()
     }
+
+    pub(crate) fn check_toml(&self) -> Result<(), Error> {
+        if let Location::PythonProvider { arguments, .. } = &self.location {
+            if arguments.values().any(contains_null) {
+                return Err(invalid(
+                    "TOML cannot represent null provider arguments; use JSON",
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -217,6 +228,15 @@ fn nonempty(value: &str, field: &str) -> Result<(), Error> {
         return Err(invalid(format!("{field} must be nonempty")));
     }
     Ok(())
+}
+
+fn contains_null(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::Array(items) => items.iter().any(contains_null),
+        Value::Object(fields) => fields.values().any(contains_null),
+        _ => false,
+    }
 }
 
 fn invalid(message: impl Into<String>) -> Error {

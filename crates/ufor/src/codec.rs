@@ -590,6 +590,11 @@ pub fn parse_score(text: &str, format: Format, limits: PreparationLimits) -> Res
 pub fn score_text(value: &Score, format: Format) -> Result<String, Error> {
     match (format, value) {
         (Format::Toml, Score::Sequence(sequence)) => sequence.body().check_toml()?,
+        (Format::Toml, Score::Recording(recording)) => {
+            for asset in recording.assets() {
+                asset.check_toml()?;
+            }
+        }
         (Format::Toml, Score::Instrument(instrument)) => {
             return write(&instrument.to_toml()?, format);
         }

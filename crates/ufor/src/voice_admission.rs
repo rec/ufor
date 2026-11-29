@@ -1,7 +1,7 @@
 //! Ordered retirement actions for a selected batch of instrument voices.
 
 use crate::{error::Error, identifier::Identifier, samples::eligibility::Trigger};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
 
@@ -82,7 +82,10 @@ impl Choke {
 struct ChokeDefinition {
     group: Identifier,
     mode: ChokeMode,
-    #[serde(default, deserialize_with = "optional_seconds")]
+    #[serde(
+        default,
+        deserialize_with = "crate::quantity::deserialize_optional_seconds"
+    )]
     fade_seconds: Option<f64>,
 }
 
@@ -92,15 +95,6 @@ impl TryFrom<ChokeDefinition> for Choke {
     fn try_from(value: ChokeDefinition) -> Result<Self, Error> {
         Self::new(value.group, value.mode, value.fade_seconds)
     }
-}
-
-fn optional_seconds<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
-    #[derive(Deserialize)]
-    struct Seconds(#[serde(deserialize_with = "seconds")] f64);
-    fn seconds<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
-        crate::quantity::deserialize_scalar(d, "seconds")
-    }
-    Option::<Seconds>::deserialize(d).map(|value| value.map(|seconds| seconds.0))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]

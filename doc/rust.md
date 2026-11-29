@@ -21,12 +21,21 @@ declarations.
 | `automation` | JSON/TOML score, control curves, and scalar evaluation |
 | `synth_instrument` | JSON/TOML score and standalone body, including public ports, timebases, and oscillator, FM, noise and Yamaha voices |
 | `instrument` | JSON/TOML sampler score, asset inventory, authored slot predicates and settings, selection, and traversal |
+| `recording` | JSON/TOML recording score, native capture extents, gaps and discontinuities, and public stream exports |
 | `performance_binding` | JSON/TOML score, MIDI channel assignments, and contextual preparation against supplied controls and resolved tunings |
 | `arrangement` | `parse_control_clip` prepares automation placement and exact source requests |
 | `animation` | Standalone envelope curves and LFO definitions |
-| `arpeggiator`, `binding`, `broadcast`, `fixture`, `preset`, `recording`, `slideshow` | Python score models |
+| `arpeggiator`, `binding`, `broadcast`, `fixture`, `preset`, `slideshow` | Python score models |
 
 ## Preparation and evaluation APIs
+
+Recording scores validate asset and timebase references, sealed and open
+session state, explicit audio coverage and exact alternate captures, native
+event extents, and public stream exports. The Rust codec keeps native
+coordinates and loss observations, including losses with no known frame.
+It accepts integer ticks and frames and applies the caller's preparation
+limit to recording records. Asset loading and event file decoding belong
+to the host.
 
 `codec::parse_yamaha_patch` and `codec::yamaha_patch_text` read and write the
 hexadecimal edit buffers used by DX7, TX81Z, and WT11 voice declarations.

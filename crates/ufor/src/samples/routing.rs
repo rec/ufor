@@ -248,7 +248,7 @@ pub fn sampler_matrix(
     Ok(matrix)
 }
 
-pub(super) fn check_layout(channels: &[String]) -> Result<(), Error> {
+pub(crate) fn check_layout(channels: &[String]) -> Result<(), Error> {
     let mut seen = BTreeSet::new();
     if channels.is_empty()
         || channels
