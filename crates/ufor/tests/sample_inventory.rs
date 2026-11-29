@@ -153,6 +153,12 @@ fn authored_sampler_score_checks_finite_sources_and_port_connections() {
     ] {
         let mut document = score.clone();
         *document.pointer_mut(field).unwrap() = invalid;
+        if field == "/assets/0/location" {
+            document["assets"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("content");
+        }
         let err = parse_sample_score_inventory(&document.to_string(), Format::Json, limits)
             .err()
             .unwrap();
@@ -173,6 +179,9 @@ fn versioned_sampler_score_round_trips_through_the_common_codec() {
             panic!("expected a sampler");
         };
         assert_eq!(sampler.name(), "glass");
+        let asset = sampler.assets().next().unwrap();
+        assert_eq!(asset.encoding(), "WAV/PCM_16");
+        assert_eq!(asset.content().unwrap().byte_length, Some(88244));
         assert!(sampler.slots().settings().values().next().is_some());
         let decoded = BTreeMap::from([("asset-1".into(), vec![44100, 1])]);
         let (output, rates) = sampler.inventory().integer_rates(&decoded).unwrap();
@@ -214,8 +223,11 @@ fn versioned_sampler_json_keeps_generator_order_and_full_play_count() {
 fn sample_score() -> Value {
     let mut inventory: Value = serde_json::from_str(INVENTORY).unwrap();
     inventory["assets"][0]["location"] = json!({"kind":"relative_file","path":"clip.wav"});
+    inventory["assets"][0]["encoding"] = json!("wav");
+    inventory["assets"][0]["content"] = json!({});
     inventory["assets"][1]["location"] =
         json!({"kind":"python_provider","module":"kit","function":"clip","delivery":"buffer"});
+    inventory["assets"][1]["encoding"] = json!("float64");
     json!({
         "format":"recs",
         "version":4,

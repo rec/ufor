@@ -329,6 +329,10 @@ totals above TOML's signed 64-bit integer range.
 asset inventory and authored slots together. `codec::score_text` preserves
 authored order and metadata. Use the JSON codec for exact numeric playback
 lexemes and play counts above TOML's signed integer range.
+The score exposes typed `assets::Asset` declarations. Rust validates
+contained file paths, full Git commit IDs, encoding names, and encoded-source
+content identity, including nonnegative byte lengths and lowercase SHA-256
+digests. URL parsing and Python identifier validation are still in Python.
 
 `codec::parse_sample_score_inventory` prepares the asset inventory directly
 from an authored sampler score in JSON or TOML. It checks the public
