@@ -9492,6 +9492,47 @@
       "title": "NormalizeMode",
       "type": "string"
     },
+    "NoteVoicePool": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "templates": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Templates",
+          "type": "array"
+        },
+        "maximum_voices": {
+          "exclusiveMinimum": 0,
+          "title": "Maximum Voices",
+          "type": "integer"
+        },
+        "victim": {
+          "$ref": "#/$defs/NoteVoiceVictim",
+          "default": "oldest"
+        }
+      },
+      "required": [
+        "name",
+        "templates",
+        "maximum_voices"
+      ],
+      "title": "NoteVoicePool",
+      "type": "object"
+    },
+    "NoteVoiceVictim": {
+      "enum": [
+        "oldest",
+        "quietest_eligible"
+      ],
+      "title": "NoteVoiceVictim",
+      "type": "string"
+    },
     "OceanCurrent": {
       "additionalProperties": false,
       "properties": {
@@ -13106,6 +13147,13 @@
             "$ref": "#/$defs/VoicePool"
           },
           "title": "Voice Pools",
+          "type": "array"
+        },
+        "note_voice_pools": {
+          "items": {
+            "$ref": "#/$defs/NoteVoicePool"
+          },
+          "title": "Note Voice Pools",
           "type": "array"
         },
         "slots": {

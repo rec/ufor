@@ -162,6 +162,38 @@ fn latest_key_velocity_is_captured_before_sustain_release() {
     );
 }
 
+#[test]
+fn note_voice_pools_retire_selected_onset_layers() {
+    let mut data: Value =
+        serde_json::from_str(include_str!("../../../conformance/note-voice-pools.json")).unwrap();
+    for case in data["cases"].as_array().unwrap().clone() {
+        data["instrument"]["note_voice_pools"][0]["victim"] = case["victim"].clone();
+        data["instrument"]["note_voice_pools"][0]["maximum_voices"] = case["limit"].clone();
+        data["events"][3]["velocity"] = case["last_velocity"].clone();
+        let result = run(&data);
+        let actions = result["actions"].as_array().unwrap();
+        let retirements: Vec<_> = actions
+            .iter()
+            .filter(|a| a["kind"] == "voice_retirement" && a["action"] == "release")
+            .map(|a| {
+                let voice = actions
+                    .iter()
+                    .find(|v| v["kind"] == "voice_start" && v["voice_id"] == a["voice_id"])
+                    .unwrap();
+                json!([a["tick"], voice["template"]])
+            })
+            .collect();
+        let survivors: Vec<_> = result["snapshots"][0]["voices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| &v["template"])
+            .collect();
+        assert_eq!(json!(retirements), case["retirements"]);
+        assert_eq!(json!(survivors), case["survivors"]);
+    }
+}
+
 fn run(case: &Value) -> Value {
     let slots = PreparedSlots::from_json(
         &case["instrument"].to_string(),

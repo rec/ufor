@@ -797,6 +797,29 @@ def test_prepare_preserves_logical_release_selection_for_each_trigger() -> None:
     assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
 
 
+def test_note_voice_pools_retire_selected_onset_layers() -> None:
+    data = json.loads(Path('conformance/note-voice-pools.json').read_text())
+    for case in data['cases']:
+        pool = data['instrument']['note_voice_pools'][0]
+        pool['victim'] = case['victim']
+        pool['maximum_voices'] = case['limit']
+        data['events'][-1]['velocity'] = case['last_velocity']
+        events = TypeAdapter(list[PerformanceEvent]).validate_python(data['events'])
+        instrument = SampleInstrument.model_validate(data['instrument'])
+        result = trace.prepare(instrument, events, seed=1)
+        templates = {
+            a.voice_id: a.template
+            for a in result.actions
+            if isinstance(a, trace.VoiceStart)
+        }
+        assert [
+            [a.tick, templates[a.voice_id]]
+            for a in result.actions
+            if a.kind == 'voice_retirement' and a.action == 'release'
+        ] == case['retirements']
+        assert [v.template for v in result.snapshots[0].voices] == case['survivors']
+
+
 def test_latest_key_velocity_is_captured_before_sustain_release() -> None:
     case = json.loads(Path('conformance/latest-key-release-velocity.json').read_text())
     instrument = SampleInstrument.model_validate(case['instrument'])

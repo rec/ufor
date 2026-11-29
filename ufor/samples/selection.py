@@ -274,6 +274,13 @@ class VoicePool(Model):
     policy: VoicePolicy
 
 
+class NoteVoicePool(Model):
+    name: Identifier
+    templates: list[Identifier] = Field(min_length=1)
+    maximum_voices: int = Field(strict=True, gt=0)
+    victim: enums.NoteVoiceVictim = enums.NoteVoiceVictim.oldest
+
+
 class Sustain(Model):
     control: Identifier
     threshold: UnitInterval = Field(default=0.5, gt=0)

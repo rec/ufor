@@ -44,6 +44,7 @@ from .selection import (
     ControlCondition,
     ControlTrigger,
     KeyCondition,
+    NoteVoicePool,
     RandomRange,
     Selection,
     SequencePosition,
@@ -285,6 +286,9 @@ class SampleInstrument(Model):
     settings: SampleSettings
     groups: list[SlotGroup] = Field(default_factory=list)
     voice_pools: list[VoicePool] = Field(default_factory=list)
+    note_voice_pools: list[NoteVoicePool] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     slots: list[SampleSlot] = Field(min_length=1)
 
     @model_validator(mode='after')
@@ -293,6 +297,17 @@ class SampleInstrument(Model):
         unique((s.name for s in self.slices), 'slice ID')
         unique((g.name for g in self.groups), 'slot group ID')
         unique((p.name for p in self.voice_pools), 'voice pool ID')
+        unique((p.name for p in self.note_voice_pools), 'note voice pool ID')
+        unique(
+            (n for p in self.note_voice_pools for n in p.templates), 'note voice slot'
+        )
+        start_slots = {
+            s.name for s in self.slots if s.trigger == enums.TriggerKind.start
+        }
+        if any(
+            n not in start_slots for p in self.note_voice_pools for n in p.templates
+        ):
+            raise ValueError('Note voice pools require note-on slots')
         slices = {s.name: s for s in self.slices}
         selections = {s.name for s in self.settings.selections}
         slot_groups = {g.name: g for g in self.groups}
