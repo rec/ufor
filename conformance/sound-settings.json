@@ -23,6 +23,10 @@
       ["eq-main","resonance","ratio",2],["filter-main","cutoff_hz","hz",500000],
       ["filter-main","q","ratio",3]
     ]},
+    {"id":"equalizer-octave-bandwidth","input":{"processing":{"equalizer":[
+      {"name":"shelf","response":"high_shelf","frequency_hz":"2 kHz","gain_db":"3 dB","bandwidth_octaves":1.5}
+    ]}},"targets":[["eq-shelf","bandwidth_octaves","ratio",1.5]],
+      "unknown":[["eq-shelf","resonance"]]},
     {"id":"envelope-addresses","input":{
       "envelope":{"segments":[{"duration":"1/3 s","to":1}],"release":[{"duration":"1/10 s","to":0}]},
       "envelfos":{"z-beat":{"kind":"envelope","clock":"beats","segments":[{"duration":"3/7 beat","to":1}]},
@@ -74,6 +78,10 @@
     {"id":"invalid-nyquist","input":{"processing":{"filters":[{"name":"main","response":"lowpass","cutoff_hz":440,"nyquist_ratio":1}]}}},
     {"id":"invalid-tolerance","input":{"processing":{"filters":[{"name":"main","response":"lowpass","cutoff_hz":440,"tolerance":{"coefficient":0}}]}}},
     {"id":"duplicate-eq","input":{"processing":{"equalizer":[{"name":"a","frequency_hz":1,"gain_db":0,"resonance":1},{"name":"a","frequency_hz":2,"gain_db":0,"resonance":1}]}}},
+    {"id":"eq-octave-bandwidth-positive-domain","input":{
+      "processing":{"equalizer":[{"name":"a","frequency_hz":440,"gain_db":6,"bandwidth_octaves":1}]},
+      "modulation":{"parameters":[{"target":{"name":"eq-a","parameter":"bandwidth_octaves"},"unit":"ratio","scope":"voice","minimum":0,"maximum":2,"default":1}]}
+    }},
     {"id":"duplicate-filter","input":{"processing":{"filters":[{"name":"a","response":"lowpass","cutoff_hz":440},{"name":"a","response":"highpass","cutoff_hz":440}]}}},
     {"id":"unknown-owner-target","input":{"modulation":{"parameters":[{"target":{"name":"fm","parameter":"carrier_level"},"unit":"ratio","scope":"voice","minimum":0,"maximum":2,"default":1}]}}},
     {"id":"amplitude-negative-domain","input":{"modulation":{"parameters":[{"target":{"name":"processing","parameter":"amplitude"},"unit":"ratio","scope":"voice","minimum":-1,"maximum":2,"default":1}]}}},

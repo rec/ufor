@@ -2,7 +2,7 @@
 
 from enum import StrEnum, auto
 from fractions import Fraction
-from math import cos, isfinite, pi, sin
+from math import cos, isfinite, log, pi, sin, sinh
 from typing import Annotated, ClassVar, Literal, Self
 
 import pydantic
@@ -74,7 +74,7 @@ class _ProcessingDeclaration(Model):
             if field in data:
                 data[field] = modulation_contract.scalar_quantity(data[field], unit)
         for field in cls._numeric_fields:
-            if field in data:
+            if field in data and data[field] is not None:
                 data[field] = modulation_contract.scalar(data[field], info)
         if 'stages' in data and type(data['stages']) is not int:
             raise ValueError('Portable filter stages must be integers')
@@ -91,13 +91,26 @@ class EqualizerBand(_ProcessingDeclaration):
     name: Identifier
     frequency_hz: Frequency
     gain_db: Annotated[FiniteScalar, units.unit_validator('decibel')]
-    resonance: Positive
+    resonance: Positive | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    bandwidth_octaves: Positive | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     response: EqualizerResponse = EqualizerResponse.peaking
     _quantity_fields = {'frequency_hz': 'hz', 'gain_db': 'db'}
-    _numeric_fields = ('resonance',)
+    _numeric_fields = ('resonance', 'bandwidth_octaves')
+
+    @model_validator(mode='after')
+    def one_width(self) -> Self:
+        if (self.resonance is None) == (self.bandwidth_octaves is None):
+            raise ValueError(
+                'EQ band requires exactly one of resonance and bandwidth_octaves'
+            )
+        return self
 
     def biquad_coefficients(self, rate_hz: float) -> 'BiquadCoefficients':
-        """Return normalized RBJ EQ coefficients with resonance expressed as Q."""
+        """Return normalized RBJ EQ coefficients at the requested sample rate."""
         if not isfinite(rate_hz) or not 0 < self.frequency_hz < rate_hz / 2:
             raise ValueError('EQ frequency must lie strictly below Nyquist')
         try:
@@ -109,7 +122,20 @@ class EqualizerBand(_ProcessingDeclaration):
         if not gain:
             raise ValueError('EQ gain cannot be represented by finite coefficients')
         omega = 2 * pi * (self.frequency_hz / rate_hz)
-        alpha = (sin(omega) / 2) / self.resonance
+        sine = sin(omega)
+        if self.bandwidth_octaves is not None:
+            try:
+                warp = omega / sine if omega else 1
+                alpha = sine * sinh(log(2) / 2 * self.bandwidth_octaves * warp)
+            except OverflowError:
+                raise ValueError(
+                    'EQ width cannot be represented by finite coefficients'
+                ) from None
+        else:
+            assert self.resonance is not None
+            alpha = (sine / 2) / self.resonance
+        if not isfinite(alpha):
+            raise ValueError('EQ width cannot be represented by finite coefficients')
         if self.response != EqualizerResponse.peaking:
             direction = 1 if self.response == EqualizerResponse.low_shelf else -1
             cosine = direction * cos(omega)
@@ -132,6 +158,27 @@ class EqualizerBand(_ProcessingDeclaration):
             a1=b1,
             a2=(1 - alpha / gain) / a0,
         )
+
+    model_config = pydantic.ConfigDict(
+        json_schema_extra={
+            'oneOf': [
+                {
+                    'required': ['resonance'],
+                    'properties': {
+                        'resonance': {'type': 'number'},
+                        'bandwidth_octaves': {'type': 'null'},
+                    },
+                },
+                {
+                    'required': ['bandwidth_octaves'],
+                    'properties': {
+                        'resonance': {'type': 'null'},
+                        'bandwidth_octaves': {'type': 'number'},
+                    },
+                },
+            ]
+        },
+    )
 
 
 class FilterResponse(enums.StrEnum):
@@ -571,7 +618,7 @@ class TargetMinimum(StrEnum):
     def for_field(cls, field: str) -> 'TargetMinimum':
         if field == 'amplitude':
             return cls.nonnegative
-        if field in ('resonance', 'q'):
+        if field in ('resonance', 'bandwidth_octaves', 'q'):
             return cls.positive
         return cls.unrestricted
 
@@ -781,13 +828,17 @@ def parameter_definition(
             )
     for band in settings.processing.equalizer:
         if target.name == f'eq-{band.name}':
-            units = {
-                'gain_db': modulation.Unit.db,
-                'frequency_hz': modulation.Unit.hz,
-                'resonance': modulation.Unit.ratio,
-            }
-            if target.parameter in units:
-                return units[target.parameter], getattr(band, target.parameter)
+            if target.parameter == 'gain_db':
+                return modulation.Unit.db, band.gain_db
+            if target.parameter == 'frequency_hz':
+                return modulation.Unit.hz, band.frequency_hz
+            if target.parameter == 'resonance' and band.resonance is not None:
+                return modulation.Unit.ratio, band.resonance
+            if (
+                target.parameter == 'bandwidth_octaves'
+                and band.bandwidth_octaves is not None
+            ):
+                return modulation.Unit.ratio, band.bandwidth_octaves
     for filter in settings.processing.filters:
         if target.name == f'filter-{filter.name}':
             units = {'cutoff_hz': modulation.Unit.hz, 'q': modulation.Unit.ratio}

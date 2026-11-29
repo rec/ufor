@@ -67,18 +67,56 @@ pub enum EqualizerResponse {
     HighShelf,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EqualizerBand {
     name: Identifier,
-    #[serde(deserialize_with = "hertz")]
     frequency_hz: f64,
-    #[serde(deserialize_with = "decibels")]
     gain_db: f64,
-    #[serde(deserialize_with = "positive")]
-    resonance: f64,
-    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resonance: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bandwidth_octaves: Option<f64>,
     response: EqualizerResponse,
+}
+
+impl<'de> Deserialize<'de> for EqualizerBand {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Wire {
+            name: Identifier,
+            #[serde(deserialize_with = "hertz")]
+            frequency_hz: f64,
+            #[serde(deserialize_with = "decibels")]
+            gain_db: f64,
+            resonance: Option<f64>,
+            bandwidth_octaves: Option<f64>,
+            #[serde(default)]
+            response: EqualizerResponse,
+        }
+
+        let wire = Wire::deserialize(deserializer)?;
+        match (wire.resonance, wire.bandwidth_octaves) {
+            (Some(width), None) | (None, Some(width)) => {
+                require_positive::<D::Error>(
+                    quantity::finite(width).map_err(serde::de::Error::custom)?,
+                )?;
+            }
+            _ => {
+                return Err(serde::de::Error::custom(
+                    "EQ band requires exactly one of resonance and bandwidth_octaves",
+                ));
+            }
+        }
+        Ok(Self {
+            name: wire.name,
+            frequency_hz: wire.frequency_hz,
+            gain_db: wire.gain_db,
+            resonance: wire.resonance,
+            bandwidth_octaves: wire.bandwidth_octaves,
+            response: wire.response,
+        })
+    }
 }
 
 impl EqualizerBand {
@@ -91,15 +129,19 @@ impl EqualizerBand {
     pub fn gain_db(&self) -> f64 {
         self.gain_db
     }
-    pub fn resonance(&self) -> f64 {
+    pub fn resonance(&self) -> Option<f64> {
         self.resonance
+    }
+
+    pub fn bandwidth_octaves(&self) -> Option<f64> {
+        self.bandwidth_octaves
     }
 
     pub fn response(&self) -> EqualizerResponse {
         self.response
     }
 
-    /// Return normalized RBJ EQ coefficients with resonance expressed as Q.
+    /// Return normalized RBJ EQ coefficients at the requested sample rate.
     pub fn biquad_coefficients(&self, rate_hz: f64) -> Result<BiquadCoefficients, Error> {
         if !rate_hz.is_finite() || !(0.0 < self.frequency_hz && self.frequency_hz < rate_hz / 2.0) {
             return Err(invalid("EQ frequency must lie strictly below Nyquist"));
@@ -111,7 +153,19 @@ impl EqualizerBand {
             ));
         }
         let omega = std::f64::consts::TAU * (self.frequency_hz / rate_hz);
-        let alpha = (omega.sin() / 2.0) / self.resonance;
+        let sine = omega.sin();
+        let alpha = match self.bandwidth_octaves {
+            Some(width) => {
+                let warp = if omega == 0.0 { 1.0 } else { omega / sine };
+                sine * (std::f64::consts::LN_2 / 2.0 * width * warp).sinh()
+            }
+            None => (sine / 2.0) / self.resonance.expect("validated EQ width"),
+        };
+        if !alpha.is_finite() {
+            return Err(invalid(
+                "EQ width cannot be represented by finite coefficients",
+            ));
+        }
         if self.response != EqualizerResponse::Peaking {
             let direction = if self.response == EqualizerResponse::LowShelf {
                 1.0
@@ -373,7 +427,7 @@ impl TargetMinimum {
     fn for_field(field: &str) -> Self {
         match field {
             "amplitude" => Self::Nonnegative,
-            "resonance" | "q" => Self::Positive,
+            "resonance" | "bandwidth_octaves" | "q" => Self::Positive,
             _ => Self::Unrestricted,
         }
     }
@@ -468,7 +522,8 @@ impl SoundSettings {
                 .and_then(|b| match field {
                     "gain_db" => Some((Unit::Db, b.gain_db)),
                     "frequency_hz" => Some((Unit::Hz, b.frequency_hz)),
-                    "resonance" => Some((Unit::Ratio, b.resonance)),
+                    "resonance" => b.resonance.map(|v| (Unit::Ratio, v)),
+                    "bandwidth_octaves" => b.bandwidth_octaves.map(|v| (Unit::Ratio, v)),
                     _ => None,
                 }),
             _ if name.starts_with("filter-") => p

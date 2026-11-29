@@ -5085,6 +5085,34 @@
     },
     "EqualizerBand": {
       "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "resonance": {
+              "type": "number"
+            },
+            "bandwidth_octaves": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "resonance"
+          ]
+        },
+        {
+          "properties": {
+            "resonance": {
+              "type": "null"
+            },
+            "bandwidth_octaves": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "bandwidth_octaves"
+          ]
+        }
+      ],
       "properties": {
         "name": {
           "title": "Name",
@@ -5119,9 +5147,30 @@
           "title": "Gain Db"
         },
         "resonance": {
-          "exclusiveMinimum": 0,
-          "title": "Resonance",
-          "type": "number"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resonance"
+        },
+        "bandwidth_octaves": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bandwidth Octaves"
         },
         "response": {
           "$ref": "#/$defs/EqualizerResponse",
@@ -5131,8 +5180,7 @@
       "required": [
         "name",
         "frequency_hz",
-        "gain_db",
-        "resonance"
+        "gain_db"
       ],
       "title": "EqualizerBand",
       "type": "object"
