@@ -15,6 +15,33 @@ fn cases() -> Value {
 }
 
 #[test]
+fn patch_signal_order_uses_first_dependency_appearance_for_ready_nodes() {
+    let definition = r#"{
+        "kind":"patch",
+        "envelfos":{
+            "first":{"kind":"latch","input":"clock"},
+            "second":{"kind":"latch","input":"independent"},
+            "independent":{"kind":"lfo","rate":1},
+            "clock":{"kind":"lfo","rate":1}
+        },
+        "outputs":{"first":"first","second":"second"}
+    }"#;
+    let generator =
+        codec::parse_generator(definition, Format::Json, PreparationLimits::default()).unwrap();
+    let Body::Patch(patch) = generator.body() else {
+        panic!("expected a Patch");
+    };
+    assert_eq!(
+        patch
+            .signal_order()
+            .iter()
+            .map(|name| name.as_str())
+            .collect::<Vec<_>>(),
+        ["clock", "independent", "first", "second"]
+    );
+}
+
+#[test]
 fn fast_lfo_wraps_exactly_at_large_frame_coordinates() {
     let generator = codec::parse_generator(
         r#"{"kind":"lfo","shape":"square","rate":"144001/3","duty_cycle":"1/3"}"#,
