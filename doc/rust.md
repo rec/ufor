@@ -332,7 +332,10 @@ lexemes and play counts above TOML's signed integer range.
 The score exposes typed `assets::Asset` declarations. Rust validates
 contained file paths, full Git commit IDs, encoding names, and encoded-source
 content identity, including nonnegative byte lengths and lowercase SHA-256
-digests. URL parsing and Python identifier validation are still in Python.
+digests. The asset decoder applies URL rules for download, Git, and stream
+locations and bounds provider arguments to 10,000 values and 64 levels. Rust
+uses Python 3.13's Unicode 15.1 repertoire for provider names and URL authority
+delimiter checks.
 Sampler public parameter exports preserve numeric values and quantity text.
 Rust checks unique parameter names and bindings and the ordering of numeric
 ranges. Active pan and stereo balance also require their authored channel

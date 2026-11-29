@@ -4,6 +4,10 @@ use crate::{error::Error, identifier::Identifier};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+mod unicode;
+mod validation;
+use validation::UrlKind;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, try_from = "AssetWire")]
 pub struct Asset {
@@ -99,19 +103,20 @@ impl Location {
                 commit,
                 path,
             } => {
-                nonempty(repository, "Git repository URL")?;
+                validation::url(repository, UrlKind::Git)?;
                 if !matches!(commit.len(), 40 | 64) || !lower_hex(commit) {
                     return Err(invalid("Git file requires a full lowercase commit ID"));
                 }
                 portable_path(path)
             }
-            Self::Download { url } | Self::Stream { url, .. } => nonempty(url, "asset URL"),
+            Self::Download { url } => validation::url(url, UrlKind::Download),
+            Self::Stream { url, .. } => validation::url(url, UrlKind::Stream),
             Self::PythonProvider {
-                module, function, ..
-            } => {
-                nonempty(module, "provider module")?;
-                nonempty(function, "provider function")
-            }
+                module,
+                function,
+                arguments,
+                ..
+            } => validation::provider(module, function, arguments),
         }
     }
 }
