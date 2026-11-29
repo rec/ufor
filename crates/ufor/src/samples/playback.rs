@@ -83,7 +83,7 @@ impl Mapping {
             && (self.0.minimum_velocity..=self.0.maximum_velocity).contains(&velocity)
     }
 
-    pub(super) fn event_key(&self) -> Option<i64> {
+    pub(crate) fn event_key(&self) -> Option<i64> {
         self.0.event_key
     }
 
