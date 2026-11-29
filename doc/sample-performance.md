@@ -53,6 +53,15 @@ retirement. Consumers use it to cancel pending start-triggered voices and track
 physically held keys independently of sustain; it does not release or stop
 already-playing one-shot or sustained voices. Unknown
 releases remain diagnostics, and repeated releases emit no second observation.
+
+Set `logical_release_at_note_off` on a sample instrument to select its logical
+release slots at physical note-off, after clearing the held key. Sustain can
+delay their start. Each trigger retains its own selected slot names, including
+when multiple triggers share one key. The lifecycle snapshot records nonempty
+selections in `logical_release_templates`. The existing requirement for an
+active attack voice still applies at release. By default, logical release
+selection occurs when the release voices start.
+
 `control` preserves an addressed control observation, including changes while
 silent and during release. Context lifetime, smoothing, and pitch composition
 are specified in [instrument control evolution](control-evolution.md).

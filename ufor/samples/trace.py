@@ -459,14 +459,19 @@ def prepare(
     def release_logically(index: int, event: PerformanceEvent) -> None:
         trigger = triggers[index]
         if start_voices(trigger):
-            start_slots(
-                selected_slots(
+            selected = (
+                [slots_by_name[n] for n in trigger.logical_release_templates]
+                if instrument.logical_release_at_note_off
+                else selected_slots(
                     trigger.part,
                     enums.TriggerKind.logical_release,
                     trigger.key,
                     trigger.velocity,
                     event,
-                ),
+                )
+            )
+            start_slots(
+                selected,
                 event,
                 trigger.part,
                 trigger.trigger_id,
@@ -602,6 +607,20 @@ def prepare(
                     )
                 trigger = update_trigger(trigger, physically_released=True)
                 if start_voices(trigger):
+                    if instrument.logical_release_at_note_off:
+                        trigger = update_trigger(
+                            trigger,
+                            logical_release_templates=[
+                                s.name
+                                for s in selected_slots(
+                                    trigger.part,
+                                    enums.TriggerKind.logical_release,
+                                    trigger.key,
+                                    trigger.velocity,
+                                    event,
+                                )
+                            ],
+                        )
                     start_slots(
                         selected_slots(
                             trigger.part,

@@ -146,6 +146,9 @@ class ActiveTrigger(Model):
     velocity: float
     pitch_hz: Annotated[float | None, units.unit_validator('hertz')] = None
     templates: list[Identifier] = Field(default_factory=list)
+    logical_release_templates: list[Identifier] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     physically_released: bool = False
     logical_released: bool = False
 

@@ -13068,6 +13068,11 @@
           "$ref": "#/$defs/PanLaw",
           "default": "native"
         },
+        "logical_release_at_note_off": {
+          "default": false,
+          "title": "Logical Release At Note Off",
+          "type": "boolean"
+        },
         "slices": {
           "items": {
             "$ref": "#/$defs/Slice"

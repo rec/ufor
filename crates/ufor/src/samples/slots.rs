@@ -42,6 +42,7 @@ pub struct PreparedSlots {
     pub(super) voice_pools: BTreeMap<Identifier, VoicePolicy>,
     pub(super) sustain: Option<Sustain>,
     pub(super) processing: Processing,
+    pub(super) logical_release_at_note_off: bool,
 }
 
 #[derive(Debug)]
@@ -301,6 +302,7 @@ impl PreparedSlots {
                 .collect(),
             sustain: authored_settings.sustain,
             processing: common.processing().clone(),
+            logical_release_at_note_off: instrument.logical_release_at_note_off,
         })
     }
 
@@ -378,6 +380,8 @@ impl PreparedSlots {
 struct Declaration<'a> {
     #[serde(default, rename = "kind")]
     _kind: Kind,
+    #[serde(default)]
+    logical_release_at_note_off: bool,
     slices: Vec<Slice>,
     #[serde(default, borrow)]
     settings: Option<&'a RawValue>,

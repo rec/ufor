@@ -94,6 +94,27 @@ fn sample_trace_starts_release_layers_after_key_up_and_leaves_one_shots_active()
     );
 }
 
+#[test]
+fn logical_release_uses_each_triggers_note_off_selection() {
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/logical-release-history.json"
+    ))
+    .unwrap();
+    let result = run(&case);
+    let starts: Vec<_> = result["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|action| action["kind"] == "voice_start")
+        .map(|action| json!([action["tick"], action["trigger_id"], action["template"]]))
+        .collect();
+    assert_eq!(json!(starts), case["starts"]);
+    assert_eq!(
+        result["snapshots"][0]["triggers"][0]["logical_release_templates"],
+        json!(["tail"])
+    );
+}
+
 fn run(case: &Value) -> Value {
     let slots = PreparedSlots::from_json(
         &case["instrument"].to_string(),

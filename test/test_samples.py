@@ -7,7 +7,7 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from ufor import instrument_trace, modulation
-from ufor.events import ControlChange, Release, Trigger
+from ufor.events import ControlChange, PerformanceEvent, Release, Trigger
 from ufor.samples import crossfade, playback, processing, selection, trace
 from ufor.samples.instrument import (
     SampleInstrument,
@@ -781,6 +781,20 @@ def test_prepare_keeps_repeated_keys_until_their_first_releases() -> None:
         ('first', ['start'], True),
         ('second', ['start'], True),
     ]
+
+
+def test_prepare_preserves_logical_release_selection_for_each_trigger() -> None:
+    case = json.loads(Path('conformance/logical-release-history.json').read_text())
+    instrument = SampleInstrument.model_validate(case['instrument'])
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    result = trace.prepare(instrument, events, seed=1)
+    assert [
+        [a.tick, a.trigger_id, a.template]
+        for a in result.actions
+        if isinstance(a, trace.VoiceStart)
+    ] == case['starts']
+    assert result.snapshots[0].triggers[0].logical_release_templates == ['tail']
+    assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
 
 
 def test_prepare_defers_logical_release_and_emits_sustain_crossings() -> None:
