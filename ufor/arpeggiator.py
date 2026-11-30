@@ -6,7 +6,7 @@ from enum import StrEnum, auto
 from fractions import Fraction
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 from reccy.configuration import units
 
 from .base import Identifier, Model
@@ -504,6 +504,44 @@ class Arpeggiator(Model):
 class ArpeggiatorScore(Score):
     kind: Literal['arpeggiator'] = 'arpeggiator'
     body: Arpeggiator
+
+    @model_validator(mode='after')
+    def preparation_records(self, info: ValidationInfo) -> Self:
+        count = 1 + _arpeggiator_records(self.body)
+        if self.body.lanes is not None:
+            count += sum(_arpeggiator_records(a) for a in self.body.lanes.values())
+        self._check_preparation_records(count, info)
+        return self
+
+
+def _arpeggiator_records(body: Arpeggiator) -> int:
+    count = 4 + len(body.octaves.offsets) + len(body.voicing or [])
+    if body.patterns is not None:
+        count += 1 + len(body.patterns.accents) + len(body.patterns.gates)
+    match body.selection:
+        case IndexPattern(indices=indices, intervals=intervals):
+            count += len(indices) + len(intervals or [])
+        case Grammar(axiom=axiom, terminals=terminals, rules=rules):
+            count += (
+                len(axiom) + len(terminals) + sum(1 + len(r) for r in rules.values())
+            )
+        case Choice(weights=weights):
+            count += len(weights)
+        case Transition(weights=weights):
+            count += sum(1 + len(r) for r in weights)
+        case IntervalEnvelope(ranges=ranges):
+            count += len(ranges)
+        case Walk(moves=moves, weights=weights):
+            count += len(moves) + len(weights)
+    if isinstance(body.rhythm, (Grid, Euclidean)):
+        count += len(body.rhythm.groove or [])
+    elif isinstance(body.rhythm, Pattern):
+        count += len(body.rhythm.steps) + sum(
+            1 + len(s.condition.passes)
+            for s in body.rhythm.steps
+            if isinstance(s, HitStep) and s.condition is not None
+        )
+    return count
 
 
 def _beat_step(value: str) -> str:

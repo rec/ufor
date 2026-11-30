@@ -1,7 +1,7 @@
 from graphlib import CycleError, TopologicalSorter
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, model_validator
 from reccy.configuration import units
 
 from .base import Identifier, Model, unique
@@ -170,7 +170,24 @@ class ArrangementScore(InterfaceScore, RecursiveModel):
     destinations: list[FileDestination] = Field(default_factory=list)
 
     @model_validator(mode='after')
-    def audio_clock(self) -> Self:
+    def audio_clock(self, info: ValidationInfo) -> Self:
+        body = self.body
+        # Inline scores use their own limit, just as externally resolved scores do.
+        count = (
+            3
+            + len(self.inputs)
+            + len(self.outputs)
+            + len(self.parameters)
+            + len(self.destinations)
+            + len(body.connections)
+            + len(body.tracks)
+            + len(body.buses)
+            + len(body.clips)
+            + len(body.routes)
+            + len(body.control_clips)
+            + sum(1 + len(p.parameters) for p in body.parts)
+        )
+        self._check_preparation_records(count, info)
         outputs = {p.name for p in self.outputs}
         if any(d.output not in outputs for d in self.destinations):
             raise ValueError('Destination references an unknown output')
