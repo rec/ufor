@@ -1,6 +1,7 @@
 //! Sample traversal in native asset frames, independent of decoded audio.
 
 use super::playback::{Direction, LoopCrossfadeMode, LoopMode, Playback, Slice};
+use super::window::SourceWindow;
 use crate::error::Error;
 use crate::number::{Rational, binary_parts, round_binary_ratio};
 use std::f64::consts::PI;
@@ -219,6 +220,34 @@ impl Cursor {
         cursor.state.plays_remaining = additional_plays;
         cursor.end_hold = end_hold;
         Ok(cursor)
+    }
+
+    /// Narrow an unstarted, directional cursor to a captured physical interval.
+    ///
+    /// The narrowed cursor owns both bounds, so reads and interpolation stay
+    /// inside the window. This operation does not allocate.
+    pub fn with_source_window(mut self, window: SourceWindow) -> Option<Self> {
+        let (start, end, mirror, loop_) = self.selection;
+        if window.start_frame < start
+            || window.end_frame > end
+            || window.start_frame >= window.end_frame
+            || mirror
+            || loop_.is_some()
+            || self.end_fade_frames != 0.0
+            || self.end_hold
+            || self.repeat_span_frames.is_some()
+            || self.state.plays_remaining != 0
+            || self.state.index != self.directional_start()
+            || self.state.position != 0.0
+            || self.state.error != 0.0
+            || self.state.released
+            || self.state.exhausted.is_some()
+        {
+            return None;
+        }
+        self.selection = (window.start_frame, window.end_frame, false, None);
+        self.state.index = self.directional_start();
+        Some(self)
     }
 
     #[inline]
