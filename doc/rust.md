@@ -35,11 +35,12 @@ declarations.
 ## Preparation and evaluation APIs
 
 `envelope::frame_spans` prepares half-open render intervals for a resolved
-forward envelope phase. Boundaries remain rational until they are assigned
-to frames. Later spans override earlier spans, including terminal silence
-after a release.
-`envelope::FrameAnchor` resolves the elapsed seconds and duration scale from
-an exact playback anchor and the materialized phase.
+envelope phase moving forward or backward. Boundaries remain rational until
+they are assigned to frames. At an exact segment boundary, the segment that
+starts there supplies the value in either direction. Later spans override
+earlier spans, including terminal silence when requested.
+`envelope::FrameAnchor` resolves the elapsed seconds and signed duration scale
+from an exact playback anchor and the materialized phase.
 `envelope::modulation_frame_spans` holds the initial level before the first segment and the
 final level after the last segment, including after a release.
 

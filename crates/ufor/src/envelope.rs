@@ -13,7 +13,9 @@ pub struct FrameSpan {
     pub entry: f64,
     pub delta: f64,
     pub origin: f64,
+    /// Negative for a span sampled backwards.
     pub duration_frames: f64,
+    pub origin_frame: i64,
     pub curve: f64,
 }
 
@@ -22,6 +24,7 @@ pub struct FrameSpan {
 pub struct FrameAnchor {
     pub at: Rational,
     pub coordinate: Rational,
+    /// Signed coordinate change per second.
     pub rate: Rational,
 }
 
@@ -34,9 +37,6 @@ impl FrameAnchor {
         indefinite: bool,
         at: Rational,
     ) -> Result<Option<(Rational, Rational)>, Error> {
-        if self.rate < 0.into() {
-            return Err(Error::Invalid("envelope rate must be nonnegative".into()));
-        }
         if self.rate == 0.into() {
             return Ok(None);
         }
@@ -56,10 +56,15 @@ impl FrameAnchor {
             return Ok(None);
         }
         let speed = self.rate.checked_mul(scale)?;
-        let elapsed = self
-            .coordinate
-            .checked_div(self.rate)?
-            .checked_add(at.checked_sub(self.at)?)?;
+        let (delta, rate) = if self.rate < 0.into() {
+            (
+                self.at.checked_sub(at)?,
+                Rational::from(0).checked_sub(self.rate)?,
+            )
+        } else {
+            (at.checked_sub(self.at)?, self.rate)
+        };
+        let elapsed = self.coordinate.checked_div(rate)?.checked_add(delta)?;
         Ok(Some((elapsed, speed)))
     }
 }
@@ -67,12 +72,12 @@ impl FrameAnchor {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum FrameSpanMode {
     Amplitude,
-    ReleaseAmplitude,
+    SilentTail,
     Modulation,
 }
 
-/// Resolve half-open frame spans for a forward, already materialized envelope
-/// phase. Later spans override earlier spans. Release tails settle to silence.
+/// Resolve half-open frame spans for an already materialized envelope phase.
+/// The sign of speed selects direction. Later spans override earlier spans.
 pub fn frame_spans(
     initial: f64,
     segments: &[EnvelopeSegment],
@@ -80,10 +85,10 @@ pub fn frame_spans(
     speed: Rational,
     frames: i64,
     sample_rate: i64,
-    release: bool,
+    silence_at_end: bool,
 ) -> Result<Vec<FrameSpan>, Error> {
-    let mode = if release {
-        FrameSpanMode::ReleaseAmplitude
+    let mode = if silence_at_end {
+        FrameSpanMode::SilentTail
     } else {
         FrameSpanMode::Amplitude
     };
@@ -121,17 +126,37 @@ fn plan_frame_spans(
     mode: FrameSpanMode,
 ) -> Result<Vec<FrameSpan>, Error> {
     finite(initial)?;
-    if frames < 0 || sample_rate <= 0 || speed <= 0.into() {
+    if frames < 0 || sample_rate <= 0 || speed == 0.into() {
         return Err(Error::Invalid("invalid envelope frame span clock".into()));
     }
+    let reverse = speed < 0.into();
+    let speed = if reverse {
+        Rational::from(0).checked_sub(speed)?
+    } else {
+        speed
+    };
     let rate = Rational::from(sample_rate);
     let boundary_frame = |boundary: Rational| -> Result<i64, Error> {
-        let offset = boundary.checked_sub(elapsed)?;
+        let offset = if reverse {
+            elapsed.checked_sub(boundary)?
+        } else {
+            boundary.checked_sub(elapsed)?
+        };
         let numerator = i128::from(offset.numerator()) * i128::from(sample_rate);
         let denominator = i128::from(offset.denominator());
-        let ceil =
-            numerator.div_euclid(denominator) + i128::from(numerator.rem_euclid(denominator) != 0);
-        Ok(ceil.clamp(0, i128::from(frames)) as i64)
+        let floor = numerator.div_euclid(denominator);
+        let edge = floor + i128::from(reverse || numerator.rem_euclid(denominator) != 0);
+        Ok(edge.clamp(0, i128::from(frames)) as i64)
+    };
+    let tail = |boundary, entry| -> Result<FrameSpan, Error> {
+        let edge = boundary_frame(boundary)?;
+        Ok(if reverse && boundary == Rational::from(0) {
+            constant_span(0, frames, entry)
+        } else if reverse {
+            constant_span(0, edge, entry)
+        } else {
+            constant_span(edge, frames, entry)
+        })
     };
     let mut spans = vec![constant_span(0, frames, initial)];
     let mut boundary = Rational::from(0);
@@ -140,8 +165,8 @@ fn plan_frame_spans(
         let segment = match segment {
             EnvelopeSegment::Definite(segment) => segment,
             EnvelopeSegment::Indefinite => {
-                spans.push(constant_span(boundary_frame(boundary)?, frames, entry));
-                if mode != FrameSpanMode::Modulation {
+                spans.push(tail(boundary, entry)?);
+                if !reverse && mode != FrameSpanMode::Modulation {
                     spans[0].entry = entry;
                 }
                 return Ok(spans);
@@ -154,36 +179,51 @@ fn plan_frame_spans(
         };
         let duration = segment.duration().checked_div(speed)?;
         let end = boundary.checked_add(duration)?;
-        let first = boundary_frame(boundary)?;
-        let last = boundary_frame(end)?;
+        let (first, last) = if reverse {
+            (boundary_frame(end)?, boundary_frame(boundary)?)
+        } else {
+            (boundary_frame(boundary)?, boundary_frame(end)?)
+        };
         let target = segment.to().value();
+        if reverse && boundary == 0.into() && duration > 0.into() {
+            spans.push(constant_span(last, frames, entry));
+        }
         if first < last {
+            let offset = elapsed.checked_sub(boundary)?;
+            let offset = if reverse {
+                offset.checked_sub(Rational::new(first, sample_rate)?)?
+            } else {
+                offset
+            };
+            let duration_frames = duration.checked_mul(rate)?.to_f64();
             spans.push(FrameSpan {
                 first,
                 end: last,
                 entry,
                 delta: target - entry,
-                origin: elapsed
-                    .checked_sub(boundary)?
-                    .checked_div(duration)?
-                    .to_f64(),
-                duration_frames: duration.checked_mul(rate)?.to_f64(),
+                origin: offset.checked_div(duration)?.to_f64(),
+                duration_frames: if reverse {
+                    -duration_frames
+                } else {
+                    duration_frames
+                },
+                origin_frame: if reverse { first } else { 0 },
                 curve: segment.curve(),
             });
         }
         boundary = end;
         entry = target;
     }
-    if mode != FrameSpanMode::Modulation {
+    if !reverse && mode != FrameSpanMode::Modulation {
         spans[0].entry = entry;
     }
     match mode {
-        FrameSpanMode::Amplitude => {}
-        FrameSpanMode::ReleaseAmplitude => {
-            spans.push(constant_span(boundary_frame(boundary)?, frames, 0.0));
+        FrameSpanMode::Amplitude if !reverse => {}
+        FrameSpanMode::SilentTail => {
+            spans.push(tail(boundary, 0.0)?);
         }
-        FrameSpanMode::Modulation => {
-            spans.push(constant_span(boundary_frame(boundary)?, frames, entry));
+        FrameSpanMode::Amplitude | FrameSpanMode::Modulation => {
+            spans.push(tail(boundary, entry)?);
         }
     }
     Ok(spans)
@@ -287,6 +327,7 @@ fn constant_span(first: i64, end: i64, entry: f64) -> FrameSpan {
         delta: 0.0,
         origin: 0.0,
         duration_frames: 1.0,
+        origin_frame: 0,
         curve: 0.0,
     }
 }
