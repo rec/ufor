@@ -99,6 +99,19 @@ fn sequence_rejects_invalid_packets_order_and_output_contracts() {
 }
 
 #[test]
+fn stored_events_round_trip_at_the_integer_bounds() {
+    let vectors: Value = serde_json::from_str(CASES).unwrap();
+    for source in vectors["boundary_events"].as_array().unwrap() {
+        let event = parse_stored_event(&source.to_string(), Format::Json).unwrap();
+        let text = stored_event_text(&event, Format::Json).unwrap();
+        let exported: Value = serde_json::from_str(&text).unwrap();
+        for (key, value) in source.as_object().unwrap() {
+            assert_eq!(&exported[key], value);
+        }
+    }
+}
+
+#[test]
 fn osc_capture_rejects_unsigned_arguments_outside_the_exact_integer_domain() {
     let vectors: Value = serde_json::from_str(CASES).unwrap();
     let mut packet = vectors["score"]["body"]["events"][3].clone();

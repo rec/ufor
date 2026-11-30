@@ -8,13 +8,18 @@ from reccy.configuration import units
 from .base import Identifier, Model, unique
 from .events import StoredEvent
 from .interface import EventType, InterfaceScore, SequenceBinding
+from .number import MAX_INTEGER, MIN_INTEGER
 from .time import Timebase
 
 
 class EventSequence(Model):
     timebase: Identifier
-    start: Annotated[int, units.unit_validator('tick')] = Field(default=0, strict=True)
-    end: Annotated[int, units.unit_validator('tick')] = Field(strict=True)
+    start: Annotated[int, units.unit_validator('tick')] = Field(
+        default=0, strict=True, ge=MIN_INTEGER, le=MAX_INTEGER
+    )
+    end: Annotated[int, units.unit_validator('tick')] = Field(
+        strict=True, ge=MIN_INTEGER, le=MAX_INTEGER
+    )
     events: list[StoredEvent] = Field(default_factory=list)
 
     @model_validator(mode='after')

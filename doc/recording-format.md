@@ -152,12 +152,15 @@ streams = []
 A sequence has named `timebases` and a body containing `timebase`, `start`
 (default zero), `end`, and `events` (default empty). The half-open extent is
 explicit even when no events occur. Events are ordered by `(tick, ordinal)`,
-with unique ordinals across the sequence. Signed integer ticks allow pre-roll;
-every event must fall inside the declared extent.
+with unique ordinals across the sequence. Event ticks and extent endpoints are
+signed 64-bit integers, allowing pre-roll. Every event must fall inside the
+declared extent. Ordinals are unsigned 64-bit integers, within TOML's signed
+integer range when stored as TOML.
 
 MIDI records contain raw byte integers. OSC records preserve `data_b64`, an
-`in`/`out` direction, and optionally a source time; an undecodable OSC payload
-can still be retained. Key records contain `key`, `press`/`release` action,
+`in`/`out` direction, and optionally a source time. An undecodable OSC payload
+can still be retained. Decoded OSC integer arguments are signed 64-bit integers.
+Key records contain `key`, `press`/`release` action,
 optional text, modifiers, and a repeat flag. These are stored events, not yet a
 universal performance engine. Recs also captures its observed key transitions
 through the same event model.

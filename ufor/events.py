@@ -9,11 +9,14 @@ from reccy.configuration import units
 
 from .base import Identifier, Model, UnitInterval
 from .control import Rational
+from .number import MAX_INTEGER, MIN_INTEGER
 
 
 class Event(Model):
-    tick: Annotated[int, units.unit_validator('tick')] = Field(strict=True)
-    ordinal: int = Field(ge=0, strict=True)
+    tick: Annotated[int, units.unit_validator('tick')] = Field(
+        strict=True, ge=MIN_INTEGER, le=MAX_INTEGER
+    )
+    ordinal: int = Field(strict=True, ge=0, le=2**64 - 1)
 
 
 class MidiEvent(Event):
@@ -69,6 +72,15 @@ class OscMessage(Model):
     path: str
     types: str
     args: list[str | int | float | bool | None]
+
+    @field_validator('args')
+    @classmethod
+    def bounded_integers(
+        cls, value: list[str | int | float | bool | None]
+    ) -> list[str | int | float | bool | None]:
+        if any(type(v) is int and not MIN_INTEGER <= v <= MAX_INTEGER for v in value):
+            raise ValueError('OSC integer argument exceeds the signed 64-bit domain')
+        return value
 
 
 class OscDecodeError(Model):

@@ -44,6 +44,10 @@ def test_shared_mixed_event_sequence_preserves_capture_and_validates_extent() ->
     score = SequenceScore.model_validate(definition)
     assert parse_score(score_toml(score)) == score
     adapter = TypeAdapter(StoredEvent)
+    for spec in vectors['boundary_events']:
+        event = adapter.validate_python(spec)
+        exported = loads(adapter.dump_json(event))
+        assert {k: exported[k] for k in spec} == spec
     for event in vectors['invalid_events']:
         with pytest.raises(ValidationError):
             adapter.validate_python(event)

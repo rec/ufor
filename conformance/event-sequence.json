@@ -27,19 +27,28 @@
       ]
     }
   },
+  "boundary_events": [
+    {"kind": "midi", "tick": -9223372036854775808, "ordinal": 18446744073709551615, "data": [248]},
+    {"kind": "osc", "tick": 9223372036854775807, "ordinal": 0, "direction": "in", "data_b64": "", "decoded": [{"path": "/test", "types": ",hh", "args": [-9223372036854775808, 9223372036854775807]}]}
+  ],
   "invalid_events": [
     {"kind": "midi", "tick": 0, "ordinal": 0, "data": []},
     {"kind": "midi", "tick": 0, "ordinal": 0, "data": [256]},
+    {"kind": "midi", "tick": 9223372036854775808, "ordinal": 0, "data": [248]},
+    {"kind": "midi", "tick": 0, "ordinal": 18446744073709551616, "data": [248]},
     {"kind": "ump", "tick": 0, "ordinal": 0, "words": [1073741824]},
     {"kind": "ump", "tick": 0, "ordinal": 0, "words": [4294967296]},
     {"kind": "ump", "tick": 0, "ordinal": 0, "words": []},
     {"kind": "key", "tick": 0, "ordinal": 0, "key": "", "action": "release"},
     {"kind": "osc", "tick": 0, "ordinal": 0, "direction": "out", "data_b64": "AA=A"},
     {"kind": "osc", "tick": 0, "ordinal": 0, "direction": "in", "data_b64": "A==="},
+    {"kind": "osc", "tick": 0, "ordinal": 0, "direction": "in", "data_b64": "", "decoded": [{"path": "/test", "types": ",h", "args": [9223372036854775808]}]},
     {"kind": "osc", "tick": 0, "ordinal": 0, "direction": "in", "data_b64": "", "endpoint": {"host": "localhost", "port": 65536}}
   ],
   "invalid_sequences": [
     {"timebase": "clock", "start": 2, "end": 1},
+    {"timebase": "clock", "start": -9223372036854775809, "end": 1},
+    {"timebase": "clock", "end": 9223372036854775808},
     {"timebase": "clock", "end": 1, "events": [{"kind": "midi", "tick": 1, "ordinal": 0, "data": [248]}]},
     {"timebase": "clock", "end": 3, "events": [{"kind": "midi", "tick": 0, "ordinal": 1, "data": [248]}, {"kind": "midi", "tick": 2, "ordinal": 1, "data": [248]}]},
     {"timebase": "clock", "end": 3, "events": [{"kind": "midi", "tick": 2, "ordinal": 1, "data": [248]}, {"kind": "midi", "tick": 0, "ordinal": 0, "data": [248]}]}
