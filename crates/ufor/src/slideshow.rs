@@ -410,10 +410,12 @@ impl Slide {
             width,
             height,
         } = self.crop;
-        if !(0.0..=1.0).contains(&x)
-            || !(0.0..=1.0).contains(&y)
-            || !(width > 0.0 && x + width <= 1.0)
-            || !(height > 0.0 && y + height <= 1.0)
+        if !((0.0..=1.0).contains(&x)
+            && (0.0..=1.0).contains(&y)
+            && width > 0.0
+            && x + width <= 1.0
+            && height > 0.0
+            && y + height <= 1.0)
         {
             return Err(invalid("crop must remain inside the asset"));
         }

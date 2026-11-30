@@ -289,12 +289,13 @@ impl<'a> State<'a> {
                         trigger_id: trigger_id.clone(),
                     },
                 );
-                if *scope == ControlScope::Part
-                    && let Some(part) = part
-                {
+                if let (ControlScope::Part, Some(part)) = (scope, part) {
                     self.selection.observe_part_control(part, control, *value);
-                    if let Some(sustain) = &self.slots.sustain
-                        && control == sustain.control()
+                    if let Some(sustain) = self
+                        .slots
+                        .sustain
+                        .as_ref()
+                        .filter(|sustain| control == sustain.control())
                     {
                         self.pedal_change(event, part, *value, sustain.threshold())?;
                     }

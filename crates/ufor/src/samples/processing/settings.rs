@@ -158,7 +158,7 @@ impl EqualizerBand {
         gain_db: f64,
         width: f64,
     ) -> Result<BiquadCoefficients, Error> {
-        if !rate_hz.is_finite() || !(0.0 < frequency_hz && frequency_hz < rate_hz / 2.0) {
+        if !(rate_hz.is_finite() && 0.0 < frequency_hz && frequency_hz < rate_hz / 2.0) {
             return Err(invalid("EQ frequency must lie strictly below Nyquist"));
         }
         if !width.is_finite() || width <= 0.0 {

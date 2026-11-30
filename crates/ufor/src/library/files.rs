@@ -197,16 +197,21 @@ impl Loader {
                 Ok(entry) => self.entries.push(entry),
                 Err(error) => {
                     // Keep valid header fields so an invalid score still participates in selection.
-                    if let Ok(header) = codec::parse_value(text, Format::Toml).and_then(|value| {
-                        serde_json::from_value::<Header>(value)
-                            .map_err(|error| Error::Invalid(error.to_string()))
-                    }) && let Ok(with_header) = Entry::unavailable(
-                        name.to_owned(),
-                        address,
-                        Some(digest),
-                        header.name,
-                        header.tags,
-                    ) {
+                    if let Ok(with_header) = codec::parse_value(text, Format::Toml)
+                        .and_then(|value| {
+                            serde_json::from_value::<Header>(value)
+                                .map_err(|error| Error::Invalid(error.to_string()))
+                        })
+                        .and_then(|header| {
+                            Entry::unavailable(
+                                name.to_owned(),
+                                address,
+                                Some(digest),
+                                header.name,
+                                header.tags,
+                            )
+                        })
+                    {
                         entry = with_header;
                     }
                     self.reject(entry, "invalid", error.to_string());

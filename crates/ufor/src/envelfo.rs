@@ -661,9 +661,10 @@ impl Patch {
         let nodes: BTreeMap<_, _> = self.envelfos.iter().map(|(n, b)| (n.as_str(), b)).collect();
         let mut visited = BTreeSet::new();
         while let Some(name) = pending.pop() {
-            if visited.insert(name)
-                && let PatchNode::Signal(node) = nodes[name]
-            {
+            if !visited.insert(name) {
+                continue;
+            }
+            if let PatchNode::Signal(node) = nodes[name] {
                 pending.extend(node.inputs().iter().map(Identifier::as_str));
             }
         }
