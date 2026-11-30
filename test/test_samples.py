@@ -843,6 +843,27 @@ def test_note_voice_pools_retire_selected_onset_layers() -> None:
         assert [v.template for v in result.snapshots[0].voices] == case['survivors']
 
 
+def test_live_key_pressure_seeds_only_matching_trigger_contexts() -> None:
+    case = json.loads(Path('conformance/key-pressure.json').read_text())
+    settings = case['instrument']['settings']
+    settings['key_pressure_control'] = 'pressure'
+    settings['controls']['pressure'] = {}
+    instrument = SampleInstrument.model_validate(case['instrument'])
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    result = trace.prepare(instrument, events, seed=1)
+    assert [
+        (a.key, a.controls['pressure'])
+        for a in result.actions
+        if a.kind == 'trigger_context'
+    ] == [(60, 0.5), (61, 0), (60, 0)]
+    assert [
+        (a.tick, a.part, a.key, a.control, a.value)
+        for a in result.actions
+        if a.kind == 'key_pressure'
+    ] == [(0, 'main', 60, 'pressure', 0.5), (2, 'main', 60, 'pressure', 0)]
+    assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
+
+
 def test_latest_key_velocity_is_captured_before_sustain_release() -> None:
     case = json.loads(Path('conformance/latest-key-release-velocity.json').read_text())
     instrument = SampleInstrument.model_validate(case['instrument'])

@@ -23,6 +23,7 @@ from ..instrument_trace import (
     ControlObservation,
     Diagnostic,
     EnvelfoObservation,
+    KeyPressureObservation,
     LFOObservation,
     LifecycleSnapshot,
     RetirementCause,
@@ -80,6 +81,7 @@ Action = Annotated[
     | TriggerContext
     | TriggerRelease
     | ControlObservation
+    | KeyPressureObservation
     | LFOObservation
     | EnvelfoObservation
     | Diagnostic,
@@ -249,6 +251,7 @@ def prepare(
     selections = {s.name: s for s in instrument.settings.selections}
     slots_by_name = {s.name: s for s in instrument.slots}
     control_defaults = {n: c.default for n, c in instrument.settings.controls.items()}
+    key_pressure_control = instrument.settings.key_pressure_control
     sustain_definition = instrument.settings.sustain
     initially_pressed = sustain_definition is not None and prepare_sustain(
         sustain_definition, instrument.settings.controls[sustain_definition.control]
@@ -549,6 +552,17 @@ def prepare(
                     }
                 }
             )
+            if key_pressure_control is not None:
+                actions.append(
+                    KeyPressureObservation(
+                        tick=event.tick,
+                        ordinal=event.ordinal,
+                        part=event.part,
+                        key=event.key,
+                        control=key_pressure_control,
+                        value=event.value,
+                    )
+                )
         elif isinstance(event, ControlChange):
             actions.append(
                 ControlObservation(
@@ -721,6 +735,11 @@ def prepare(
                         }
                     }
                 )
+            onset_controls = control_defaults | event.controls
+            if key_pressure_control is not None:
+                onset_controls[key_pressure_control] = state.key_pressures.get(
+                    event.part, {}
+                ).get(event.key, 0)
             actions.append(
                 TriggerContext(
                     tick=event.tick,
@@ -728,10 +747,8 @@ def prepare(
                     part=event.part,
                     trigger_id=event.trigger_id,
                     velocity=event.velocity,
-                    controls={
-                        n: c.default for n, c in instrument.settings.controls.items()
-                    }
-                    | event.controls,
+                    controls=onset_controls,
+                    key=event.key if key_pressure_control is not None else None,
                 )
             )
             if any(s.sequence is not None for s in instrument.slots):

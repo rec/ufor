@@ -32,6 +32,7 @@ class TriggerContext(TraceAction):
     trigger_id: Identifier
     velocity: UnitInterval
     controls: dict[Identifier, Bipolar]
+    key: int | None = Field(default=None, strict=True, exclude_if=lambda v: v is None)
 
 
 class TriggerRelease(TraceAction):
@@ -78,6 +79,16 @@ class ControlObservation(TraceAction):
     scope: Literal['instrument', 'part', 'trigger']
     part: Identifier | None = None
     trigger_id: Identifier | None = None
+
+
+class KeyPressureObservation(TraceAction):
+    """Update a trigger control for voices belonging to one part and key."""
+
+    kind: Literal['key_pressure'] = 'key_pressure'
+    part: Identifier
+    key: int = Field(strict=True)
+    control: Identifier
+    value: UnitInterval
 
 
 class LFOObservation(TraceAction):

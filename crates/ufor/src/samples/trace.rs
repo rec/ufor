@@ -52,6 +52,8 @@ pub enum Action<'a> {
         trigger_id: Identifier,
         velocity: f64,
         controls: BTreeMap<Identifier, f64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        key: Option<i64>,
     },
     TriggerRelease {
         part: Identifier,
@@ -85,6 +87,12 @@ pub enum Action<'a> {
         scope: ControlScope,
         part: Option<Identifier>,
         trigger_id: Option<Identifier>,
+    },
+    KeyPressure {
+        part: Identifier,
+        key: i64,
+        control: Identifier,
+        value: f64,
     },
     Lfo {
         name: Identifier,
@@ -229,6 +237,10 @@ impl<'a> State<'a> {
                     .map(|(name, control)| (name.clone(), control.default_value()))
                     .collect();
                 onset_controls.extend(controls.iter().map(|(name, value)| (name.clone(), *value)));
+                let context_key = self.slots.key_pressure_control.as_ref().map(|control| {
+                    onset_controls.insert(control.clone(), self.selection.key_pressure(part, *key));
+                    *key
+                });
                 self.push(
                     event,
                     Action::TriggerContext {
@@ -236,6 +248,7 @@ impl<'a> State<'a> {
                         trigger_id: trigger_id.clone(),
                         velocity: *velocity,
                         controls: onset_controls,
+                        key: context_key,
                     },
                 );
                 let selected = if consumes {
@@ -271,6 +284,17 @@ impl<'a> State<'a> {
             }
             events::Action::KeyPressure { part, key, value } => {
                 self.selection.observe_key_pressure(part, *key, *value);
+                if let Some(control) = &self.slots.key_pressure_control {
+                    self.push(
+                        event,
+                        Action::KeyPressure {
+                            part: part.clone(),
+                            key: *key,
+                            control: control.clone(),
+                            value: *value,
+                        },
+                    );
+                }
             }
             events::Action::ControlChange {
                 control,

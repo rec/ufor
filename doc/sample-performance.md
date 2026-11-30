@@ -11,6 +11,13 @@ latest per-part, per-key values.
 Sample instruments with pressure-gated slots advertise `key_pressure` on
 their performance input.
 
+`settings.key_pressure_control` names a declared unipolar control with
+zero default. Trigger-scoped modulation bindings can read it. The trace
+initializes the trigger control from the latest pressure on its part and
+key. Each subsequent pressure event updates the matching trigger
+contexts, including voices in release. Instruments using this control
+advertise `key_pressure` on their performance input.
+
 These musical behavior requirements were retained from the Recsam specification
 when its types moved to Ufor. The [native instrument format](instrument-format.md)
 defines the implemented data. This appendix records the intended future player

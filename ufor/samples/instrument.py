@@ -67,10 +67,20 @@ class SampleSettings(SoundSettings):
     sustain: Sustain | None = None
     articulations: Articulations | None = None
     controls: dict[base.Identifier, ControlDeclaration] = Field(default_factory=dict)
+    key_pressure_control: Identifier | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode='after')
     def instrument_values(self) -> Self:
         unique((s.name for s in self.selections), 'selection ID')
+        if (
+            self.key_pressure_control is not None
+            and self.require_control(self.key_pressure_control) != ControlDeclaration()
+        ):
+            raise ValueError(
+                'key pressure requires a unipolar control with zero default'
+            )
         for parameter in self.modulation.parameters:
             target = parameter.target
             if target.name == 'processing' or target.name.startswith(
@@ -578,10 +588,11 @@ class SampleInstrumentScore(InterfaceScore):
             standard_events | {'key_pressure'},
         ):
             raise ValueError('instrument input must accept native performance events')
-        if 'key_pressure' not in events.kinds and any(
-            s.key_pressure is not None for s in self.body.slots
-        ):
-            raise ValueError('key pressure conditions require a key_pressure input')
+        if 'key_pressure' not in events.kinds:
+            if any(s.key_pressure is not None for s in self.body.slots):
+                raise ValueError('key pressure conditions require a key_pressure input')
+            if self.body.settings.key_pressure_control is not None:
+                raise ValueError('key pressure control requires a key_pressure input')
         if output.timebase not in clocks or any(
             a.audio.timebase not in clocks for a in self.assets
         ):
