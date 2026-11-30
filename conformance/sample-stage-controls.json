@@ -1,0 +1,22 @@
+{
+  "settings": {"controls": {"accent": {}, "shorten": {}, "tail": {}}},
+  "slices": [{"name": "sample", "asset": "sample", "end_frame": 48000}],
+  "groups": [{
+    "name": "articulation",
+    "envelope": {
+      "segments": [{"duration": "1/16 s", "to": 0.5}],
+      "release": [{"duration": "1/8 s", "to": 0}],
+      "stage_controls": [
+        {"phase": "on", "segment_index": 0, "duration_depths": {"shorten": "-1/32 s"}, "target_depths": {"accent": 0.5}},
+        {"phase": "release", "segment_index": 0, "duration_depths": {"tail": "1/16 s"}}
+      ]
+    }
+  }],
+  "slots": [{
+    "name": "first",
+    "slice": "sample",
+    "group": "articulation",
+    "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+    "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+  }]
+}

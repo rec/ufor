@@ -520,6 +520,12 @@ impl SoundSettings {
     pub fn envelope(&self) -> Option<&Generator> {
         self.envelope.as_ref()
     }
+    pub fn amplitude_stage_controls(&self) -> &[crate::envelfo::EnvelopeStageControls] {
+        match self.envelope().map(Generator::body) {
+            Some(Body::Envelope(value)) => value.stage_controls(),
+            _ => &[],
+        }
+    }
     pub fn envelfos(&self) -> &[(Identifier, Generator)] {
         &self.envelfos.0
     }
@@ -713,6 +719,22 @@ impl SoundSettings {
         limits: PreparationLimits,
         engine: impl Fn(&Target) -> Option<ResolvedTarget>,
     ) -> Result<SoundValidation, Error> {
+        if self.envelfos().iter().any(|(_, generator)| {
+            matches!(generator.body(), Body::Envelope(value) if !value.stage_controls().is_empty())
+        }) {
+            return Err(invalid("Stage controls require a sampler amplitude envelope"));
+        }
+        if !self.amplitude_stage_controls().is_empty()
+            && self
+                .modulation()
+                .parameters()
+                .iter()
+                .any(|parameter| parameter.target().name().as_str() == "envelope")
+        {
+            return Err(invalid(
+                "Stage controls cannot use latched envelope duration modulation",
+            ));
+        }
         limits.check_records(
             self.records
                 .checked_add(controls.map_or(0, BTreeMap::len))

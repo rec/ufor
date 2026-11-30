@@ -74,6 +74,41 @@ fn sampler_onset_grids_defer_only_selected_voices() {
 }
 
 #[test]
+fn sampler_amplitude_stage_controls_require_declared_unipolar_sources() {
+    let text = include_str!("../../../conformance/sample-stage-controls.json");
+    let limits = PreparationLimits::default();
+    PreparedSlots::from_json(text, limits).unwrap();
+    let mut definition: Value = serde_json::from_str(text).unwrap();
+    definition["settings"]["controls"]
+        .as_object_mut()
+        .unwrap()
+        .remove("shorten");
+    let error = PreparedSlots::from_json(&definition.to_string(), limits).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Unknown envelope stage control: shorten")
+    );
+    definition["settings"]["controls"]["shorten"] = json!({"polarity": "bipolar"});
+    let error = PreparedSlots::from_json(&definition.to_string(), limits).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Envelope stage control must be unipolar: shorten")
+    );
+    definition["settings"]["controls"]["shorten"] = json!({});
+    definition["slots"][0]["trigger"] = json!("release");
+    definition["slots"][0]["playback"] = json!({"mode": "one_shot"});
+    let error = PreparedSlots::from_json(&definition.to_string(), limits).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Stage-controlled amplitude requires a note-on"),
+        "{error}"
+    );
+}
+
+#[test]
 fn sample_trace_freezes_each_note_source_window() {
     let mut case: Value = serde_json::from_str(include_str!(
         "../../../conformance/sample-source-window.json"
