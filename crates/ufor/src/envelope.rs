@@ -198,8 +198,8 @@ pub fn frame_spans(
     plan_frame_spans(initial, segments, elapsed, speed, frames, sample_rate, mode)
 }
 
-/// Prepare a resolved modulation phase, holding the initial and final levels
-/// before and after the authored segments.
+/// Prepare a resolved modulation phase, holding the values at the first and
+/// last coordinates outside the authored segments.
 pub fn modulation_frame_spans(
     initial: f64,
     segments: &[EnvelopeSegment],
@@ -253,13 +253,15 @@ fn plan_frame_spans(
     };
     let tail = |boundary, entry| -> Result<FrameSpan, Error> {
         let edge = boundary_frame(boundary)?;
-        Ok(if reverse && boundary == Rational::from(0) {
-            constant_span(0, frames, entry)
-        } else if reverse {
-            constant_span(0, edge, entry)
-        } else {
-            constant_span(edge, frames, entry)
-        })
+        Ok(
+            if boundary == Rational::from(0) && (reverse || mode == FrameSpanMode::Modulation) {
+                constant_span(0, frames, entry)
+            } else if reverse {
+                constant_span(0, edge, entry)
+            } else {
+                constant_span(edge, frames, entry)
+            },
+        )
     };
     let make_span = |(first, end), boundary, duration: Rational, (entry, target), curve| {
         let offset = elapsed.checked_sub(boundary)?;
@@ -311,8 +313,12 @@ fn plan_frame_spans(
             (boundary_frame(boundary)?, boundary_frame(end)?)
         };
         let target = segment.to().value();
-        if reverse && boundary == 0.into() && duration > 0.into() {
-            spans.push(constant_span(last, frames, entry));
+        if boundary == 0.into() && duration > 0.into() {
+            if reverse {
+                spans.push(constant_span(last, frames, entry));
+            } else if first > 0 && entry != initial && mode == FrameSpanMode::Modulation {
+                spans.push(constant_span(0, first, entry));
+            }
         }
         if first < last {
             if let Some(table) = segment.progress_table() {

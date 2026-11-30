@@ -41,8 +41,9 @@ starts there supplies the value in either direction. Later spans override
 earlier spans, including terminal silence when requested.
 `envelope::FrameAnchor` resolves the elapsed seconds and signed duration scale
 from an exact playback anchor and the materialized phase.
-`envelope::modulation_frame_spans` holds the initial level before the first segment and the
-final level after the last segment, including after a release.
+`envelope::modulation_frame_spans` holds the value at coordinate zero before
+the first segment, including any zero-duration jumps at that coordinate.
+It holds the final level after the last segment, including after a release.
 `envelope::ResolvedPhase::beat_samples` evaluates an active one-shot envelope
 on the exact host beat clock. It observes stops and subframe tempo changes,
 and the elapsed driver ignores transport seeks.
