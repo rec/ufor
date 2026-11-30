@@ -12,6 +12,11 @@
     {
       "input": {"notes": "CDEFGAB", "intervals": "221 2221", "offset": "12 semitone"},
       "names": "CDEFGAB", "octave_length": 12, "note_count": 7,
+      "all_spellings": [
+        ["C", "C"], ["D♭", "C♯"], ["D", "D"], ["E♭", "D♯"], ["E", "E"], ["F", "F"],
+        ["G♭", "F♯"], ["G", "G"], ["A♭", "G♯"], ["A", "A"], ["B♭", "A♯"], ["B", "B"]
+      ],
+      "playable_spellings": [["C", "C"], ["D", "D"], ["E", "E"], ["F", "F"], ["G", "G"], ["A", "A"], ["B", "B"]],
       "lookups": [
         {"number": 11, "sharp": "B-1", "flat": "B-1", "tuning": 11},
         {"number": 19, "sharp": "C1", "flat": "C1", "tuning": 24}

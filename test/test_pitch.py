@@ -263,6 +263,13 @@ def test_shared_scales_preserve_names_and_tuning_coordinates() -> None:
         assert scale.names == case['names']
         assert scale.octave_length == case['octave_length']
         assert scale.note_count == case['note_count']
+        if 'all_spellings' in case:
+            assert [list(p) for p in zip(*scale.all_flats_sharps, strict=True)] == case[
+                'all_spellings'
+            ]
+            assert [list(p) for p in zip(*scale.flats_sharps, strict=True)] == case[
+                'playable_spellings'
+            ]
         for lookup in case['lookups']:
             number = lookup['number']
             assert scale.to_name(number) == lookup['sharp']

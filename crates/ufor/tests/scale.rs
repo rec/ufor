@@ -14,6 +14,13 @@ fn shared_scales_preserve_names_and_tuning_coordinates() {
         assert_eq!(json!(scale.names()), case["names"]);
         assert_eq!(json!(scale.octave_length()), case["octave_length"]);
         assert_eq!(json!(scale.note_count()), case["note_count"]);
+        if let Some(all) = case.get("all_spellings") {
+            assert_eq!(json!(scale.all_spellings()), *all);
+            assert_eq!(
+                json!(scale.playable_spellings().collect::<Vec<_>>()),
+                case["playable_spellings"]
+            );
+        }
         for format in [Format::Json, Format::Toml] {
             let text = scale_text(&scale, format).unwrap();
             assert_eq!(parse_scale(&text, format).unwrap(), scale);
