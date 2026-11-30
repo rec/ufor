@@ -1,5 +1,6 @@
 //! Authored effect actions and graph-dependent validation.
 use super::{Definition, Domain, Processor, topology::Topology};
+use crate::time::deserialize_frame;
 use crate::{error::Error, identifier::Identifier, quantity};
 use serde::{Deserialize, Serialize};
 
@@ -261,42 +262,49 @@ impl Topology {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Record {
     Parameter {
+        #[serde(deserialize_with = "deserialize_frame")]
         tick: i64,
         ordinal: i64,
         processor: Identifier,
         parameter: Identifier,
         value: Scalar,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "deserialize_frame")]
         duration_frames: i64,
     },
     Bypass {
+        #[serde(deserialize_with = "deserialize_frame")]
         tick: i64,
         ordinal: i64,
         processor: Identifier,
         bypassed: bool,
     },
     Freeze {
+        #[serde(deserialize_with = "deserialize_frame")]
         tick: i64,
         ordinal: i64,
         processor: Identifier,
         frozen: bool,
     },
     Capture {
+        #[serde(deserialize_with = "deserialize_frame")]
         tick: i64,
         ordinal: i64,
         processor: Identifier,
     },
     CaptureRelease {
+        #[serde(deserialize_with = "deserialize_frame")]
         tick: i64,
         ordinal: i64,
         processor: Identifier,
     },
     InputEnd {
+        #[serde(deserialize_with = "deserialize_frame")]
         tick: i64,
         ordinal: i64,
         input: Identifier,
     },
     Stop {
+        #[serde(deserialize_with = "deserialize_frame")]
         tick: i64,
         ordinal: i64,
     },

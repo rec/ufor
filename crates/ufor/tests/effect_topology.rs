@@ -312,7 +312,7 @@ fn prepared_actions_keep_authored_bypass_fades_and_normalized_values() {
     );
     assert_eq!((action.tick(), action.ordinal()), (42, 3));
     let parameter = codec::parse_effect_action(
-        r#"{"kind":"parameter","processor":"trim","parameter":"gain_db","tick":44,"ordinal":0,"value":"-3 dB","duration_frames":12}"#,
+        r#"{"kind":"parameter","processor":"trim","parameter":"gain_db","tick":"44 frames","ordinal":0,"value":"-3 dB","duration_frames":"12 frames"}"#,
         Format::Json,
     ).unwrap();
     assert!(matches!(

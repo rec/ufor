@@ -9,6 +9,7 @@ use crate::modulation::math::{add_partial, sum_partials};
 use crate::modulation::{Parameter, Unit};
 use crate::quantity;
 use crate::samples::processing::ResonantFilter;
+use crate::time::deserialize_frame;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeSet;
 
@@ -446,14 +447,14 @@ enum Definition {
         gain_db: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
     Multiply {
         name: Identifier,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
     FrequencyShifter {
@@ -462,7 +463,7 @@ enum Definition {
         shift_hz: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
     Filter {
@@ -470,7 +471,7 @@ enum Definition {
         filters: Vec<ResonantFilter>,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
         #[serde(default = "threshold")]
         tail_threshold: f64,
@@ -491,7 +492,7 @@ enum Definition {
         release_seconds: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
     Expander {
@@ -506,7 +507,7 @@ enum Definition {
         release_seconds: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
     Compressor {
@@ -525,7 +526,7 @@ enum Definition {
         makeup_db: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
     Follower {
@@ -549,7 +550,7 @@ enum Definition {
         release_seconds: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
     TransientShaper {
@@ -560,7 +561,7 @@ enum Definition {
         sustain_gain_db: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
     DynamicEq {
@@ -583,7 +584,7 @@ enum Definition {
         maximum_cut_db: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
         #[serde(default = "threshold")]
         tail_threshold: f64,
@@ -617,11 +618,11 @@ enum Definition {
         decay_seconds: f64,
         #[serde(default = "delay_damping", deserialize_with = "hertz")]
         damping_hz: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         retime_fade_frames: i64,
         #[serde(default = "reverb_mix")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
         #[serde(default = "threshold")]
         tail_threshold: f64,
@@ -642,11 +643,11 @@ enum Definition {
             skip_serializing_if = "Option::is_none"
         )]
         damping_hz: Option<f64>,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         retime_fade_frames: i64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
         #[serde(default = "threshold")]
         tail_threshold: f64,
@@ -667,11 +668,11 @@ enum Definition {
             skip_serializing_if = "Option::is_none"
         )]
         damping_hz: Option<f64>,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         retime_fade_frames: i64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
         #[serde(default = "threshold")]
         tail_threshold: f64,
@@ -689,7 +690,7 @@ enum Definition {
         decay_seconds: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
         #[serde(default = "threshold")]
         tail_threshold: f64,
@@ -714,7 +715,7 @@ enum Definition {
         feedback: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
         #[serde(default = "threshold")]
         tail_threshold: f64,
@@ -733,7 +734,7 @@ enum Definition {
         output_gain_db: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
     OctaveDivider {
@@ -746,7 +747,7 @@ enum Definition {
         release_seconds: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
         #[serde(default = "threshold")]
         tail_threshold: f64,
@@ -757,11 +758,11 @@ enum Definition {
         name: Identifier,
         #[serde(default = "crusher_bits")]
         bits: i64,
-        #[serde(default = "one_frame")]
+        #[serde(default = "one_frame", deserialize_with = "deserialize_frame")]
         hold_frames: i64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
     Phaser {
@@ -776,7 +777,7 @@ enum Definition {
         feedback: f64,
         #[serde(default = "half")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
         #[serde(default = "threshold")]
         tail_threshold: f64,
@@ -789,7 +790,7 @@ enum Definition {
         cutoff_hz: f64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
         #[serde(default = "threshold")]
         tail_threshold: f64,
@@ -799,7 +800,7 @@ enum Definition {
     Mixer {
         name: Identifier,
         inputs: Vec<MixerInput>,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         switch_fade_frames: i64,
     },
     Crossfader {
@@ -819,7 +820,7 @@ enum Definition {
         input_channels: Vec<Identifier>,
         output_channels: Vec<Identifier>,
         kernels: Vec<ConvolutionKernel>,
-        #[serde(default = "partition_frames")]
+        #[serde(default = "partition_frames", deserialize_with = "deserialize_frame")]
         partition_frames: i64,
     },
     CapturedBuffer {
@@ -833,7 +834,7 @@ enum Definition {
         maximum_pending_actions: i64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
     Granulator {
@@ -853,11 +854,11 @@ enum Definition {
         #[serde(default, deserialize_with = "authored_seconds")]
         maximum_duration_seconds: Option<f64>,
         maximum_grains: i64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         freeze_crossfade_frames: i64,
         #[serde(default = "one")]
         mix: f64,
-        #[serde(default = "fade")]
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
 }
