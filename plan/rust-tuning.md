@@ -228,8 +228,6 @@ expression and preparation budgets, and the existing Python tuning TOML fixture.
 Both formats round-trip through validated deserialization. Numeric tests cover
 cross-cancellation, signed bounds, binary floats, and exhaustive small denominator
 approximations. See [the implementation guide](../doc/rust.md).
-Local verification currently uses macOS and the installed compiler; minimum
-compiler and other platform results remain unverified until release CI runs.
 
 Python alignment is implemented in `ufor/expression.py`, `number.py`, `tuning.py`,
 and the existing score codec. The effects on adjacent domains were reviewed:
@@ -238,11 +236,14 @@ general synth cents calculations retain their existing arithmetic. The shared
 cases and focused regressions cover this boundary. See
 [portable Python validation](../doc/validation.md#portable-python-tuning-input).
 
-Remaining work:
+### Hosted qualification
 
-1. Obtain native minimum-compiler and three-platform evidence from the configured
-   release workflow. The Rust jobs already cover Rust 1.85 and stable on macOS,
-   Windows and Linux; do not claim those results from local macOS checks.
+The [v0.2.1 release run](https://github.com/rec/ufor/actions/runs/46409055785)
+passed the Python suites and locked Rust workspace tests on macOS, Windows and
+Linux. The Rust tests passed on both Rust 1.85 and stable. All Rust jobs failed
+their Clippy step. Commit `1ca2dde` fixes the reported diagnostics, and strict
+Clippy passed locally. Verify the Clippy fixes across the hosted matrix on a
+later release.
 
 ## Verification and completion
 
