@@ -75,6 +75,7 @@ fn ppqn_clock_keeps_its_state_after_rejected_advances() {
     assert!(clock.advance(3, Some(100_000)).is_err());
     assert_eq!(clock.advance(1, None).unwrap(), 4_611_686_018_427_387_904);
     assert!(clock.advance(0, None).is_err());
+    assert!(clock.advance(1, Some(0)).is_err());
     assert!(clock.advance(1, Some(0x100_0000)).is_err());
     assert_eq!(clock.advance(2, None).unwrap(), i64::MAX);
     assert!(PpqnClock::new(0, 48000).is_err());

@@ -175,8 +175,10 @@ impl PpqnClock {
         if tick < self.tick {
             return Err(Error::Invalid("MIDI ticks must not move backward".into()));
         }
-        if next_tempo.is_some_and(|tempo| tempo > 0xff_ffff) {
-            return Err(Error::Invalid("MIDI tempo exceeds 24 bits".into()));
+        if next_tempo.is_some_and(|tempo| !(1..=0xff_ffff).contains(&tempo)) {
+            return Err(Error::Invalid(
+                "MIDI tempo must be a positive 24-bit value".into(),
+            ));
         }
         // The carried numerator is bounded by the current i64 tick times
         // the largest 24-bit tempo, regardless of the number of segments.
