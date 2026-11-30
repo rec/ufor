@@ -81,6 +81,8 @@ When an opted-in source window is empty, the slot supplies its outgoing chokes
 but emits no `voice_start`. Voice-pool admission counts only the playable
 slots in the batch. The note's `trigger_context` and physical release still
 appear in the trace.
+With `loop_policy = "preserve_continuous"`, the slot uses its authored
+continuous traversal and emits a regular file `voice_start` without `window`.
 
 Sample instruments can declare `note_voice_pools` with named note-on slot
 members. Each pool sets a per-key voice target within each part. Admission

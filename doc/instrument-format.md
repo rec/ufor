@@ -261,6 +261,13 @@ applies the selected slot's choke rules at the note tick. It creates no voice
 and uses no voice capacity, even if the slot has an authored start delay.
 Later controller changes affect subsequent note onsets.
 
+With `loop_policy = "preserve_continuous"`, the model retains declared
+`end_depths` for a forward slot with an indefinite forward
+`through_release` loop. The fixed offset is the slice's start frame.
+This policy uses the authored slice throughout playback and release.
+It requires end depths, zero `offset_frames`, no `offset_depths`, and the
+default `empty_policy`. The unlooped policy remains the default.
+
 This complete example uses synthetic asset metadata for illustration. Its zero
 hash is not a claim about an existing file. Real scores require measured
 asset facts, as supplied by Recs' importer.

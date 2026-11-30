@@ -581,8 +581,6 @@ impl SlotDeclaration {
         let traversal = self.playback.resolve(defaults)?;
         let window = if let Some(window) = &self.source_window {
             if self.predicate.trigger != Trigger::Start
-                || traversal.playback.direction == Direction::Mirror
-                || slice.loop_settings().is_some()
                 || traversal.additional_plays != 0
                 || traversal.end_hold_release_time_constant_seconds.is_some()
                 || traversal.end_fade_seconds != 0.0
@@ -590,11 +588,20 @@ impl SlotDeclaration {
                 || self.variation.offset_frames != 0
             {
                 return Err(invalid(
-                    "Source window controls require directional unlooped note-on slots \
-                    without repeats, end processing or other onset offsets",
+                    "Source window controls require note-on slots without repeats, \
+                    end processing or other onset offsets",
                 ));
             }
-            Some(window.prepare(slice, traversal.playback.direction, controls)?)
+            if window.captures_onset()
+                && (traversal.playback.direction == Direction::Mirror
+                    || slice.loop_settings().is_some())
+            {
+                return Err(invalid(
+                    "Source window controls require directional unlooped playback \
+                    when capturing an onset interval",
+                ));
+            }
+            window.prepare(slice, traversal.playback.direction, controls)?
         } else {
             None
         };

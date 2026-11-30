@@ -1,7 +1,7 @@
 //! Source-frame boundaries captured before an audio voice starts.
 
 use super::controls::ControlDeclaration;
-use super::playback::{Direction, Slice};
+use super::playback::{Direction, LoopMode, Slice};
 use crate::{control::Polarity, error::Error, identifier::Identifier};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -24,6 +24,16 @@ pub(super) struct SourceWindowControls {
     end_depths: BTreeMap<Identifier, i64>,
     #[serde(default)]
     empty_policy: EmptyPolicy,
+    #[serde(default)]
+    loop_policy: LoopPolicy,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum LoopPolicy {
+    #[default]
+    Unlooped,
+    PreserveContinuous,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -42,12 +52,16 @@ pub(super) struct PreparedSourceWindow {
 }
 
 impl SourceWindowControls {
+    pub(super) fn captures_onset(&self) -> bool {
+        self.loop_policy == LoopPolicy::Unlooped
+    }
+
     pub(super) fn prepare(
         &self,
         slice: &Slice,
         direction: Direction,
         controls: &BTreeMap<Identifier, ControlDeclaration>,
-    ) -> Result<PreparedSourceWindow, Error> {
+    ) -> Result<Option<PreparedSourceWindow>, Error> {
         if self.offset_frames < 0 {
             return Err(Error::Invalid(
                 "Source window offset must be nonnegative".into(),
@@ -66,6 +80,29 @@ impl SourceWindowControls {
                 ));
             }
         }
+        if !self.captures_onset() {
+            if direction != Direction::Forward {
+                return Err(Error::Invalid(
+                    "Continuous source windows require forward playback".into(),
+                ));
+            }
+            if slice.loop_settings().is_none_or(|loop_| {
+                loop_.direction() != Direction::Forward
+                    || loop_.mode() != LoopMode::ThroughRelease
+                    || loop_.repeat_count().is_some()
+            }) || self.offset_frames != 0
+                || !self.offset_depths.is_empty()
+                || self.end_depths.is_empty()
+                || self.empty_policy != EmptyPolicy::Reject
+            {
+                return Err(Error::Invalid(
+                    "Continuous source windows require end-only depths and \
+                    an indefinite forward loop through release"
+                        .into(),
+                ));
+            }
+            return Ok(None);
+        }
         let latest_start = i128::from(self.offset_frames)
             + self
                 .offset_depths
@@ -83,14 +120,14 @@ impl SourceWindowControls {
                 "Source window controls can produce an empty interval".into(),
             ));
         }
-        Ok(PreparedSourceWindow {
+        Ok(Some(PreparedSourceWindow {
             declaration: self.clone(),
             slice: SourceWindow {
                 start_frame: slice.start_frame(),
                 end_frame: slice.end_frame(),
             },
             direction,
-        })
+        }))
     }
 }
 

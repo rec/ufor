@@ -381,14 +381,21 @@ def prepare(
         window_values = (
             controls_at(part, event)
             if any(
-                isinstance(s, SampleSlot) and s.source_window is not None for s in slots
+                isinstance(s, SampleSlot)
+                and s.source_window is not None
+                and s.source_window.captures_onset
+                for s in slots
             )
             else {}
         )
         playable: list[tuple[Slot, SourceWindow | None]] = []
         for slot in slots:
             window = None
-            if isinstance(slot, SampleSlot) and slot.source_window is not None:
+            if (
+                isinstance(slot, SampleSlot)
+                and slot.source_window is not None
+                and slot.source_window.captures_onset
+            ):
                 window = slot.source_window.capture(
                     slices[slot.slice],
                     slot.playback.direction or instrument.settings.playback.direction,
