@@ -108,8 +108,10 @@ start.
 
 The current arrangement profile accepts one part-scoped numeric automation score
 per target. Gain curves may use `equal_power`, whose value between `a` and `b` at
-progress `t` is `sqrt((1-t)*a**2 + t*b**2)`; it is only valid for a direct gain
-curve. Multiple control clips addressing the same target, logical gates, and
+progress `t` is `sqrt((1-t)*a**2 + t*b**2)`. Equal-power interpolation applies
+to direct gain curves. Both evaluators scale the endpoints before squaring and
+compute both weights from exact tick distances. Multiple control clips
+addressing the same target, logical gates, and
 voice- or instrument-scoped automation are rejected. A single automation score
 may still combine its direct, additive, and multiplicative curves. Combining manual
 controls, generators, and multiple control writers belongs to later graph
