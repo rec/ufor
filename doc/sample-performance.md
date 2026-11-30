@@ -444,9 +444,9 @@ Both boundaries are required native-frame integers. They define a half-open
 interval inside the trimmed sample containing at least two frames. `mode` is
 `"until_release"` (default) or `"through_release"`; `crossfade_frames` defaults
 to zero. `repeat_count` is either null (unbounded) or a nonnegative number of
-additional traversals after the first pass through the loop. When the count is
-exhausted, playback continues toward the trimmed sample boundary without another
-wrap or reflection. A release can disable an `until_release` loop earlier; a
+additional traversals after the first pass through the loop, up to 2⁶⁴−1. When
+the count is exhausted, playback continues toward the trimmed sample boundary
+without another wrap or reflection. A release can disable an `until_release` loop earlier; a
 `through_release` loop still ends if its finite count is exhausted. Loops require
 effective playback mode `while_held`, so a one-shot voice
 cannot loop forever without a release event.
@@ -486,9 +486,9 @@ unchanged.
 ## Repeated Whole-Sample Playback
 
 A slot may set `play_count` to a positive integer when its effective playback
-mode is `one_shot`. The selected sample interval plays that many times in its
-chosen direction. The amplitude envelope and other voice state start once and
-continue across each sample restart; they are not retriggered. The voice ends
+mode is `one_shot`, up to 2⁶⁴ total plays. The selected sample interval plays
+that many times in its chosen direction. The amplitude envelope and other voice
+state start once and continue across each sample restart. The voice ends
 on envelope completion or after the final traversal, whichever occurs first.
 This is distinct from a loop's `repeat_count`, which repeats only the loop
 interval and then continues into the sample tail.

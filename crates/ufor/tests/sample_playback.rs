@@ -184,6 +184,11 @@ fn sample_traversal_matches_shared_authored_cases() {
         definition["loop"] = invalid.clone();
         assert!(codec::parse_sample_slice(&definition.to_string(), Format::Json).is_err());
     }
+    let above_limit = format!(
+        r#"{{"start_frame":4,"end_frame":13,"repeat_count":{}}}"#,
+        data["rejected_repeat_count"].as_str().unwrap()
+    );
+    assert!(serde_json::from_str::<ufor::samples::playback::Loop>(&above_limit).is_err());
 }
 
 #[test]
@@ -261,11 +266,15 @@ fn slot_playback_resolves_overrides_and_rounds_the_combined_delay_once() {
     for raw in [
         r#"{"play_count":0}"#,
         r#"{"play_count":1.0}"#,
-        r#"{"play_count":18446744073709551617}"#,
         r#"{"start_delay_seconds":-1}"#,
     ] {
         assert!(codec::parse_slot_playback(raw, Format::Json).is_err());
     }
+    let above_limit = format!(
+        r#"{{"play_count":{}}}"#,
+        data["rejected_play_count"].as_str().unwrap()
+    );
+    assert!(codec::parse_slot_playback(&above_limit, Format::Json).is_err());
 }
 
 #[test]
