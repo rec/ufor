@@ -5,6 +5,21 @@
              "direction": "backward", "crossfade_frames": 4, "repeat_count": 2}
   },
   "playback": {"direction": "backward", "mode": "while_held"},
+  "pre_entry_crossfade": {
+    "slice": {
+      "name": "section", "asset": "clip", "start_frame": 3, "end_frame": 10,
+      "loop": {"start_frame": 4, "end_frame": 8, "mode": "until_release",
+               "direction": "forward", "crossfade_frames": 3,
+               "crossfade_mode": "pre_entry", "repeat_count": 1}
+    },
+    "source": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    "cases": [
+      {"direction": "forward", "advance_to_middle": 3.5, "blended": 4.5,
+       "released": 6.5, "wrap_index": 4},
+      {"direction": "backward", "advance_to_middle": 4.5, "blended": 6.5,
+       "released": 4.5, "wrap_index": 7}
+    ]
+  },
   "rejected_loops": [
     {"start_frame": 4, "end_frame": 5},
     {"start_frame": 4, "end_frame": 12, "crossfade_frames": 4},

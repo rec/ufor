@@ -96,6 +96,61 @@ fn overlap_taps_are_linear_without_advancing_the_cursor() {
 }
 
 #[test]
+fn pre_entry_blends_before_the_wrap_and_keeps_the_full_repeat_period() {
+    let vectors: serde_json::Value =
+        serde_json::from_str(include_str!("../../../conformance/sample-playback.json")).unwrap();
+    let pre_entry = &vectors["pre_entry_crossfade"];
+    let slice = parse_sample_slice(&pre_entry["slice"].to_string(), Format::Json).unwrap();
+    let source = pre_entry["source"].as_array().unwrap();
+    let sample = |index| source[index as usize].as_f64().unwrap();
+    for case in pre_entry["cases"].as_array().unwrap() {
+        let playback = Playback {
+            direction: serde_json::from_value(case["direction"].clone()).unwrap(),
+            ..Playback::default()
+        };
+        let base = Cursor::new(&slice, playback, source.len() as i64, RATE, 0, 0.0).unwrap();
+        assert_eq!(base.active_prefix(0, false, RATE, 100), 10);
+        let mut cursor = base;
+        let distance = case["advance_to_middle"].as_f64().unwrap();
+        cursor.advance(distance * RATE, 1).unwrap();
+        assert_eq!(cursor.state().repeats_remaining, Some(1));
+        let mut restored = base.resume(*cursor.state(), 1).unwrap();
+        let expected = case["blended"].as_f64().unwrap();
+        let value = cursor.read_plan(1).unwrap().sample(sample);
+        assert!((value - expected).abs() < 1e-12);
+        assert_eq!(restored.read_plan(1).unwrap().sample(sample), value);
+        restored.release();
+        assert_eq!(
+            restored.read_plan(1).unwrap().sample(sample),
+            case["released"].as_f64().unwrap()
+        );
+        cursor.advance(1.5 * RATE, 2).unwrap();
+        cursor.settle(2);
+        assert_eq!(cursor.state().index, case["wrap_index"].as_i64().unwrap());
+        assert_eq!(cursor.state().repeats_remaining, Some(0));
+        cursor.advance(2.5 * RATE, 3).unwrap();
+        assert_eq!(
+            cursor.read_plan(3).unwrap().sample(sample),
+            case["released"].as_f64().unwrap()
+        );
+    }
+    assert!(
+        Cursor::new(
+            &slice,
+            Playback {
+                direction: Direction::Backward,
+                ..Playback::default()
+            },
+            10,
+            RATE,
+            0,
+            0.0,
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn linear_read_holds_the_final_value_until_the_cursor_exhausts() {
     let slice = parse_sample_slice(
         r#"{"asset":"clip","name":"section","end_frame":2}"#,

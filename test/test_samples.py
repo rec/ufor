@@ -56,6 +56,8 @@ def test_sample_traversal_matches_the_shared_slice_cases() -> None:
     traversal = playback.Playback.model_validate(data['playback'])
     assert selection.model_dump(mode='json') == data['slice']
     assert traversal.model_dump(mode='json') == data['playback']
+    pre_entry = playback.Slice.model_validate(data['pre_entry_crossfade']['slice'])
+    assert pre_entry.model_dump(mode='json') == data['pre_entry_crossfade']['slice']
     for loop in data['rejected_loops']:
         with pytest.raises(ValidationError):
             playback.Slice.model_validate(data['slice'] | {'loop': loop})

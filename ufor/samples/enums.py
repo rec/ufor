@@ -19,6 +19,11 @@ class LoopMode(StrEnum):
     through_release = auto()
 
 
+class LoopCrossfadeMode(StrEnum):
+    overlap = auto()
+    pre_entry = auto()
+
+
 class TriggerKind(StrEnum):
     start = auto()
     control = auto()

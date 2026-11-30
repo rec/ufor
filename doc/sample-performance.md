@@ -473,7 +473,7 @@ when its final target is nonzero; it does not subsequently play a tail. Exhausti
 whichever comes first, ends the voice. If release occurs before loop entry,
 `until_release` never enters repetition.
 
-For forward or backward wrapping, a positive crossfade overlaps the final `M`
+With `crossfade_mode = "overlap"` (default), a positive crossfade overlaps the final `M`
 frames of the traversal with the first `M` frames of its next traversal. Require
 `M >= 2` and `2 * M < loop_length`. At overlap position `j`, use incoming weight
 `j / (M - 1)` and outgoing weight `1 - j / (M - 1)`. After the overlap, resume
@@ -485,6 +485,19 @@ If release disables repetition during an overlap, finish that overlap and then
 continue from the incoming head without further wrapping. Mirror requires
 `crossfade_frames = 0`: its reflection already joins adjacent frames, and this
 version does not define a separate turn-smoothing algorithm.
+
+`crossfade_mode = "pre_entry"` uses decoded audio immediately before the next
+loop entry in the traversal direction. The final `M` native frames before a
+wrap line up with the `M` frames preceding entry. The incoming weight is
+`(1 - cos(pi * t)) / 2` at fractional progress `t` through this interval.
+Interpolate both source paths before blending. The outgoing path holds the
+trimmed endpoint if its next tap lies outside the slice. Only frames inside
+the loop participate, including when `M` exceeds the loop length. The decoded
+asset must contain the entire preceding interval, which may lie outside the
+slice. Wrap to entry without skipping frames, so the repeat period is the
+loop length. Count a repeat at the wrap. A release that disables an
+`until_release` loop cancels its pre-entry blend and pending wrap. A finite
+loop whose repeat budget has expired also plays its suffix without blending.
 
 Future execution conformance must cover forward/backward wrapping, mirror endpoint order,
 crossfade duration and head consumption, release before entry, release during

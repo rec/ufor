@@ -36,6 +36,10 @@ class Loop(base.Model):
     mode: enums.LoopMode = enums.LoopMode.until_release
     direction: enums.Direction = enums.Direction.forward
     crossfade_frames: base.Frame = 0
+    crossfade_mode: enums.LoopCrossfadeMode = Field(
+        default=enums.LoopCrossfadeMode.overlap,
+        exclude_if=lambda mode: mode == enums.LoopCrossfadeMode.overlap,
+    )
     repeat_count: int | None = Field(default=None, strict=True, ge=0, le=MAX_UNSIGNED)
 
     @model_validator(mode='after')
@@ -45,8 +49,10 @@ class Loop(base.Model):
             raise ValueError('A loop must contain at least two frames')
         if self.direction == enums.Direction.mirror and self.crossfade_frames:
             raise ValueError('Mirror loops cannot crossfade')
-        if self.crossfade_frames and (
-            self.crossfade_frames < 2 or 2 * self.crossfade_frames >= length
+        if (
+            self.crossfade_mode == enums.LoopCrossfadeMode.overlap
+            and self.crossfade_frames
+            and (self.crossfade_frames < 2 or 2 * self.crossfade_frames >= length)
         ):
             raise ValueError(
                 'Loop crossfade must have at least two frames '

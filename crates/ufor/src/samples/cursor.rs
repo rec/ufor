@@ -1,8 +1,9 @@
 //! Sample traversal in native asset frames, independent of decoded audio.
 
-use super::playback::{Direction, LoopMode, Playback, Slice};
+use super::playback::{Direction, LoopCrossfadeMode, LoopMode, Playback, Slice};
 use crate::error::Error;
 use crate::number::{Rational, binary_parts, round_binary_ratio};
+use std::f64::consts::PI;
 
 type Selection = (i64, i64, bool, Option<(i64, i64, i64, bool)>);
 
@@ -48,27 +49,41 @@ pub struct Cursor {
     selection: Selection,
     rate: f64,
     end_fade_frames: f64,
+    pre_entry_width: i64,
     state: CursorState,
 }
 
 /// One settled cursor observation, reusable across all source channels.
 #[derive(Clone, Copy, Debug)]
 pub struct SampleRead {
-    first: Tap,
-    interpolation: Option<(Option<Tap>, f64)>,
+    outgoing: LinearRead,
+    incoming: Option<(LinearRead, f64)>,
 }
 
 impl SampleRead {
     /// Fetch decoded values by native frame index and apply the read weights.
     #[inline]
     pub fn sample(&self, mut at: impl FnMut(i64) -> f64) -> f64 {
-        let first = self.first.sample(&mut at);
-        if let Some((following, fraction)) = self.interpolation {
-            let last = following.map_or(first, |tap| tap.sample(&mut at));
-            first + fraction * (last - first)
-        } else {
-            first
-        }
+        let outgoing = self.outgoing.sample(&mut at);
+        self.incoming.map_or(outgoing, |(incoming, weight)| {
+            (1.0 - weight) * outgoing + weight * incoming.sample(&mut at)
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct LinearRead {
+    first: Tap,
+    following: Option<Tap>,
+    fraction: f64,
+}
+
+impl LinearRead {
+    fn sample(self, at: &mut impl FnMut(i64) -> f64) -> f64 {
+        let first = self.first.sample(at);
+        self.following.map_or(first, |tap| {
+            first + self.fraction * (tap.sample(at) - first)
+        })
     }
 }
 
@@ -104,6 +119,21 @@ impl Cursor {
         }
         let backward = playback.direction == Direction::Backward;
         let loop_settings = slice.loop_settings();
+        let pre_entry = loop_settings
+            .filter(|settings| settings.crossfade_mode() == LoopCrossfadeMode::PreEntry);
+        let pre_entry_width = pre_entry.map_or(0, |settings| settings.crossfade_frames());
+        if pre_entry.is_some_and(|settings| {
+            pre_entry_width
+                > if backward {
+                    available_frames - settings.end_frame()
+                } else {
+                    settings.start_frame()
+                }
+        }) {
+            return Err(Error::Invalid(
+                "Loop crossfade exceeds available pre-entry audio".into(),
+            ));
+        }
         Ok(Self {
             selection: (
                 slice.start_frame(),
@@ -113,13 +143,18 @@ impl Cursor {
                     (
                         settings.start_frame(),
                         settings.end_frame(),
-                        settings.crossfade_frames(),
+                        if pre_entry.is_some() {
+                            0
+                        } else {
+                            settings.crossfade_frames()
+                        },
                         settings.mode() == LoopMode::UntilRelease,
                     )
                 }),
             ),
             rate,
             end_fade_frames,
+            pre_entry_width,
             state: CursorState {
                 index: if backward {
                     slice.end_frame() - 1
@@ -227,14 +262,65 @@ impl Cursor {
     /// wrap or turn. If lookahead exhausts the source, hold the current value.
     pub fn read_plan(&self, frame: i64) -> Option<SampleRead> {
         let first = self.tap()?;
-        let interpolation = (self.state.position != 0.0).then(|| {
-            let following = self.following(frame).tap();
-            (following, self.state.position / self.rate)
-        });
+        let fraction = self.state.position / self.rate;
+        if let Some((incoming, weight)) = self.pre_entry_tap(fraction) {
+            let direction = self.state.direction;
+            let linear_read = |index, next| LinearRead {
+                first: Tap {
+                    index,
+                    overlap: None,
+                },
+                following: (fraction != 0.0).then_some(Tap {
+                    index: next,
+                    overlap: None,
+                }),
+                fraction,
+            };
+            let outgoing_next =
+                (first.index + direction).clamp(self.selection.0, self.selection.1 - 1);
+            return Some(SampleRead {
+                outgoing: linear_read(first.index, outgoing_next),
+                incoming: Some((linear_read(incoming, incoming + direction), weight)),
+            });
+        }
         Some(SampleRead {
-            first,
-            interpolation,
+            outgoing: LinearRead {
+                first,
+                following: (fraction != 0.0)
+                    .then(|| self.following(frame).tap())
+                    .flatten(),
+                fraction,
+            },
+            incoming: None,
         })
+    }
+
+    fn pre_entry_tap(&self, fraction: f64) -> Option<(i64, f64)> {
+        let width = self.pre_entry_width;
+        if width == 0 || !self.state.looping || self.state.repeats_remaining == Some(0) {
+            return None;
+        }
+        let (start, end, _, _) = self.selection.3?;
+        let index = self.state.index;
+        if !(start..end).contains(&index) {
+            return None;
+        }
+        let forward = self.state.direction == 1;
+        let distance = if forward {
+            end - index
+        } else {
+            index - start + 1
+        };
+        if distance > width {
+            return None;
+        }
+        let incoming = if forward {
+            start - distance
+        } else {
+            end - 1 + distance
+        };
+        let progress = ((width - distance) as f64 + fraction) / width as f64;
+        Some((incoming, (1.0 - (PI * progress).cos()) * 0.5))
     }
 
     fn tap(&self) -> Option<Tap> {
