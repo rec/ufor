@@ -168,6 +168,57 @@ fn linear_read_holds_the_final_value_until_the_cursor_exhausts() {
 }
 
 #[test]
+fn terminal_sample_hold_preserves_interpolation_until_its_own_tick() {
+    let vectors: serde_json::Value =
+        serde_json::from_str(include_str!("../../../conformance/sample-playback.json")).unwrap();
+    let hold = &vectors["end_hold"];
+    let slice = parse_sample_slice(&hold["slice"].to_string(), Format::Json).unwrap();
+    let source = hold["source"].as_array().unwrap();
+    let available = source.len() as i64;
+    let sample = |index| source[index as usize].as_f64().unwrap();
+    for case in hold["cases"].as_array().unwrap() {
+        let playback = Playback {
+            mode: ufor::samples::playback::PlaybackMode::OneShot,
+            direction: serde_json::from_value(case["direction"].clone()).unwrap(),
+        };
+        let initial = Cursor::new_with_end_hold(&slice, playback, available, RATE).unwrap();
+        assert_eq!(initial.active_prefix(0, false, RATE, 16), 2);
+        let mut before = initial;
+        before.advance(2.5 * RATE, 1).unwrap();
+        assert!(before.state().terminal_at.is_none());
+        assert_eq!(before.active_prefix(1, false, RATE, 16), 1);
+        assert_eq!(
+            before.read_plan(1).unwrap().sample(sample),
+            case["before"].as_f64().unwrap()
+        );
+        for distance in [0.5, 0.75, 1e20] {
+            let mut held = initial.resume(*before.state(), 1).unwrap();
+            held.advance(distance * RATE, 2).unwrap();
+            assert_eq!(held.state().terminal_at, Some(2));
+            assert!(held.state().exhausted.is_none());
+            assert_eq!(held.active_prefix(2, false, RATE, 16), 16);
+            let mut replay = initial.resume(*held.state(), 2).unwrap();
+            assert!(initial.resume(*held.state(), 1).is_err());
+            for cursor in [&mut held, &mut replay] {
+                cursor.advance(100.0 * RATE, 3).unwrap();
+                cursor.settle(3);
+                assert_eq!(cursor.state().terminal_at, Some(2));
+                assert_eq!(
+                    cursor.read_plan(3).unwrap().sample(sample),
+                    case["held"].as_f64().unwrap()
+                );
+            }
+            let unheld = Cursor::new(&slice, playback, available, RATE, 0, 0.0).unwrap();
+            assert!(unheld.resume(*held.state(), 3).is_err());
+        }
+        let mut offset = initial;
+        let start_offset = offset.start_offset(0, 3).unwrap();
+        assert!(offset.offset_start(start_offset, 21).unwrap());
+        assert_eq!(offset.state().terminal_at, Some(21));
+    }
+}
+
+#[test]
 fn a_started_end_fade_keeps_its_coordinate_when_pitch_changes() {
     let slice = parse_sample_slice(
         r#"{"asset":"clip","name":"section","end_frame":12}"#,

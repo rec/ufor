@@ -558,6 +558,28 @@ changes do not retime it: faster playback may exhaust the source early, while
 slower playback ends when the fade reaches zero. The fade multiplies final
 voice output after filters, independently of envelope and retirement gains.
 
+## Held Sample End
+
+A slot can supply a positive `end_hold_release_time_constant_seconds` to
+hold the last source frame during a captured amplitude release. The slot
+must use a single forward or backward one-shot with a first captured
+exponential release segment, a slice of at least two frames, and no loop or
+linear end fade. Omit the setting for ordinary source exhaustion.
+
+The slice stays half-open. At the first output tick whose traversal reaches
+or passes the penultimate source frame, emit the terminal event and hold
+the final frame in the slice. Forward traversal of `[start, end)` enters
+at `end - 2` and holds `end - 1`. Backward traversal enters at `start + 1`
+and holds `start`. Until that tick, interpolation uses the ordinary source
+frames, including the penultimate frame. A large step can reach the same
+terminal event without reading the entry frame.
+
+The cursor snapshot records the terminal output tick and held source
+position. The consumer applies the captured release time constant through
+the voice amplitude envelope at that tick and retires the voice when the
+release finishes. Pitch changes during the hold leave the source position
+fixed.
+
 ## Release And Sustain Samples
 
 Each slot's `trigger` is `start` (default), `control`, `release`, `logical_release`,

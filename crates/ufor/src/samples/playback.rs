@@ -226,6 +226,7 @@ pub struct SlotPlayback {
     additional_plays: Option<u64>,
     start_delay: Rational,
     end_fade_seconds: f64,
+    end_hold_release_time_constant_seconds: Option<f64>,
 }
 
 impl Default for SlotPlayback {
@@ -236,6 +237,7 @@ impl Default for SlotPlayback {
             additional_plays: None,
             start_delay: 0.into(),
             end_fade_seconds: 0.0,
+            end_hold_release_time_constant_seconds: None,
         }
     }
 }
@@ -246,7 +248,8 @@ impl Serialize for SlotPlayback {
             "SlotPlayback",
             2 + usize::from(self.direction.is_some())
                 + usize::from(self.mode.is_some())
-                + usize::from(self.additional_plays.is_some()),
+                + usize::from(self.additional_plays.is_some())
+                + usize::from(self.end_hold_release_time_constant_seconds.is_some()),
         )?;
         if let Some(direction) = self.direction {
             fields.serialize_field("direction", &direction)?;
@@ -262,6 +265,9 @@ impl Serialize for SlotPlayback {
         }
         fields.serialize_field("start_delay_seconds", &format!("{} s", self.start_delay))?;
         fields.serialize_field("end_fade_seconds", &self.end_fade_seconds)?;
+        if let Some(time_constant) = self.end_hold_release_time_constant_seconds {
+            fields.serialize_field("end_hold_release_time_constant_seconds", &time_constant)?;
+        }
         fields.end()
     }
 }
@@ -272,6 +278,7 @@ pub struct ResolvedSlotPlayback {
     pub additional_plays: u64,
     start_delay: Rational,
     pub end_fade_seconds: f64,
+    pub end_hold_release_time_constant_seconds: Option<f64>,
 }
 
 impl SlotPlayback {
@@ -295,11 +302,19 @@ impl SlotPlayback {
         if self.additional_plays.is_some() && playback.mode != PlaybackMode::OneShot {
             return Err(invalid("play_count requires one_shot"));
         }
+        if self.end_hold_release_time_constant_seconds.is_some()
+            && (playback.mode != PlaybackMode::OneShot || playback.direction == Direction::Mirror)
+        {
+            return Err(invalid(
+                "Held sample end requires non-mirrored one_shot playback",
+            ));
+        }
         Ok(ResolvedSlotPlayback {
             playback,
             additional_plays: self.additional_plays.unwrap_or(0),
             start_delay: self.start_delay,
             end_fade_seconds: self.end_fade_seconds,
+            end_hold_release_time_constant_seconds: self.end_hold_release_time_constant_seconds,
         })
     }
 }
@@ -333,6 +348,8 @@ struct SlotDefinition<'a> {
     start_delay_seconds: Option<&'a RawValue>,
     #[serde(default, deserialize_with = "seconds")]
     end_fade_seconds: f64,
+    #[serde(default, deserialize_with = "quantity::deserialize_optional_seconds")]
+    end_hold_release_time_constant_seconds: Option<f64>,
 }
 
 impl TryFrom<SlotDefinition<'_>> for SlotPlayback {
@@ -372,12 +389,29 @@ impl TryFrom<SlotDefinition<'_>> for SlotPlayback {
                 "sample start delay and end fade must be nonnegative",
             ));
         }
+        if let Some(time_constant) = value.end_hold_release_time_constant_seconds {
+            if !time_constant.is_finite() || time_constant <= 0.0 {
+                return Err(invalid(
+                    "Held sample end requires a finite positive release time constant",
+                ));
+            }
+            if value.end_fade_seconds > 0.0
+                || additional_plays.is_some_and(|plays| plays > 0)
+                || value.mode == Some(PlaybackMode::WhileHeld)
+                || value.direction == Some(Direction::Mirror)
+            {
+                return Err(invalid(
+                    "Held sample end requires a single non-mirrored one_shot without end fade",
+                ));
+            }
+        }
         Ok(Self {
             direction: value.direction,
             mode: value.mode,
             additional_plays,
             start_delay,
             end_fade_seconds: value.end_fade_seconds,
+            end_hold_release_time_constant_seconds: value.end_hold_release_time_constant_seconds,
         })
     }
 }
@@ -387,6 +421,18 @@ impl TryFrom<SlotDefinition<'_>> for SlotPlayback {
 pub struct Slice(SliceDefinition);
 
 impl Slice {
+    pub(super) fn validate_end_hold(&self, playback: Playback) -> Result<(), Error> {
+        if playback.mode != PlaybackMode::OneShot
+            || playback.direction == Direction::Mirror
+            || self.loop_settings().is_some()
+            || self.end_frame() - self.start_frame() < 2
+        {
+            return Err(invalid(
+                "Held sample end requires a non-mirrored one_shot with at least two frames and no loop",
+            ));
+        }
+        Ok(())
+    }
     pub fn name(&self) -> &Identifier {
         &self.0.name
     }

@@ -125,6 +125,50 @@ def test_slot_playback_end_fade_round_trips() -> None:
     }
 
 
+def test_slot_playback_end_hold_matches_shared_cases() -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/sample-playback.json').read_text()
+    )['end_hold']
+    authored = data['slot_playback']
+    slot = playback.SlotPlayback.model_validate(authored)
+    assert slot.end_hold_release_time_constant_seconds == data['time_constant']
+    assert playback.SlotPlayback.model_validate_json(slot.model_dump_json()) == slot
+    assert 'end_hold_release_time_constant_seconds' not in (
+        playback.SlotPlayback().model_dump()
+    )
+    for rejected in data['rejected_settings']:
+        with pytest.raises(ValidationError):
+            playback.SlotPlayback.model_validate(authored | rejected)
+    with pytest.raises(ValidationError, match='finite'):
+        playback.SlotPlayback.model_validate(
+            authored | {'end_hold_release_time_constant_seconds': float('inf')}
+        )
+
+
+def test_sample_slot_end_hold_requires_a_valid_slice_and_release() -> None:
+    raw = json.loads(
+        (
+            Path(__file__).parents[1] / 'conformance/sample-choke-release.json'
+        ).read_text()
+    )['instrument']
+    raw['slots'] = raw['slots'][:1]
+    raw['slots'][0]['playback'] = {
+        'mode': 'one_shot',
+        'end_hold_release_time_constant_seconds': '4 ms',
+    }
+    instrument = SampleInstrument.model_validate(raw, context={'portable': True})
+    assert instrument.slots[0].playback.end_hold_release_time_constant_seconds == 0.004
+
+    raw['slices'][0]['end_frame'] = 1
+    with pytest.raises(ValueError, match='at least two frames'):
+        SampleInstrument.model_validate(raw, context={'portable': True})
+
+    raw['slices'][0]['end_frame'] = 2
+    raw['groups'][0]['envelope']['release'] = [{'duration': '1 s', 'to': 0}]
+    with pytest.raises(ValueError, match='Held sample end.*captured exponential'):
+        SampleInstrument.model_validate(raw, context={'portable': True})
+
+
 @pytest.mark.parametrize('value', [-1, float('inf')])
 def test_slot_playback_end_fade_requires_finite_nonnegative_time(value: float) -> None:
     with pytest.raises(ValidationError):

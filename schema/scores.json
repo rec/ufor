@@ -15139,7 +15139,7 @@
     },
     "SlotPlayback": {
       "additionalProperties": false,
-      "description": "Per-voice traversal, timing, and final linear fade.",
+      "description": "Per-voice traversal, start timing, and sample-end behavior.",
       "properties": {
         "direction": {
           "anyOf": [
@@ -15206,6 +15206,24 @@
           ],
           "default": 0,
           "title": "End Fade Seconds"
+        },
+        "end_hold_release_time_constant_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Hold Release Time Constant Seconds"
         }
       },
       "title": "SlotPlayback",

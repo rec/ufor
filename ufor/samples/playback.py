@@ -67,13 +67,29 @@ class Playback(base.Model):
 
 
 class SlotPlayback(base.Model):
-    """Per-voice traversal, timing, and final linear fade."""
+    """Per-voice traversal, start timing, and sample-end behavior."""
 
     direction: enums.Direction | None = None
     mode: enums.PlaybackMode | None = None
     play_count: int | None = Field(default=None, strict=True, ge=1, le=MAX_UNSIGNED + 1)
     start_delay_seconds: base.Seconds = 0
     end_fade_seconds: base.Seconds = 0
+    end_hold_release_time_constant_seconds: base.PositiveSeconds | None = Field(
+        default=None, allow_inf_nan=False, exclude_if=lambda value: value is None
+    )
+
+    @model_validator(mode='after')
+    def compatible_end_hold(self) -> Self:
+        if self.end_hold_release_time_constant_seconds is not None and (
+            self.end_fade_seconds
+            or self.play_count not in (None, 1)
+            or self.mode == enums.PlaybackMode.while_held
+            or self.direction == enums.Direction.mirror
+        ):
+            raise ValueError(
+                'Held sample end requires one non-mirrored one_shot without end fade'
+            )
+        return self
 
 
 class Slice(base.Model):

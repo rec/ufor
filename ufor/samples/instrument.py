@@ -380,11 +380,13 @@ class SampleInstrument(Model):
                 )
             group = slot_groups.get(slot.group) if slot.group is not None else None
             effective = effective_settings(slot, group)
-            if slot.choke_group in timed_choke_groups:
+            end_hold = slot.playback.end_hold_release_time_constant_seconds is not None
+            if end_hold or slot.choke_group in timed_choke_groups:
                 release = (effective.envelope or self.settings.envelope).release
                 if not release or not isinstance(release[0], ExponentialApproach):
+                    reason = 'Held sample end' if end_hold else 'Choke release override'
                     raise ValueError(
-                        'Choke release override requires a captured exponential release'
+                        f'{reason} requires a captured exponential release'
                     )
             if maximum is not None:
                 _check_layer_records(effective, maximum)
@@ -497,6 +499,16 @@ class SampleInstrument(Model):
                 and mode != enums.PlaybackMode.one_shot
             ):
                 raise ValueError(f'Slot {slot.name}: play_count requires one_shot')
+            if end_hold and (
+                mode != enums.PlaybackMode.one_shot
+                or direction == enums.Direction.mirror
+                or sample_slice.loop is not None
+                or sample_slice.end_frame - sample_slice.start_frame < 2
+            ):
+                raise ValueError(
+                    'Held sample end requires a non-mirrored one_shot '
+                    'with at least two frames and no loop'
+                )
             if sample_slice.loop is not None:
                 if mode != enums.PlaybackMode.while_held:
                     raise ValueError(f'Slot {slot.name}: loops require while_held')
