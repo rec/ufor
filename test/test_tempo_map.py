@@ -49,6 +49,22 @@ def test_host_tempo_map_preserves_exact_beats_through_tempo_stop_and_seek() -> N
     ]
     assert frames == [[Fraction(v) for v in r] for r in data['frame_points']]
 
+    overflow = data['overflow']
+    clock = TempoMap.model_validate(overflow['map'])
+    position = Fraction(overflow['position'])
+    with pytest.raises(ValueError, match='64-bit'):
+        clock.beat_at(position)
+    with pytest.raises(ValueError, match='64-bit'):
+        clock.elapsed_beats(Fraction(0), position)
+    with pytest.raises(ValueError, match='64-bit'):
+        clock.time_for_elapsed_beat(position)
+    with pytest.raises(ValueError, match='64-bit'):
+        clock.time_for_beat(position, Fraction(0))
+    with pytest.raises(ValueError, match='64-bit'):
+        clock.quantized_beat(
+            Fraction(overflow['quantize_at']), Fraction(overflow['division'])
+        )
+
 
 def test_host_tempo_map_rejects_ambiguous_ordering_and_nonpositive_rate() -> None:
     for points in (

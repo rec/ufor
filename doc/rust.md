@@ -393,6 +393,8 @@ maps with exact rational seconds, beats, and BPM. `control::tempo::TempoMap`
 distinguishes transport position from elapsed running beats, resolves
 quantized targets, and reports seeks that invalidate pending beats. Enge uses
 its exact frame points for native beat-clock preparation.
+Python and Rust both check signed 64-bit rational intermediates when advancing,
+integrating, or resolving beats.
 
 `control::schedule::schedule_commands` resolves quantized EnveLFO command
 coordinates on a host tempo map. It rounds dispatch times up to frames,

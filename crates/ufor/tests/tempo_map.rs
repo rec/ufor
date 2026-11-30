@@ -78,6 +78,28 @@ fn transport_and_elapsed_beats_match_the_shared_tempo_map() {
         })
         .collect();
     assert_eq!(json!(points), data["frame_points"]);
+
+    let overflow = &data["overflow"];
+    let clock = codec::parse_tempo_map(&overflow["map"].to_string(), Format::Json, limits).unwrap();
+    let position = ratio(&overflow["position"]);
+    for result in [
+        clock.beat_at(position),
+        clock.elapsed_beats(0.into(), position),
+        clock.quantized_beat(
+            ratio(&overflow["quantize_at"]),
+            ratio(&overflow["division"]),
+        ),
+    ] {
+        assert_eq!(result, Err(Error::ArithmeticRange));
+    }
+    assert_eq!(
+        clock.time_for_elapsed_beat(position),
+        Err(Error::ArithmeticRange)
+    );
+    assert_eq!(
+        clock.time_for_beat(position, 0.into()),
+        Err(Error::ArithmeticRange)
+    );
 }
 
 #[test]
