@@ -18,6 +18,22 @@ pub struct ScheduledEvent {
     pub ordinal: u64,
 }
 
+pub(crate) fn quantized_tick(
+    tempo_map: &TempoMap,
+    sample_rate: i64,
+    tick: i64,
+    division: Rational,
+    offset: Rational,
+) -> Result<Option<i64>, Error> {
+    let at = Rational::new(tick, sample_rate)?;
+    let target = tempo_map.quantized_beat_with_offset(at, division, offset)?;
+    match tempo_map.time_for_beat(target, at) {
+        Ok(Some(time)) => Ok(Some(time.checked_mul(sample_rate.into())?.ceil())),
+        Ok(None) | Err(Error::TransportSeek) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// Schedule commands against all occupied coordinates, including ordinary events.
 ///
 /// The returned indices address the input order. Pending commands cancelled by a
@@ -66,13 +82,12 @@ pub(crate) fn schedule_coordinates(
     let mut scheduled = Vec::with_capacity(events.len());
     for (index, event) in ordered {
         let tick = if let Some(division) = event.quantize_beats {
-            let at = Rational::new(event.tick, sample_rate)?;
-            let target = tempo_map.quantized_beat(at, division)?;
-            match tempo_map.time_for_beat(target, at) {
-                Ok(Some(time)) => time.checked_mul(sample_rate.into())?.ceil(),
-                Ok(None) | Err(Error::TransportSeek) => continue,
-                Err(error) => return Err(error),
-            }
+            let Some(tick) =
+                quantized_tick(tempo_map, sample_rate, event.tick, division, 0.into())?
+            else {
+                continue;
+            };
+            tick
         } else {
             event.tick
         };

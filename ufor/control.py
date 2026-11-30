@@ -140,12 +140,17 @@ class TempoMap(Model):
                 elapsed = number.checked_add(elapsed, point._elapsed(duration))
         return None
 
-    def quantized_beat(self, seconds: Fraction, division: Fraction) -> Fraction:
+    def quantized_beat(
+        self, seconds: Fraction, division: Fraction, offset: Fraction = Fraction(0)
+    ) -> Fraction:
         if division <= 0:
             raise ValueError('beat division must be positive')
-        beat = self.beat_at(seconds)
-        return number.checked_multiply(
-            ceil(number.checked_divide(beat, division)), division
+        beat = number.checked_subtract(self.beat_at(seconds), offset)
+        return number.checked_add(
+            offset,
+            number.checked_multiply(
+                ceil(number.checked_divide(beat, division)), division
+            ),
         )
 
     def time_for_beat(self, beat: Fraction, after: Fraction) -> Fraction | None:

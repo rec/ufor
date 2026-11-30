@@ -268,6 +268,12 @@ This policy uses the authored slice throughout playback and release.
 It requires end depths, zero `offset_frames`, no `offset_depths`, and the
 default `empty_policy`. The unlooped policy remains the default.
 
+An optional file slot `onset_grid` sets an exact positive `period_beats`
+and an optional nonnegative `offset_beats` (default zero) on the host's
+quarter-note clock. It applies to ordinary note-on slots. This profile
+requires zero fixed and randomized start delay and excludes
+controller-dependent source windows.
+
 This complete example uses synthetic asset metadata for illustration. Its zero
 hash is not a claim about an existing file. Real scores require measured
 asset facts, as supplied by Recs' importer.

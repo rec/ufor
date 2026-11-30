@@ -127,11 +127,24 @@ impl TempoMap {
     }
 
     pub fn quantized_beat(&self, seconds: Rational, division: Rational) -> Result<Rational, Error> {
+        self.quantized_beat_with_offset(seconds, division, 0.into())
+    }
+
+    pub(crate) fn quantized_beat_with_offset(
+        &self,
+        seconds: Rational,
+        division: Rational,
+        offset: Rational,
+    ) -> Result<Rational, Error> {
         if division <= 0.into() {
             return Err(invalid("beat division must be positive"));
         }
-        let steps = self.beat_at(seconds)?.checked_div(division)?.ceil();
-        division.checked_mul(steps.into())
+        let steps = self
+            .beat_at(seconds)?
+            .checked_sub(offset)?
+            .checked_div(division)?
+            .ceil();
+        offset.checked_add(division.checked_mul(steps.into())?)
     }
 
     /// Resolve a pending transport beat, or return a seek error at a discontinuity.

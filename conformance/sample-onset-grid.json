@@ -1,0 +1,69 @@
+{
+  "sample_rate": 8,
+  "tempo_map": {"points": [
+    {"at_seconds": 0, "beat": 0, "bpm": 120},
+    {"at_seconds": 1, "beat": 2, "bpm": 60},
+    {"at_seconds": 2, "beat": 3, "bpm": 60, "running": false},
+    {"at_seconds": 3, "beat": 3, "bpm": 120},
+    {"at_seconds": 6, "beat": 20, "bpm": 90},
+    {"at_seconds": 8, "beat": 23, "bpm": 90, "running": false}
+  ]},
+  "instrument": {
+    "settings": {"controls": {"cc": {}}},
+    "slices": [{"name": "sample", "asset": "sample", "end_frame": 512}],
+    "slots": [
+      {
+        "name": "victim", "slice": "sample", "choke_group": "target",
+        "mapping": {"lowest_key": 59, "highest_key": 59, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+      },
+      {
+        "name": "grid", "slice": "sample", "chokes": [{"group": "target", "mode": "immediate"}],
+        "onset_grid": {"period_beats": 2, "offset_beats": "1/2 beat"},
+        "mapping": {"lowest_key": 60, "highest_key": 61, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+      },
+      {
+        "name": "immediate", "slice": "sample",
+        "mapping": {"lowest_key": 61, "highest_key": 61, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+      },
+      {
+        "name": "boundary", "slice": "sample", "onset_grid": {"period_beats": 3},
+        "mapping": {"lowest_key": 62, "highest_key": 62, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+      },
+      {
+        "name": "release", "slice": "sample", "trigger": "logical_release",
+        "playback": {"mode": "one_shot"},
+        "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+      }
+    ]
+  },
+  "events": [
+    {"kind": "trigger", "tick": 0, "ordinal": 0, "part": "main", "trigger_id": "victim", "key": 59},
+    {"kind": "trigger", "tick": 1, "ordinal": 0, "part": "main", "trigger_id": "off-before", "key": 60},
+    {"kind": "release", "tick": 1, "ordinal": 1, "part": "main", "trigger_id": "off-before"},
+    {"kind": "trigger", "tick": 7, "ordinal": 0, "part": "main", "trigger_id": "mixed", "key": 61},
+    {"kind": "control_change", "tick": 12, "ordinal": 0, "scope": "part", "part": "main", "control": "cc", "value": 1},
+    {"kind": "trigger", "tick": 13, "ordinal": 0, "part": "main", "trigger_id": "stops", "key": 60},
+    {"kind": "trigger", "tick": 15, "ordinal": 0, "part": "main", "trigger_id": "at-stop", "key": 62},
+    {"kind": "trigger", "tick": 16, "ordinal": 0, "part": "main", "trigger_id": "stopped-on-grid", "key": 62},
+    {"kind": "trigger", "tick": 20, "ordinal": 0, "part": "main", "trigger_id": "off-tied", "key": 60},
+    {"kind": "control_change", "tick": 30, "ordinal": 0, "scope": "part", "part": "main", "control": "cc", "value": 0},
+    {"kind": "release", "tick": 30, "ordinal": 1, "part": "main", "trigger_id": "off-tied"},
+    {"kind": "release", "tick": 35, "ordinal": 0, "part": "main", "trigger_id": "stops"},
+    {"kind": "trigger", "tick": 38, "ordinal": 7, "part": "main", "trigger_id": "on-grid", "key": 60},
+    {"kind": "trigger", "tick": 47, "ordinal": 0, "part": "main", "trigger_id": "seeks", "key": 60},
+    {"kind": "trigger", "tick": 49, "ordinal": 0, "part": "main", "trigger_id": "fractional", "key": 60},
+    {"kind": "trigger", "tick": 65, "ordinal": 0, "part": "main", "trigger_id": "never", "key": 60}
+  ],
+  "starts": [
+    [0, 0, "victim", "victim"], [7, 0, "immediate", "mixed"], [12, 1, "grid", "mixed"],
+    [16, 1, "boundary", "at-stop"], [24, 0, "boundary", "stopped-on-grid"],
+    [30, 2, "grid", "stops"], [35, 0, "release", "stops"],
+    [38, 7, "grid", "on-grid"], [51, 0, "grid", "fractional"]
+  ],
+  "retirements": [[12, 1, "voice-0", "choke"], [35, 0, "voice-5", "logical_release"]]
+}

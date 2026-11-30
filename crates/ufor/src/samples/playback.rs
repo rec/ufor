@@ -230,7 +230,7 @@ pub struct SlotPlayback {
     mode: Option<PlaybackMode>,
     additional_plays: Option<u64>,
     repeat_span_frames: Option<i64>,
-    start_delay: Rational,
+    pub(super) start_delay: Rational,
     end_fade_seconds: f64,
     end_hold_release_time_constant_seconds: Option<f64>,
 }
