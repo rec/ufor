@@ -519,6 +519,12 @@ fn shared_arrangement_scores_round_trip_public_contracts_and_references() {
                 .all(|part| matches!(part.score, PartScore::Reference(_)))
         );
         assert_eq!(arrangement.body().clips[0].source_end, 480_000);
+        assert_eq!(
+            parse_score(&toml_json(fixture).to_string(), Format::Json, limits).unwrap(),
+            score
+        );
+        let json: Value = serde_json::from_str(&score_text(&score, Format::Json).unwrap()).unwrap();
+        assert_eq!(json["body"]["clips"][0]["source_end"], 480_000);
         for format in [Format::Json, Format::Toml] {
             let text = score_text(&score, format).unwrap();
             assert_eq!(parse_score(&text, format, limits).unwrap(), score);

@@ -27,8 +27,8 @@ channels = ["left", "right"]
 
 [outputs.binding]
 track = "mix"
-start = 0
-end = 480000
+start = "0 ticks"
+end = "480000 ticks"
 gain = 1.0
 normalize = "none"
 
@@ -61,9 +61,9 @@ channels = ["left", "right"]
 [[body.clips]]
 name = "rehearsal"
 track = "mix"
-source_start = 0
-source_end = 480000
-timeline_start = 0
+source_start = "0 ticks"
+source_end = "480000 ticks"
+timeline_start = "0 ticks"
 gain = 1.0
 
 [body.clips.source]

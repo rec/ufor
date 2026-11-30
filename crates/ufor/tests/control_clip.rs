@@ -31,9 +31,9 @@ fn requests_the_shared_control_clip_window() {
         r#"
         name = "fade"
         source = {{ part = "automation", output = "control" }}
-        source_start = {source_start}
-        source_end = {source_end}
-        timeline_start = {}
+        source_start = "{source_start} ticks"
+        source_end = "{source_end} ticks"
+        timeline_start = "{} ticks"
         "#,
         case.timeline_start
     );
