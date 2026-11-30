@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from ufor.samples.instrument import SampleInstrument
-from ufor.samples.processing import PanLaw, pan_gains
+from ufor.samples.instrument import SampleInstrument, SampleInstrumentScore
+from ufor.samples.processing import PanLaw, mono_pan_pair_start, pan_gains
 
 
 @pytest.mark.parametrize(
@@ -36,6 +36,30 @@ def test_pan_law_defaults_and_round_trips_per_instrument() -> None:
     raw['pan_law'] = 'unknown'
     with pytest.raises(ValidationError):
         SampleInstrument.model_validate(raw)
+
+
+def test_mono_pan_requires_an_ordered_canonical_output_pair() -> None:
+    pair = json.loads(Path('conformance/channel-routing.json').read_text())[
+        'mono_pan_pair'
+    ]
+    raw = json.loads(Path('conformance/instrument.json').read_text())
+    raw['outputs'][0]['stream']['channels'] = pair['outputs']
+    body = raw['body']
+    slot = body['slots'][0]
+    body['pan_law'] = 'sfizz'
+    slot['channels'] = pair['routes']
+    for case in pair['cases']:
+        body['settings']['processing']['pan'] = case['common_pan']
+        slot['processing']['pan'] = case['slot_pan']
+        score = SampleInstrumentScore.model_validate(raw)
+        assert mono_pan_pair_start(pair['outputs'], score.body.slots[0].channels) == 2
+    slot['processing']['pan'] = 1
+    for routes in pair['rejected_routes']:
+        slot['channels'] = routes
+        with pytest.raises(
+            ValidationError, match='pan requires the canonical channel map'
+        ):
+            SampleInstrumentScore.model_validate(raw)
 
 
 @pytest.mark.parametrize('position', [-1.01, 1.01, float('nan'), float('inf')])

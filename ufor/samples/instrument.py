@@ -1,7 +1,6 @@
 """Portable sample instrument selection and document references."""
 
 from itertools import chain
-from math import sqrt
 from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
@@ -39,6 +38,7 @@ from .processing import (
     EventBinding,
     PanLaw,
     SoundSettings,
+    mono_pan_pair_start,
     spatial_bounds,
 )
 from .selection import (
@@ -699,22 +699,22 @@ class SampleInstrumentScore(InterfaceScore):
                     )
                 )
                 if active:
-                    if source.channels != layout or output.channels != [
-                        'left',
-                        'right',
-                    ]:
+                    stereo_output = (
+                        len(output.channels) >= 2 and len(output.channels) % 2 == 0
+                        if target == 'pan'
+                        else output.channels == ['left', 'right']
+                    )
+                    if source.channels != layout or not stereo_output:
                         raise ValueError(
                             f'{target} requires its native layout and stereo output'
                         )
-                    expected = (
-                        [
-                            ChannelRoute(input='mono', output=c, gain=sqrt(0.5))
-                            for c in output.channels
-                        ]
+                    canonical = (
+                        mono_pan_pair_start(output.channels, slot.channels) is not None
                         if target == 'pan'
-                        else [ChannelRoute(input=c, output=c, gain=1) for c in layout]
+                        else slot.channels
+                        == [ChannelRoute(input=c, output=c, gain=1) for c in layout]
                     )
-                    if slot.channels != expected:
+                    if not canonical:
                         raise ValueError(f'{target} requires the canonical channel map')
         return self
 

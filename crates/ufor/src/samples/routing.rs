@@ -52,23 +52,25 @@ impl SpatialTarget {
             Self::StereoBalance => &["left", "right"][..],
         };
         let name = self.parameter();
-        if inputs != expected_inputs || outputs != ["left", "right"] {
+        let stereo_output = match self {
+            Self::Pan => outputs.len() >= 2 && outputs.len() % 2 == 0,
+            Self::StereoBalance => outputs == ["left", "right"],
+        };
+        if inputs != expected_inputs || !stereo_output {
             return Err(invalid(format!(
                 "{name} requires its native layout and stereo output"
             )));
         }
-        let (route_inputs, gain) = match self {
-            Self::Pan => (["mono", "mono"], FRAC_1_SQRT_2),
-            Self::StereoBalance => (["left", "right"], 1.0),
+        let canonical = match self {
+            Self::Pan => mono_pan_pair_start(outputs, routes).is_some(),
+            Self::StereoBalance => {
+                routes.len() == 2
+                    && routes.iter().zip(outputs).all(|(route, channel)| {
+                        route.input == *channel && route.output == *channel && route.gain == 1.0
+                    })
+            }
         };
-        if routes.len() != 2
-            || routes
-                .iter()
-                .zip(route_inputs.into_iter().zip(outputs))
-                .any(|(route, (input, output))| {
-                    route.input != input || route.output != *output || route.gain != gain
-                })
-        {
+        if !canonical {
             return Err(invalid(format!(
                 "{name} requires the canonical channel map"
             )));
@@ -171,6 +173,23 @@ pub struct ChannelRoute {
     pub input: String,
     pub output: String,
     pub gain: f64,
+}
+
+pub(super) fn mono_pan_pair_start(outputs: &[String], routes: &[ChannelRoute]) -> Option<usize> {
+    let [left, right] = routes else {
+        return None;
+    };
+    if outputs.len() % 2 != 0
+        || routes
+            .iter()
+            .any(|route| route.input != "mono" || route.gain != FRAC_1_SQRT_2)
+    {
+        return None;
+    }
+    outputs
+        .chunks_exact(2)
+        .position(|pair| pair[0] == left.output && pair[1] == right.output)
+        .map(|index| 2 * index)
 }
 
 /// Absolute stereo gains for a mono pan or stereo balance position.

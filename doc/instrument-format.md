@@ -177,9 +177,11 @@ The explicit `sfizz` convention uses mono gains
 centered position stage at full stereo width. It does not introduce width or
 position controls. These are mathematical conventions, without sfizz's lookup
 quantization, SIMD discrepancies, MIDI timing or client master gain. The law
-applies when mono or left/right sources feed left/right output; other channel
-maps without spatial processing retain their explicit route gains. Pan/balance
-modulation uses the same law when supported by the consumer. The selection is
+applies when mono or left/right sources feed standard left/right output.
+Active mono pan can also select a canonical pair in another output layout.
+Other channel maps without spatial processing retain their explicit route
+gains. Pan/balance modulation uses the same law when supported by the consumer.
+The selection is
 serialized in the document so playback does not depend on a host-wide switch.
 
 | Owner | Fields |
@@ -599,10 +601,13 @@ no implicit stereo interpretation or downmix. Standard mono-to-stereo mapping
 has `sqrt(1/2)` gain to each side; stereo identity has unity corresponding gains.
 Custom matrices are allowed when spatial controls are unused.
 
-`pan` requires mono input and stereo output; `stereo_balance` requires stereo
-input/output. Both require their canonical channel map. Instrument and slot
-values, including routes, combine into one spatial operation. Pan varies the
-canonical map to `cos(pi*(p+1)/4)` / `sin(pi*(p+1)/4)`; it does not apply a second
+`pan` requires a `mono` input and an ordered pair of output channels. In an
+even-sized output layout, routes select one pair at zero-based indices
+`2*n` and `2*n+1`, in that order, with gain `sqrt(1/2)` on both routes.
+`stereo_balance` requires the canonical left/right stereo identity map.
+Instrument and slot values, including routes, combine into one spatial
+operation. Pan varies the canonical map to `cos(pi*(p+1)/4)` /
+`sin(pi*(p+1)/4)`; it does not apply a second
 center attenuation. Native balance attenuates the opposite channel linearly by
 `1-abs(b)` and leaves the other channel unchanged. The explicit `sfizz` law uses
 the gains specified above. Neither law folds channels together. Combined ranges
