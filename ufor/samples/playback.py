@@ -6,7 +6,7 @@ from typing import Self
 from pydantic import Field, StrictBool, model_validator
 
 from .. import base
-from ..number import cents_to_ratio
+from ..number import MAX_UNSIGNED, cents_to_ratio
 from . import enums
 
 
@@ -36,7 +36,7 @@ class Loop(base.Model):
     mode: enums.LoopMode = enums.LoopMode.until_release
     direction: enums.Direction = enums.Direction.forward
     crossfade_frames: base.Frame = 0
-    repeat_count: int | None = Field(default=None, strict=True, ge=0)
+    repeat_count: int | None = Field(default=None, strict=True, ge=0, le=MAX_UNSIGNED)
 
     @model_validator(mode='after')
     def valid_interval(self) -> Self:
@@ -65,7 +65,7 @@ class SlotPlayback(base.Model):
 
     direction: enums.Direction | None = None
     mode: enums.PlaybackMode | None = None
-    play_count: int | None = Field(default=None, strict=True, ge=1)
+    play_count: int | None = Field(default=None, strict=True, ge=1, le=MAX_UNSIGNED + 1)
     start_delay_seconds: base.Seconds = 0
     end_fade_seconds: base.Seconds = 0
 

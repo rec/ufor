@@ -13,6 +13,7 @@
     {"start_frame": 4, "end_frame": 21}
   ],
   "largest_repeat_count": 18446744073709551615,
+  "rejected_repeat_count": "18446744073709551616",
   "mappings": {
     "tracked": {"lowest_key": -200, "highest_key": 10000, "reference_pitch_hz": "0.44 kHz"},
     "untracked": {"lowest_key": 0, "highest_key": 127, "pitch_tracking": false}
@@ -45,5 +46,6 @@
     "start_delay_seconds": 0.00001, "end_fade_seconds": "125 ms"
   },
   "slot_defaults": {"direction": "backward", "mode": "one_shot"},
+  "rejected_play_count": "18446744073709551617",
   "slot_delays": [["0", 48000, 1], ["0.00001", 48000, 1], ["0.00002", 48000, 2]]
 }

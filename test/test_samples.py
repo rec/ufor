@@ -63,6 +63,10 @@ def test_sample_traversal_matches_the_shared_slice_cases() -> None:
         data['slice']['loop'] | {'repeat_count': data['largest_repeat_count']}
     )
     assert loop.repeat_count == data['largest_repeat_count']
+    with pytest.raises(ValidationError, match='repeat_count'):
+        playback.Loop.model_validate(
+            data['slice']['loop'] | {'repeat_count': int(data['rejected_repeat_count'])}
+        )
     mappings = {
         n: playback.Mapping.model_validate(m) for n, m in data['mappings'].items()
     }
@@ -100,6 +104,10 @@ def test_slot_playback_matches_shared_delay_cases() -> None:
     )
     slot = playback.SlotPlayback.model_validate(data['slot_playback'])
     assert slot.play_count == 2**64
+    with pytest.raises(ValidationError, match='play_count'):
+        playback.SlotPlayback.model_validate(
+            data['slot_playback'] | {'play_count': int(data['rejected_play_count'])}
+        )
     assert slot.end_fade_seconds == 0.125
     for variation, rate, frames in data['slot_delays']:
         delay = Fraction(str(slot.start_delay_seconds)) + Fraction(variation)

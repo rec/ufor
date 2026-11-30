@@ -8851,6 +8851,7 @@
         "repeat_count": {
           "anyOf": [
             {
+              "maximum": 18446744073709551615,
               "minimum": 0,
               "type": "integer"
             },
@@ -15119,6 +15120,7 @@
         "play_count": {
           "anyOf": [
             {
+              "maximum": 18446744073709551616,
               "minimum": 1,
               "type": "integer"
             },
