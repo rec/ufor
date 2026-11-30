@@ -608,9 +608,9 @@ fractional minimum holds for its persistent synth, FM and noise renderers.
 `time::PpqnClock` converts ordered MIDI file ticks into sample frames at an
 integer rate. It keeps elapsed time exact across tempo changes and rounds
 each absolute frame once, with ties to even. Pass the new tempo with its
-event tick in microseconds per quarter note. It applies to subsequent
-intervals. The clock accepts synchronous PPQN timing and leaves file decoding
-and MIDI dispatch to the host.
+event tick as a positive 24-bit value in microseconds per quarter note. It
+applies to subsequent intervals. The clock accepts synchronous PPQN timing and
+leaves file decoding and MIDI dispatch to the host.
 
 `codec::parse_midi_bindings` takes an authored performance binding score and
 a separate context document in the same format. The prepared bindings retain
