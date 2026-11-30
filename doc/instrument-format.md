@@ -235,6 +235,10 @@ playback defaults do not apply to generated slots. A generated-only score
 can declare empty `assets` and `slices` lists. A mixed score declares
 decoded assets for its file slices.
 
+Sampler `processing.amplitude` accepts signed ratio bounds and multiplying
+route amounts. A negative ratio reverses signal polarity. The amplifier
+envelope remains unipolar.
+
 A file slot can capture a controller-dependent interval with `source_window`.
 The slice sets the maximum allowed extent. `offset_frames` is a nonnegative
 distance from the slice's playback head, with zero as the default.

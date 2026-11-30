@@ -1,0 +1,25 @@
+{
+  "settings": {
+    "modulation": {
+      "parameters": [
+        {"target": {"name": "processing", "parameter": "amplitude"},
+         "scope": "voice", "unit": "ratio", "minimum": -2, "maximum": 2, "default": 1}
+      ],
+      "sources": [{"name": "strike", "scope": "voice", "minimum": 0, "maximum": 1}],
+      "routes": [
+        {"name": "gain", "source": "strike", "target": {"name": "processing", "parameter": "amplitude"},
+         "operation": "multiply", "unit": "ratio", "points": [{"input": 0, "amount": -2}, {"input": 1, "amount": 2}]}
+      ]
+    },
+    "bindings": [{"kind": "velocity", "name": "strike"}]
+  },
+  "instrument": {
+    "settings": {},
+    "slices": [{"name": "sample", "asset": "sample", "end_frame": 512}],
+    "slots": [{
+      "name": "voice", "slice": "sample",
+      "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+      "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+    }]
+  }
+}

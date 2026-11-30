@@ -413,6 +413,8 @@ pub struct SoundSettings {
     event_connections: Vec<EnvelfoEventConnection>,
     #[serde(skip)]
     records: usize,
+    #[serde(skip)]
+    signed_sampler_amplitude: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -500,6 +502,12 @@ impl SoundValidation {
 }
 
 impl SoundSettings {
+    fn uses_signed_amplitude(&self, target: &Target) -> bool {
+        self.signed_sampler_amplitude
+            && target.name().as_str() == "processing"
+            && target.parameter().as_str() == "amplitude"
+    }
+
     pub(crate) fn records(&self) -> usize {
         self.records
     }
@@ -583,7 +591,11 @@ impl SoundSettings {
                 default_value,
                 duration: None,
                 scope: None,
-                minimum: TargetMinimum::for_field(field),
+                minimum: if self.uses_signed_amplitude(target) {
+                    TargetMinimum::Unrestricted
+                } else {
+                    TargetMinimum::for_field(field)
+                },
             }));
         }
         let generator = if name == "envelope" {
@@ -781,6 +793,7 @@ impl SoundSettings {
             .collect();
         for route in self.modulation().routes() {
             if route.operation() == Operation::Multiply
+                && !self.uses_signed_amplitude(route.target())
                 && route.points().iter().any(|p| p.amount() < 0.0)
             {
                 return Err(invalid("sound processing multipliers must be nonnegative"));
@@ -923,16 +936,17 @@ impl SoundSettings {
         d: D,
         limits: PreparationLimits,
     ) -> Result<Self, D::Error> {
-        Self::decode_with_targets(d, limits, |_| None)
+        Self::decode_with_targets(d, limits, false, |_| None)
     }
 
     pub(crate) fn decode_with_targets<'de, D: Deserializer<'de>>(
         d: D,
         limits: PreparationLimits,
+        signed_sampler_amplitude: bool,
         engine: impl Fn(&Target) -> Option<ResolvedTarget>,
     ) -> Result<Self, D::Error> {
         SoundWire::deserialize(d)?
-            .prepare(limits, None, engine)
+            .prepare(limits, None, signed_sampler_amplitude, engine)
             .map_err(serde::de::Error::custom)
     }
 }
@@ -979,6 +993,7 @@ impl SoundWire {
         self,
         limits: PreparationLimits,
         controls: Option<&BTreeMap<Identifier, ControlDeclaration>>,
+        signed_sampler_amplitude: bool,
         engine: impl Fn(&Target) -> Option<ResolvedTarget>,
     ) -> Result<SoundSettings, Error> {
         let data = serde_json::to_value(&self).map_err(|error| invalid(&error.to_string()))?;
@@ -1008,6 +1023,7 @@ impl SoundWire {
             bindings: self.bindings,
             event_connections: self.event_connections,
             records,
+            signed_sampler_amplitude,
         };
         // The enclosing instrument has already budgeted its shared controls.
         let context_limits =

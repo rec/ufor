@@ -731,6 +731,14 @@ class SoundSettings(ModulationSettings):
     processing: Processing = Processing()
     envelope: Envelope | None = None
     _count_sound_records: ClassVar[bool] = True
+    _signed_sampler_amplitude: ClassVar[bool] = False
+
+    def _uses_signed_amplitude(self, target: Target) -> bool:
+        return (
+            self._signed_sampler_amplitude
+            and target.name == 'processing'
+            and target.parameter == 'amplitude'
+        )
 
     @pydantic.model_serializer(mode='wrap')
     def authored_settings(
@@ -803,7 +811,8 @@ class SoundSettings(ModulationSettings):
                     if parameter.maximum > maximum:
                         raise ValueError('LFO depth exceeds the range about the center')
                 continue
-            TargetMinimum.for_field(target.parameter).validate(parameter.minimum)
+            if not self._uses_signed_amplitude(target):
+                TargetMinimum.for_field(target.parameter).validate(parameter.minimum)
             if target.name == 'envelope':
                 generator = self.envelope
             elif target.name.startswith('envelfo-'):
@@ -818,8 +827,10 @@ class SoundSettings(ModulationSettings):
             if generator is not None and parameter.scope != generator.scope:
                 raise ValueError('Envelope parameter scope must match its definition')
         for route in self.modulation.routes:
-            if route.operation == modulation.Operation.multiply and any(
-                p.amount < 0 for p in route.points
+            if (
+                route.operation == modulation.Operation.multiply
+                and not self._uses_signed_amplitude(route.target)
+                and any(p.amount < 0 for p in route.points)
             ):
                 raise ValueError('Sample processing multipliers must be nonnegative')
             if route.target.name == 'envelope' or route.target.name.startswith(
@@ -873,7 +884,9 @@ class SoundSettings(ModulationSettings):
             unit=unit,
             default_value=default,
             scope=control.Scope.voice if route_depth_name(target) else None,
-            minimum=TargetMinimum.for_field(target.parameter),
+            minimum=TargetMinimum.unrestricted
+            if self._uses_signed_amplitude(target)
+            else TargetMinimum.for_field(target.parameter),
         )
 
     def validate_context(
@@ -916,6 +929,19 @@ class SoundSettings(ModulationSettings):
                 if controls is None and isinstance(b, ControlBinding)
             ],
         )
+
+
+class SamplerSoundSettings(SoundSettings):
+    """Sound settings as resolved for sampler voice processing."""
+
+    _signed_sampler_amplitude: ClassVar[bool] = True
+
+    @model_validator(mode='before')
+    @classmethod
+    def from_shared_settings(cls, value: object) -> object:
+        if isinstance(value, SoundSettings) and not isinstance(value, cls):
+            return {n: getattr(value, n) for n in SoundSettings.model_fields}
+        return value
 
 
 def route_depth_name(target: Target) -> str | None:

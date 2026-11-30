@@ -407,8 +407,9 @@ impl SynthVoices {
             limits.check_records(records)?;
             // The voice template already accounts for the flat settings root.
             let remaining = PreparationLimits::new(limits.max_records() - records + 1)?;
-            let settings =
-                settings.prepare(remaining, controls, |target| source.resolve_target(target))?;
+            let settings = settings.prepare(remaining, controls, false, |target| {
+                source.resolve_target(target)
+            })?;
             if settings
                 .modulation()
                 .parameters()
