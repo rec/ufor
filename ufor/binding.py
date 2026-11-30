@@ -4,7 +4,7 @@ from enum import StrEnum, auto
 from math import log10
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, model_validator
 from reccy.configuration import units
 
 from .assets import Asset
@@ -227,6 +227,21 @@ class Binding(Model):
 class BindingScore(Score):
     kind: Literal['binding'] = 'binding'
     body: Binding
+
+    @model_validator(mode='after')
+    def preparation_records(self, info: ValidationInfo) -> Self:
+        body = self.body
+        count = (
+            3
+            + len(body.capabilities)
+            + sum(1 + len(p.points) + len(p.values) for p in body.parameters)
+            + len(body.streams)
+            + len(body.stream_mappings)
+            + len(body.controls)
+            + 2 * int(body.opaque_state is not None)
+        )
+        self._check_preparation_records(count, info)
+        return self
 
 
 def map_parameter(mapping: ParameterMapping, value: float) -> float | None:

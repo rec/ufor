@@ -4,7 +4,7 @@ from enum import StrEnum, auto
 from graphlib import CycleError, TopologicalSorter
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, model_validator
 from reccy.configuration import units
 
 from .base import Identifier, Model, unique
@@ -242,6 +242,16 @@ class BroadcastScore(Score):
     kind: Literal['broadcast'] = 'broadcast'
     timebase: Timebase
     body: Broadcast
+
+    @model_validator(mode='after')
+    def preparation_records(self, info: ValidationInfo) -> Self:
+        body = self.body
+        # Each section counts its start, end, transition and unavailability policy.
+        count = 3 + len(body.sources) + 5 * len(body.sections)
+        if body.aired is not None:
+            count += 1 + len(body.aired.events)
+        self._check_preparation_records(count, info)
+        return self
 
 
 def provisional_sections(broadcast: Broadcast) -> list[Identifier]:
