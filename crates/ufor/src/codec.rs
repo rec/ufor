@@ -652,6 +652,31 @@ pub fn parse_score(text: &str, format: Format, limits: PreparationLimits) -> Res
     }
 }
 
+/// Convert a decoded version 3 score to the version 4 asset representation.
+pub fn migrate_score_v3(mut value: Value, limits: PreparationLimits) -> Result<Score, Error> {
+    if value["format"] != "recs" || value["version"].as_i64() != Some(3) {
+        return Err(Error::Invalid(
+            "migration requires a recs version 3 score".into(),
+        ));
+    }
+    value["version"] = 4.into();
+    match value["kind"].as_str() {
+        Some("instrument" | "recording") => migrate_assets(value.get_mut("assets"))?,
+        Some("slideshow") => {
+            let body = value
+                .get_mut("body")
+                .and_then(Value::as_object_mut)
+                .ok_or_else(|| {
+                    Error::Invalid("version 3 slideshow body must be an object".into())
+                })?;
+            migrate_assets(body.get_mut("assets"))?;
+        }
+        _ => (),
+    }
+    let text = serde_json::to_string(&value).map_err(|e| Error::Invalid(e.to_string()))?;
+    parse_score(&text, Format::Json, limits)
+}
+
 pub fn score_text(value: &Score, format: Format) -> Result<String, Error> {
     match (format, value) {
         (Format::Toml, Score::Sequence(sequence)) => sequence.body().check_toml()?,
@@ -717,6 +742,39 @@ fn check_score_characters(text: &str) -> Result<(), Error> {
         && text.chars().take(MAX_SCORE_CHARACTERS + 1).count() > MAX_SCORE_CHARACTERS
     {
         return Err(Error::Limit("score characters"));
+    }
+    Ok(())
+}
+
+fn migrate_assets(value: Option<&mut Value>) -> Result<(), Error> {
+    let assets = value
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| Error::Invalid("version 3 score assets must be an array".into()))?;
+    for item in assets {
+        let asset = item
+            .as_object_mut()
+            .ok_or_else(|| Error::Invalid("version 3 asset must be an object".into()))?;
+        if asset.contains_key("location") || asset.contains_key("content") {
+            return Err(Error::Invalid(
+                "version 3 asset must use path, byte_length, and sha256".into(),
+            ));
+        }
+        let mut take = |name| {
+            asset
+                .remove(name)
+                .ok_or_else(|| Error::Invalid(format!("version 3 asset is missing {name}")))
+        };
+        let path = take("path")?;
+        let byte_length = take("byte_length")?;
+        let sha256 = take("sha256")?;
+        asset.insert(
+            "location".into(),
+            serde_json::json!({"kind": "relative_file", "path": path}),
+        );
+        asset.insert(
+            "content".into(),
+            serde_json::json!({"byte_length": byte_length, "sha256": sha256}),
+        );
     }
     Ok(())
 }
