@@ -598,10 +598,9 @@ class SampleInstrument(Model):
                     raise ValueError(f'Slot {slot.name}: play_count requires one_shot')
                 repeat_span = slot.playback.repeat_span_frames
                 if slot.source_window is not None:
+                    captures_onset = slot.source_window.captures_onset
                     if (
                         slot.trigger != enums.TriggerKind.start
-                        or direction == enums.Direction.mirror
-                        or sample_slice.loop is not None
                         or slot.playback.play_count not in (None, 1)
                         or end_hold
                         or slot.playback.end_fade_seconds
@@ -609,9 +608,20 @@ class SampleInstrument(Model):
                         or slot.variation.offset_frames
                     ):
                         raise ValueError(
+                            'Source window controls require note-on slots without '
+                            'repeats, end processing or other onset offsets'
+                        )
+                    if captures_onset and (
+                        direction == enums.Direction.mirror
+                        or sample_slice.loop is not None
+                    ):
+                        raise ValueError(
                             'Source window controls require directional unlooped '
-                            'note-on slots without repeats, end processing or other '
-                            'onset offsets'
+                            'playback when capturing an onset interval'
+                        )
+                    if not captures_onset and direction != enums.Direction.forward:
+                        raise ValueError(
+                            'Continuous source windows require forward playback'
                         )
                     slot.source_window.validate_slice(
                         sample_slice, self.settings.controls

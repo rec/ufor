@@ -18706,6 +18706,15 @@
           ],
           "title": "Empty Policy",
           "type": "string"
+        },
+        "loop_policy": {
+          "default": "unlooped",
+          "enum": [
+            "unlooped",
+            "preserve_continuous"
+          ],
+          "title": "Loop Policy",
+          "type": "string"
         }
       },
       "title": "SourceWindowControls",

@@ -53,6 +53,53 @@ fn sample_trace_freezes_each_note_source_window() {
 }
 
 #[test]
+fn continuous_source_window_keeps_the_authored_trace() {
+    let mut case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/sample-continuous-window.json"
+    ))
+    .unwrap();
+    let output = run(&case);
+    let voice = output["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["kind"] == "voice_start")
+        .unwrap();
+    assert_eq!(voice["start_frame"], 128);
+    assert!(voice.get("window").is_none());
+    for overrides in case["invalid_windows"].as_array().unwrap() {
+        let mut invalid = case["instrument"].clone();
+        invalid["slots"][0]["source_window"]
+            .as_object_mut()
+            .unwrap()
+            .extend(overrides.as_object().unwrap().clone());
+        let error = PreparedSlots::from_json(&invalid.to_string(), PreparationLimits::default())
+            .unwrap_err();
+        assert!(error.to_string().contains("require end-only depths"));
+    }
+    for overrides in case["invalid_loops"].as_array().unwrap() {
+        let mut invalid = case["instrument"].clone();
+        invalid["slices"][0]["loop"]
+            .as_object_mut()
+            .unwrap()
+            .extend(overrides.as_object().unwrap().clone());
+        let error = PreparedSlots::from_json(&invalid.to_string(), PreparationLimits::default())
+            .unwrap_err();
+        assert!(error.to_string().contains("indefinite forward loop"));
+    }
+    let mut invalid = case["instrument"].clone();
+    invalid["slots"][0]["playback"] = json!({"direction": "backward"});
+    let error =
+        PreparedSlots::from_json(&invalid.to_string(), PreparationLimits::default()).unwrap_err();
+    assert!(error.to_string().contains("require forward playback"));
+    case["instrument"]["slots"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("source_window");
+    assert_eq!(output, run(&case));
+}
+
+#[test]
 fn empty_source_window_chokes_without_admitting_a_voice() {
     let case: Value = serde_json::from_str(include_str!(
         "../../../conformance/sample-empty-window.json"

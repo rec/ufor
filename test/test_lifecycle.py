@@ -50,6 +50,7 @@ def test_sample_trace_freezes_each_note_source_window() -> None:
     instrument = SampleInstrument.model_validate(case['instrument'])
     assert 'source_window' not in instrument.slots[-1].model_dump()
     assert 'empty_policy' not in instrument.slots[0].model_dump()['source_window']
+    assert 'loop_policy' not in instrument.slots[0].model_dump()['source_window']
     events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
     prepared = trace.prepare(instrument, events, seed=0)
     first = trace.prepare(instrument, events[:4], seed=0)
@@ -80,6 +81,42 @@ def test_sample_trace_freezes_each_note_source_window() -> None:
     case['instrument']['slices'][0]['loop'] = {'start_frame': 1500, 'end_frame': 2000}
     with pytest.raises(ValueError, match='require directional unlooped'):
         SampleInstrument.model_validate(case['instrument'])
+
+
+def test_continuous_source_window_keeps_the_authored_trace() -> None:
+    fixture = Path(__file__).parents[1] / 'conformance/sample-continuous-window.json'
+    case = json.loads(fixture.read_text())
+    instrument = SampleInstrument.model_validate(case['instrument'])
+    assert SampleInstrument.model_validate_json(instrument.model_dump_json()) == (
+        instrument
+    )
+    (slot,) = instrument.slots
+    assert slot.source_window is not None
+    assert not slot.source_window.captures_onset
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    prepared = trace.prepare(instrument, events, seed=0)
+    (voice,) = (a for a in prepared.actions if isinstance(a, trace.VoiceStart))
+    assert voice.start_frame == 128
+    assert 'window' not in voice.model_dump()
+    for overrides in case['invalid_windows']:
+        invalid = json.loads(fixture.read_text())['instrument']
+        invalid['slots'][0]['source_window'].update(overrides)
+        with pytest.raises(ValueError, match='require end-only depths'):
+            SampleInstrument.model_validate(invalid)
+    for overrides in case['invalid_loops']:
+        invalid = json.loads(fixture.read_text())['instrument']
+        invalid['slices'][0]['loop'].update(overrides)
+        with pytest.raises(ValueError, match='indefinite forward loop'):
+            SampleInstrument.model_validate(invalid)
+    invalid = json.loads(fixture.read_text())['instrument']
+    invalid['slots'][0]['playback'] = {'direction': 'backward'}
+    with pytest.raises(ValueError, match='require forward playback'):
+        SampleInstrument.model_validate(invalid)
+    authored = case['instrument']
+    del authored['slots'][0]['source_window']
+    assert prepared == trace.prepare(
+        SampleInstrument.model_validate(authored), events, seed=0
+    )
 
 
 def test_empty_source_window_chokes_without_admitting_a_voice() -> None:

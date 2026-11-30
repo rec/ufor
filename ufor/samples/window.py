@@ -8,7 +8,7 @@ from ..base import Frame, Identifier, Model
 from ..control import Polarity
 from ..number import MAX_INTEGER
 from .controls import ControlDeclaration
-from .enums import Direction
+from .enums import Direction, LoopMode
 from .playback import Slice
 
 
@@ -38,6 +38,14 @@ class SourceWindowControls(Model):
     empty_policy: Literal['reject', 'choke_only'] = Field(
         default='reject', exclude_if=lambda v: v == 'reject'
     )
+    loop_policy: Literal['unlooped', 'preserve_continuous'] = Field(
+        default='unlooped', exclude_if=lambda v: v == 'unlooped'
+    )
+
+    @property
+    def captures_onset(self) -> bool:
+        """Whether the renderer needs a captured file interval at each onset."""
+        return self.loop_policy == 'unlooped'
 
     def validate_slice(
         self, source: Slice, declarations: dict[Identifier, ControlDeclaration]
@@ -45,6 +53,23 @@ class SourceWindowControls(Model):
         for name in self.offset_depths.keys() | self.end_depths.keys():
             if name not in declarations:
                 raise ValueError(f'Unknown source window control: {name}')
+        if not self.captures_onset:
+            loop = source.loop
+            if (
+                loop is None
+                or loop.direction != Direction.forward
+                or loop.mode != LoopMode.through_release
+                or loop.repeat_count is not None
+                or self.offset_frames
+                or self.offset_depths
+                or not self.end_depths
+                or self.empty_policy != 'reject'
+            ):
+                raise ValueError(
+                    'Continuous source windows require end-only depths and '
+                    'an indefinite forward loop through release'
+                )
+            return
         extent = source.end_frame - source.start_frame
         latest_start = self.offset_frames + sum(
             max(0, d) for d in self.offset_depths.values()
@@ -61,6 +86,10 @@ class SourceWindowControls(Model):
         controls: dict[Identifier, float],
     ) -> SourceWindow | None:
         """Capture the onset interval, or no playable source if it is empty."""
+        if not self.captures_onset:
+            raise ValueError(
+                'Continuous source window policy retains the authored slice'
+            )
 
         def contribution(name: Identifier, depth: int) -> int:
             value = controls[name]

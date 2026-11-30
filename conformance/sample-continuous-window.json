@@ -1,0 +1,35 @@
+{
+  "instrument": {
+    "settings": {"controls": {"end": {}}},
+    "slices": [{
+      "name": "sample", "asset": "sample", "start_frame": 128, "end_frame": 2048,
+      "loop": {"start_frame": 768, "end_frame": 1280, "mode": "through_release"}
+    }],
+    "slots": [{
+      "name": "held", "slice": "sample",
+      "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+      "channels": [{"input": "mono", "output": "mono", "gain": 1}],
+      "source_window": {
+        "end_depths": {"end": -1984},
+        "loop_policy": "preserve_continuous"
+      }
+    }]
+  },
+  "events": [
+    {"kind": "control_change", "tick": 0, "ordinal": 0, "scope": "part", "part": "main", "control": "end", "value": 1},
+    {"kind": "trigger", "tick": 256, "ordinal": 0, "part": "main", "trigger_id": "held", "key": 60},
+    {"kind": "control_change", "tick": 768, "ordinal": 0, "scope": "part", "part": "main", "control": "end", "value": 0},
+    {"kind": "release", "tick": 2304, "ordinal": 0, "part": "main", "trigger_id": "held"}
+  ],
+  "invalid_windows": [
+    {"offset_frames": 1},
+    {"offset_depths": {"end": 1}},
+    {"end_depths": {}},
+    {"empty_policy": "choke_only"}
+  ],
+  "invalid_loops": [
+    {"mode": "until_release"},
+    {"direction": "backward"},
+    {"repeat_count": 1}
+  ]
+}
