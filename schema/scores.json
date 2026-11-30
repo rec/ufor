@@ -13779,7 +13779,7 @@
             "direction": null,
             "mode": null,
             "play_count": null,
-            "start_delay_seconds": 0.0,
+            "start_delay_seconds": "0 s",
             "end_fade_seconds": 0.0
           }
         },
@@ -15189,7 +15189,7 @@
               "type": "string"
             }
           ],
-          "default": 0,
+          "default": "0",
           "title": "Start Delay Seconds"
         },
         "end_fade_seconds": {

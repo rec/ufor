@@ -529,8 +529,11 @@ interval and then continues into the sample tail.
 
 ## Delayed Voice Start
 
-`start_delay_seconds` on a slot defaults to zero. A positive value postpones
-the start of both sample traversal and all voice envelopes by that duration.
+`start_delay_seconds` on a slot is an exact rational duration and defaults to
+zero. Scores accept numeric seconds and seconds quantities such as `1/15 s`.
+The codecs write a seconds string. A positive value postpones sample traversal
+and all voice envelopes. The renderer adds any variation delay, then rounds
+the total up to an output frame.
 For a start-triggered slot, release of the owning trigger before delayed start
 cancels the pending voice without sounding. For a release-triggered slot, the
 release event creates the pending voice and starts this timer; that same event

@@ -1,11 +1,20 @@
 """Sample mappings, traversal settings, and modulation-source definitions."""
 
+from fractions import Fraction
 from math import isfinite
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import Field, StrictBool, model_validator
+from pydantic import (
+    Field,
+    StrictBool,
+    ValidationInfo,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
+from reccy.configuration import units
 
-from .. import base
+from .. import base, control, modulation_contract
 from ..number import MAX_UNSIGNED, cents_to_ratio
 from . import enums
 
@@ -72,7 +81,9 @@ class SlotPlayback(base.Model):
     direction: enums.Direction | None = None
     mode: enums.PlaybackMode | None = None
     play_count: int | None = Field(default=None, strict=True, ge=1, le=MAX_UNSIGNED + 1)
-    start_delay_seconds: base.Seconds = 0
+    start_delay_seconds: Annotated[
+        control.Rational, units.unit_validator('second', exact=True)
+    ] = Field(default=Fraction(0), ge=0)
     end_fade_seconds: base.Seconds = 0
     end_hold_release_time_constant_seconds: base.PositiveSeconds | None = Field(
         default=None, allow_inf_nan=False, exclude_if=lambda value: value is None
@@ -90,6 +101,23 @@ class SlotPlayback(base.Model):
                 'Held sample end requires one non-mirrored one_shot without end fade'
             )
         return self
+
+    @field_validator(
+        'start_delay_seconds', mode='before', json_schema_input_type=int | float | str
+    )
+    @classmethod
+    def exact_start_delay(cls, value: object, info: ValidationInfo) -> object:
+        if type(value) is float:
+            if not isfinite(value):
+                raise ValueError('Start delay must be finite')
+            value = str(value)
+        if info.context and info.context.get('portable'):
+            return modulation_contract.exact_quantity(value, 'seconds')
+        return value
+
+    @field_serializer('start_delay_seconds', when_used='json')
+    def write_start_delay(self, value: Fraction) -> str:
+        return f'{value} s'
 
 
 class Slice(base.Model):
