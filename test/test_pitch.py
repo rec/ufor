@@ -11,7 +11,14 @@ from ufor.musical import OscillatorScore, ScaleScore, TuningScore
 from ufor.oscillator import Oscillator
 from ufor.scala import parse_scala, scala_text
 from ufor.scale import Scale
-from ufor.tuning import Computed, FrequencyTable, IntervalPattern, RatioTable, Tuning
+from ufor.tuning import (
+    MAX_TABLE_ENTRIES,
+    Computed,
+    FrequencyTable,
+    IntervalPattern,
+    RatioTable,
+    Tuning,
+)
 
 CASES = json.loads((Path(__file__).parents[1] / 'conformance/pitch.json').read_text())
 
@@ -178,6 +185,13 @@ def test_shared_scala_interchange() -> None:
         table = RatioTable.model_validate(definition)
         with pytest.raises(ValueError):
             scala_text(table)
+
+
+def test_scala_rejects_oversized_imports() -> None:
+    with pytest.raises(ValueError, match='characters'):
+        parse_scala(' ' * codec.MAX_SCORE_CHARACTERS + 'Example\n1\n2\n')
+    with pytest.raises(ValueError, match='tuning table entries'):
+        parse_scala(f'Example\n{MAX_TABLE_ENTRIES + 1}\n2\n')
 
 
 @pytest.mark.parametrize(

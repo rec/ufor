@@ -1,4 +1,5 @@
 use serde_json::Value;
+use ufor::codec::MAX_SCORE_CHARACTERS;
 use ufor::error::Error;
 use ufor::scala::{parse_scala, scala_text};
 use ufor::tuning::{MAX_TABLE_ENTRIES, RatioTable};
@@ -48,5 +49,12 @@ fn shared_invalid_scala_text_and_exports_fail() {
     assert!(matches!(
         parse_scala(&format!("Oversized\n{}\n2\n", MAX_TABLE_ENTRIES + 1), ""),
         Err(Error::Limit("tuning table entries"))
+    ));
+    assert!(matches!(
+        parse_scala(
+            &format!("{}Example\n1\n2\n", " ".repeat(MAX_SCORE_CHARACTERS)),
+            ""
+        ),
+        Err(Error::Limit("Scala scale characters"))
     ));
 }

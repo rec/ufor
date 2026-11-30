@@ -15,7 +15,7 @@
       ]
     },
     {
-      "source": "Non-octave period\u20281\u20283/1",
+      "source": "Non-octave period\u2028+001\u20283/1",
       "name": "",
       "description": "Non-octave period",
       "ratios": ["1"],
@@ -39,6 +39,8 @@
     "Extra pitch\n1\n5/4\n2\n",
     "Zero pitches\n0\n2\n",
     "Fractional count\n1.0\n2\n",
+    "Non-ASCII count\n١\n2\n",
+    "Underscore in count\n0_1\n2\n",
     "Nonpositive ratio\n1\n0\n",
     "Zero denominator\n1\n2/0\n",
     "Oversized rational\n1\n9223372036854775808/1\n"

@@ -1,16 +1,28 @@
 """Scala scale text conversion. File discovery and encoding belong to the host."""
 
+from .codec import MAX_SCORE_CHARACTERS
 from .expression import evaluate
 from .number import ratio_to_cents
-from .tuning import RatioTable
+from .tuning import MAX_TABLE_ENTRIES, RatioTable
 
 
 def parse_scala(text: str, name: str = '') -> RatioTable:
+    if len(text) > MAX_SCORE_CHARACTERS:
+        raise ValueError(f'Scala scale exceeds {MAX_SCORE_CHARACTERS} characters')
     lines = [s for i in text.splitlines() if (s := i.strip()) and not s.startswith('!')]
     if len(lines) < 3:
         raise ValueError('Scala scale requires a description, count and pitches')
-    description, count, *pitches = lines
-    if int(count) != len(pitches) or int(count) < 1:
+    description, count_text, *pitches = lines
+    digits = count_text.removeprefix('+')
+    if not digits.isascii() or not digits.isdecimal():
+        raise ValueError('Scala pitch count must be an ASCII integer')
+    digits = digits.lstrip('0') or '0'
+    if (
+        len(digits) > len(str(MAX_TABLE_ENTRIES))
+        or (count := int(digits)) > MAX_TABLE_ENTRIES
+    ):
+        raise ValueError(f'Scala exceeds {MAX_TABLE_ENTRIES} tuning table entries')
+    if count != len(pitches):
         raise ValueError('Scala pitch count does not match the entries')
     entries = [_pitch(i.split()[0]) for i in pitches]
     return RatioTable(
