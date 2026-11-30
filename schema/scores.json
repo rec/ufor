@@ -2892,6 +2892,7 @@
         },
         "segment": {
           "default": 0,
+          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Segment",
           "type": "integer"
@@ -12250,6 +12251,7 @@
         "denominator": {
           "default": 1,
           "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
           "title": "Denominator",
           "type": "integer"
         }

@@ -1,4 +1,5 @@
 use ufor::codec::{Format, parse_timebase};
+use ufor::error::Error;
 use ufor::identifier::Identifier;
 use ufor::number::Rational;
 use ufor::time::{PpqnClock, Rate, Timebase, convert_tick, duration_frames};
@@ -21,12 +22,16 @@ fn frame_durations_preserve_fractional_holds_and_check_range() {
 
 #[test]
 fn tick_conversion_matches_exact_shared_vectors() {
-    let vectors: Vec<(i64, [i64; 2], [i64; 2], i64)> =
+    type Conversion = (i64, [i64; 2], [i64; 2], Option<i64>);
+    let vectors: Vec<Conversion> =
         serde_json::from_str(include_str!("../../../conformance/physical-time.json")).unwrap();
     for (tick, [n, d], [other_n, other_d], expected) in vectors {
         let source = timebase("source", n, d);
         let destination = timebase("destination", other_n, other_d);
-        assert_eq!(convert_tick(tick, &source, &destination).unwrap(), expected);
+        assert_eq!(
+            convert_tick(tick, &source, &destination),
+            expected.ok_or(Error::ArithmeticRange)
+        );
     }
 
     let slow = timebase("slow", 1, i64::MAX);

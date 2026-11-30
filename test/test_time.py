@@ -14,7 +14,7 @@ from ufor.time import Rate, TickRange, Timebase, convert_tick
     ),
 )
 def test_positions_convert_once_with_even_ties(
-    tick: int, source_rate: list[int], destination_rate: list[int], expected: int
+    tick: int, source_rate: list[int], destination_rate: list[int], expected: int | None
 ) -> None:
     source = Timebase(
         name='source', rate=Rate(numerator=source_rate[0], denominator=source_rate[1])
@@ -23,13 +23,20 @@ def test_positions_convert_once_with_even_ties(
         name='destination',
         rate=Rate(numerator=destination_rate[0], denominator=destination_rate[1]),
     )
-    assert convert_tick(tick, source, destination) == expected
+    if expected is None:
+        with pytest.raises(ValueError, match='converted position exceeds'):
+            convert_tick(tick, source, destination)
+    else:
+        assert convert_tick(tick, source, destination) == expected
 
 
-@pytest.mark.parametrize('value', [0, -1, True, 1.5])
-def test_rates_reject_nonpositive_or_noninteger_values(value: object) -> None:
+@pytest.mark.parametrize('field', ['numerator', 'denominator'])
+@pytest.mark.parametrize('value', [0, -1, True, 1.5, 2**63])
+def test_rate_components_require_positive_signed_64_bit_integers(
+    field: str, value: object
+) -> None:
     with pytest.raises(ValidationError):
-        Rate.model_validate({'numerator': value})
+        Rate.model_validate({'numerator': 1, field: value})
 
 
 def test_ranges_are_nonempty_and_allow_preroll() -> None:
