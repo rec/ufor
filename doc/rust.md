@@ -548,8 +548,9 @@ active triggers. This lets native trace preparation pass its current state
 without serializing or copying the trigger records.
 
 `instrument_trace::LifecycleSnapshot` reads and writes the ordered active
-voices and triggers shared by Python sampler and synth traces. It checks
-decoded snapshots for duplicate voice IDs. `reusable_trigger_index` resolves
+voices and triggers shared by Python sampler and synth traces. The snapshot
+tick accepts signed, whole-tick quantities and is serialized as an integer.
+Decoding checks for duplicate voice IDs. `reusable_trigger_index` resolves
 whether a part can reuse a trigger ID after logical release and after all of
 its voices have retired. The index refers to the original trigger order.
 

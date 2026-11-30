@@ -6,7 +6,7 @@ use crate::events::{
 };
 use crate::identifier::Identifier;
 use crate::sequence::EventSequence;
-use crate::time::TickRange;
+use crate::time::{TickRange, deserialize_signed_tick};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::num::NonZeroU64;
@@ -16,7 +16,7 @@ use std::num::NonZeroU64;
 pub struct SequenceSelection {
     pub name: Identifier,
     pub interval: TickRange,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_signed_tick")]
     pub start: i64,
     #[serde(default = "one")]
     pub repetitions: NonZeroU64,

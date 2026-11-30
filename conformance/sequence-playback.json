@@ -31,7 +31,7 @@
         {"kind":"release","tick":4,"ordinal":70,"part":"z","trigger_id":"note"}
       ]
     },
-    "selection": {"name":"écho","interval":{"start":1,"end":4},"start":-10},
+    "selection": {"name":"écho","interval":{"start":1,"end":4},"start":"-10 ticks"},
     "retrigger_active": {
       "controls": [[0,"gain",0.5],[2,"expression",0.75]],
       "events": [
