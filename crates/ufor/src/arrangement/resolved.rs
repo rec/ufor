@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     automation::{
-        AutomationScore,
+        AutomationScore, ControlStream,
         placement::{ControlClip, Placement},
     },
     envelfo::{PreparationLimits, ScoreReference},
@@ -66,6 +66,35 @@ impl ArrangementScore {
 pub struct ResolvedArrangement<'a>(Ports<'a>);
 
 impl ResolvedArrangement<'_> {
+    /// Return the public input contract for a resolved instance. An empty path selects the root.
+    pub fn input(
+        &self,
+        parts: &[Identifier],
+        name: &Identifier,
+    ) -> Result<PortContract<'_>, Error> {
+        let (node, path) = self.0.descendant(parts)?;
+        Ok(node.input(name, &path)?.contract)
+    }
+
+    /// Return the public output contract for a resolved instance. An empty path selects the root.
+    pub fn output(
+        &self,
+        parts: &[Identifier],
+        name: &Identifier,
+    ) -> Result<PortContract<'_>, Error> {
+        let (node, path) = self.0.descendant(parts)?;
+        Ok(node.output(name, &path)?.contract)
+    }
+
+    /// Look up a clock declared on a resolved instance, including clocks unused by its ports.
+    pub fn timebase(&self, parts: &[Identifier], name: &Identifier) -> Result<&Timebase, Error> {
+        let (node, path) = self.0.descendant(parts)?;
+        node.timebases
+            .iter()
+            .find(|clock| clock.name() == name)
+            .ok_or_else(|| invalid(format!("{path}: unknown timebase {}", name.as_str())))
+    }
+
     /// Return the start and optional exclusive end of an output in its native ticks.
     /// An empty part path selects the root arrangement.
     pub fn extent(
@@ -214,7 +243,7 @@ where
         let mut supplied = BTreeSet::new();
         for input in score.inputs() {
             let child = children[&input.binding.part].input(&input.binding.input, path)?;
-            let stream = Contract::new(&input.stream, rate);
+            let stream = PortContract::new(&input.stream, rate);
             stream.check(child.contract, false)?;
             supplied.insert((&input.binding.part, &input.binding.input));
             inputs.insert(
@@ -266,8 +295,8 @@ where
                 .iter()
                 .find(|track| track.name == clip.track)
                 .expect("validated clip track");
-            let destination = Contract {
-                stream: StreamRef::Audio(&track.stream),
+            let destination = PortContract {
+                stream: PortStream::Audio(&track.stream),
                 rate,
             };
             source.contract.check(destination, false)?;
@@ -296,7 +325,7 @@ where
 
         let mut outputs = BTreeMap::new();
         for output in score.outputs() {
-            let contract = Contract::new(&output.stream, rate);
+            let contract = PortContract::new(&output.stream, rate);
             let (evaluation, events) = match &output.binding {
                 OutputBinding::Part(binding) => {
                     let child = children[&binding.part].output(&binding.output, path)?;
@@ -343,6 +372,7 @@ where
             inputs,
             outputs,
             parameters,
+            timebases: std::slice::from_ref(score.timebase()),
             body: Body::Arrangement {
                 score,
                 children,
@@ -384,14 +414,17 @@ where
             Score::Recording(score) => recording(score),
             Score::Sequence(score) => {
                 let body = score.body();
-                let mut ports = Ports::default();
+                let mut ports = Ports {
+                    timebases: score.timebases(),
+                    ..Ports::default()
+                };
                 for output in score.outputs() {
                     let rate = rate(score.timebases(), &output.stream.timebase);
                     ports.outputs.insert(
                         &output.name,
                         Output {
-                            contract: Contract {
-                                stream: StreamRef::Event(&output.stream),
+                            contract: PortContract {
+                                stream: PortStream::Event(&output.stream),
                                 rate,
                             },
                             evaluation: Evaluation::Leaf((body.start(), Some(body.end()))),
@@ -408,13 +441,14 @@ where
                 let output = score.output();
                 let mut ports = Ports {
                     body: Body::Automation(score),
+                    timebases: std::slice::from_ref(score.timebase()),
                     ..Ports::default()
                 };
                 ports.outputs.insert(
                     &output.name,
                     Output {
-                        contract: Contract {
-                            stream: StreamRef::Control,
+                        contract: PortContract {
+                            stream: PortStream::Control(&output.stream),
                             rate: score.timebase().rate(),
                         },
                         evaluation: Evaluation::Leaf((0, None)),
@@ -438,6 +472,7 @@ struct Ports<'a> {
     inputs: BTreeMap<&'a Identifier, Input<'a>>,
     outputs: BTreeMap<&'a Identifier, Output<'a>>,
     parameters: BTreeMap<&'a Identifier, ParameterContract>,
+    timebases: &'a [Timebase],
     body: Body<'a>,
 }
 
@@ -609,13 +644,13 @@ impl<'a> Ports<'a> {
 }
 
 struct Input<'a> {
-    contract: Contract<'a>,
+    contract: PortContract<'a>,
     downstream: Vec<Rate>,
     consumer: Instrument<'a>,
 }
 
 struct Output<'a> {
-    contract: Contract<'a>,
+    contract: PortContract<'a>,
     evaluation: Evaluation<'a>,
     events: Option<EventPositions<'a>>,
 }
@@ -673,19 +708,20 @@ impl EventPositions<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Contract<'a> {
-    stream: StreamRef<'a>,
-    rate: Rate,
+/// A public stream and the exact rate of its declared timebase.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PortContract<'a> {
+    pub stream: PortStream<'a>,
+    pub rate: Rate,
 }
 
-impl<'a> Contract<'a> {
+impl<'a> PortContract<'a> {
     fn new(stream: &'a Stream, rate: Rate) -> Self {
         let stream = match stream {
-            Stream::Audio(stream) => StreamRef::Audio(stream),
-            Stream::Event(stream) => StreamRef::Event(stream),
-            Stream::Light(stream) => StreamRef::Light(stream),
-            Stream::Control(_) => StreamRef::Control,
+            Stream::Audio(stream) => PortStream::Audio(stream),
+            Stream::Event(stream) => PortStream::Event(stream),
+            Stream::Light(stream) => PortStream::Light(stream),
+            Stream::Control(stream) => PortStream::Control(stream),
         };
         Self { stream, rate }
     }
@@ -694,14 +730,14 @@ impl<'a> Contract<'a> {
         let (numerator, denominator) = clock_ratio(self.rate, target.rate);
         let same_rate = numerator == denominator;
         let compatible = match (self.stream, target.stream) {
-            (StreamRef::Audio(a), StreamRef::Audio(b)) => same_rate && a.channels == b.channels,
-            (StreamRef::Light(a), StreamRef::Light(b)) => {
+            (PortStream::Audio(a), PortStream::Audio(b)) => same_rate && a.channels == b.channels,
+            (PortStream::Light(a), PortStream::Light(b)) => {
                 same_rate
                     && a.components == b.components
                     && a.interpretation == b.interpretation
                     && a.layout == b.layout
             }
-            (StreamRef::Event(a), StreamRef::Event(b))
+            (PortStream::Event(a), PortStream::Event(b))
                 if a.kinds.iter().all(|kind| b.kinds.contains(kind)) =>
             {
                 if !known_events && numerator % denominator != 0 {
@@ -727,16 +763,17 @@ fn clock_ratio(source: Rate, target: Rate) -> (u128, u128) {
     )
 }
 
-#[derive(Clone, Copy)]
-enum StreamRef<'a> {
+/// The typed stream declaration on a resolved public port.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PortStream<'a> {
     Audio(&'a AudioStream),
     Event(&'a EventStream),
     Light(&'a LightStream),
-    Control,
+    Control(&'a ControlStream),
 }
 
 fn instrument<'a>(
-    clocks: &[Timebase],
+    clocks: &'a [Timebase],
     input: &'a PerformanceInput,
     output: &'a AudioOutput,
     consumer: Instrument<'a>,
@@ -745,8 +782,8 @@ fn instrument<'a>(
         inputs: BTreeMap::from([(
             &input.name,
             Input {
-                contract: Contract {
-                    stream: StreamRef::Event(&input.stream),
+                contract: PortContract {
+                    stream: PortStream::Event(&input.stream),
                     rate: rate(clocks, &input.stream.timebase),
                 },
                 downstream: Vec::new(),
@@ -756,8 +793,8 @@ fn instrument<'a>(
         outputs: BTreeMap::from([(
             &output.name,
             Output {
-                contract: Contract {
-                    stream: StreamRef::Audio(&output.stream),
+                contract: PortContract {
+                    stream: PortStream::Audio(&output.stream),
                     rate: rate(clocks, &output.stream.timebase),
                 },
                 evaluation: Evaluation::Leaf((0, None)),
@@ -766,11 +803,15 @@ fn instrument<'a>(
         )]),
         body: Body::Leaf,
         parameters: BTreeMap::new(),
+        timebases: clocks,
     }
 }
 
 fn recording(score: &RecordingScore) -> Ports<'_> {
-    let mut ports = Ports::default();
+    let mut ports = Ports {
+        timebases: score.timebases(),
+        ..Ports::default()
+    };
     for output in score.outputs() {
         let source = score
             .body()
@@ -780,12 +821,12 @@ fn recording(score: &RecordingScore) -> Ports<'_> {
             .expect("validated recording stream");
         let (stream, clock, extent) = match (&output.stream, source) {
             (recording::OutputStream::Audio(stream), recording::Stream::Audio(track)) => (
-                StreamRef::Audio(stream),
+                PortStream::Audio(stream),
                 &stream.timebase,
                 (0, Some(track.end)),
             ),
             (recording::OutputStream::Events(stream), recording::Stream::Events(track)) => (
-                StreamRef::Event(stream),
+                PortStream::Event(stream),
                 &stream.timebase,
                 (
                     track
@@ -809,7 +850,7 @@ fn recording(score: &RecordingScore) -> Ports<'_> {
         ports.outputs.insert(
             &output.name,
             Output {
-                contract: Contract {
+                contract: PortContract {
                     stream,
                     rate: rate(score.timebases(), clock),
                 },

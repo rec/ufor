@@ -1,5 +1,5 @@
 use super::{
-    Body, Contract, Evaluation, Output, Ports, Resolution, StreamRef, clock_ratio, invalid,
+    Body, Evaluation, Output, PortContract, PortStream, Ports, Resolution, clock_ratio, invalid,
     parameters,
 };
 use crate::{
@@ -98,7 +98,7 @@ where
             let child = &children[&source.part];
             let child_path = format!("{path}/{}", source.part.as_str());
             let port = child.output(&source.output, &child_path)?;
-            let StreamRef::Light(stream) = port.contract.stream else {
+            let PortStream::Light(stream) = port.contract.stream else {
                 return Err(invalid(format!(
                     "{child_path}: light operation requires a light source"
                 )));
@@ -176,8 +176,8 @@ where
             outputs: BTreeMap::from([(
                 &output.name,
                 Output {
-                    contract: Contract {
-                        stream: StreamRef::Light(&output.stream),
+                    contract: PortContract {
+                        stream: PortStream::Light(&output.stream),
                         rate,
                     },
                     evaluation: Evaluation::Leaf(extent),
@@ -185,6 +185,7 @@ where
                 },
             )]),
             parameters,
+            timebases: std::slice::from_ref(score.timebase()),
             body: Body::Animation {
                 score,
                 children,

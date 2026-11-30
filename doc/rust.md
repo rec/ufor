@@ -179,7 +179,10 @@ port compatibility, required inputs, exact sequence-event positions and
 audio clip source extents. The host supplies resolved documents and verifies
 reference pins. `ArrangementScore::resolve_streams` retains the checked graph
 and verifies automation targets, clock placement, and values at authored
-segment boundaries. Its `configure_parameters` method applies root overrides
+segment boundaries. Use `ResolvedArrangement::input` and `output` to inspect
+the typed stream declaration and exact rate at an instance path. `timebase`
+looks up any clock declared on that instance. An empty path selects the root.
+Its `configure_parameters` method applies root overrides
 and authored defaults to independent part instances, using the exported
 units and ranges. Its `evaluation_windows` method maps requests through
 forwarded outputs, audio clips, bus routes and control clips, preserving
