@@ -244,7 +244,7 @@ def test_route_depth_is_sampler_specific() -> None:
     document = json.loads((CORPUS / 'instrument.json').read_text())
     layer = document['body']['settings']
     layer.update(settings)
-    layer['controls'].update({'pitch-cc': {}, 'volume-cc': {}})
+    layer['controls'].update({'pitch-cc': {}, 'volume-cc': {}, 'cutoff-cc': {}})
     score = parse_score(json.dumps(document), 'json')
     assert isinstance(score, SampleInstrumentScore)
     score.body.settings.validate_context(
@@ -264,6 +264,10 @@ def test_route_depth_rejects_an_unbounded_or_nongenerator_dependency() -> None:
     )
     document = json.loads(json.dumps(settings))
     document['modulation']['routes'][2]['points'][1]['amount'] = 1.6
+    with pytest.raises(ValueError, match='Route depth control range exceeds'):
+        parse_sound_settings(json.dumps(document), 'json')
+    document = json.loads(json.dumps(settings))
+    document['modulation']['routes'][5]['points'][1]['amount'] = -1.6
     with pytest.raises(ValueError, match='Route depth control range exceeds'):
         parse_sound_settings(json.dumps(document), 'json')
     document = json.loads(json.dumps(settings))

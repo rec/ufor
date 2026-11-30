@@ -369,6 +369,7 @@ fn route_depth_requires_a_bounded_sampler_generator_route() {
     let controls = layer.get_mut("controls").unwrap().as_object_mut().unwrap();
     controls.insert("pitch-cc".into(), json!({}));
     controls.insert("volume-cc".into(), json!({}));
+    controls.insert("cutoff-cc".into(), json!({}));
     codec::parse_sample_slots(&sampler["body"].to_string(), Format::Json, limits).unwrap();
 
     let synth: Value = serde_json::from_str(include_str!(
@@ -395,6 +396,11 @@ fn route_depth_requires_a_bounded_sampler_generator_route() {
         (
             "/modulation/routes/2/points/1/amount",
             json!(1.6),
+            "control range",
+        ),
+        (
+            "/modulation/routes/5/points/1/amount",
+            json!(-1.6),
             "control range",
         ),
         (

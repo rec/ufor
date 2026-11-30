@@ -2,24 +2,32 @@
   "budget": {"band_count":10000,"records":10002},
   "accepted": [
     {"id":"independent-sampler-route-depths","input":{
+      "processing":{"filters":[{"name":"main","response":"lowpass","cutoff_hz":1000}]},
       "envelfos":{"wobble":{"kind":"lfo","rate":4}},
       "modulation":{"parameters":[
         {"target":{"name":"processing","parameter":"tuning_cents"},"unit":"cents","scope":"voice","minimum":-1200,"maximum":1200,"default":0},
         {"target":{"name":"processing","parameter":"amplitude"},"unit":"ratio","scope":"voice","minimum":0,"maximum":2,"default":1},
         {"target":{"name":"route-pitch","parameter":"depth"},"unit":"ratio","scope":"voice","minimum":-1,"maximum":1,"default":-0.5},
-        {"target":{"name":"route-volume","parameter":"depth"},"unit":"ratio","scope":"voice","minimum":0,"maximum":1,"default":0}],
+        {"target":{"name":"route-volume","parameter":"depth"},"unit":"ratio","scope":"voice","minimum":0,"maximum":1,"default":0},
+        {"target":{"name":"filter-main","parameter":"cutoff_hz"},"unit":"hz","scope":"voice","minimum":500,"maximum":2000,"default":1000},
+        {"target":{"name":"route-cutoff","parameter":"depth"},"unit":"ratio","scope":"voice","minimum":-1,"maximum":1,"default":0.5}],
         "sources":[{"name":"wobble","scope":"voice","minimum":-1,"maximum":1},
-          {"name":"pitch-cc","scope":"part","minimum":0,"maximum":1},{"name":"volume-cc","scope":"part","minimum":0,"maximum":1}],
+          {"name":"pitch-cc","scope":"part","minimum":0,"maximum":1},{"name":"volume-cc","scope":"part","minimum":0,"maximum":1},
+          {"name":"cutoff-cc","scope":"part","minimum":0,"maximum":1}],
         "routes":[
           {"name":"pitch","source":"wobble","target":{"name":"processing","parameter":"tuning_cents"},"operation":"add","unit":"cents","points":[{"input":-1,"amount":-1200},{"input":1,"amount":1200}]},
           {"name":"volume","source":"wobble","target":{"name":"processing","parameter":"amplitude"},"operation":"multiply","unit":"ratio","interpolation":"exponential","points":[{"input":-1,"amount":0.5},{"input":1,"amount":2}]},
           {"name":"pitch-depth","source":"pitch-cc","target":{"name":"route-pitch","parameter":"depth"},"operation":"add","unit":"ratio","points":[{"input":0,"amount":0},{"input":1,"amount":1.5}]},
-          {"name":"volume-depth","source":"volume-cc","target":{"name":"route-volume","parameter":"depth"},"operation":"add","unit":"ratio","points":[{"input":0,"amount":0},{"input":1,"amount":1}]}]},
+          {"name":"volume-depth","source":"volume-cc","target":{"name":"route-volume","parameter":"depth"},"operation":"add","unit":"ratio","points":[{"input":0,"amount":0},{"input":1,"amount":1}]},
+          {"name":"cutoff","source":"wobble","target":{"name":"filter-main","parameter":"cutoff_hz"},"operation":"multiply","unit":"ratio","interpolation":"exponential","points":[{"input":-1,"amount":0.5},{"input":1,"amount":2}]},
+          {"name":"cutoff-depth","source":"cutoff-cc","target":{"name":"route-cutoff","parameter":"depth"},"operation":"add","unit":"ratio","points":[{"input":0,"amount":0},{"input":1,"amount":-1.5}]}]},
       "bindings":[{"kind":"envelfo","name":"wobble","reference":"wobble"},
         {"kind":"control","name":"pitch-cc","control":"pitch-cc","smoothing":0},
-        {"kind":"control","name":"volume-cc","control":"volume-cc","smoothing":0}]
-    },"unresolved_controls":["pitch-cc","volume-cc"],"targets":[
-      ["route-pitch","depth","ratio",-0.5,null,"voice"],["route-volume","depth","ratio",0,null,"voice"]
+        {"kind":"control","name":"volume-cc","control":"volume-cc","smoothing":0},
+        {"kind":"control","name":"cutoff-cc","control":"cutoff-cc","smoothing":0}]
+    },"unresolved_controls":["pitch-cc","volume-cc","cutoff-cc"],"targets":[
+      ["route-pitch","depth","ratio",-0.5,null,"voice"],["route-volume","depth","ratio",0,null,"voice"],
+      ["route-cutoff","depth","ratio",0.5,null,"voice"]
     ]},
     {"id":"defaults","input":{},"records":1,"targets":[
       ["processing","amplitude","ratio",1],["processing","volume_db","db",0],

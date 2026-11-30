@@ -1039,11 +1039,17 @@ def _validate_route_depths(settings: SoundSettings) -> None:
         route = routes.get(name)
         if (
             route is None
-            or route.target.name != 'processing'
-            or route.target.parameter not in ('tuning_cents', 'amplitude')
+            or not (
+                route.target.name == 'processing'
+                and route.target.parameter in ('tuning_cents', 'amplitude')
+                or route.target.name.startswith('filter-')
+                and route.target.parameter == 'cutoff_hz'
+            )
             or parameters[route.target].scope != control.Scope.voice
         ):
-            raise ValueError('Route depth requires a voice pitch or amplitude route')
+            raise ValueError(
+                'Route depth requires a voice pitch, amplitude, or filter cutoff route'
+            )
         binding = bindings[route.source]
         generator = (
             settings.envelfos.get(binding.reference)
