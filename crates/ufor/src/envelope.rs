@@ -247,8 +247,14 @@ impl Curve {
             let duration = segment.duration();
             let end = segment.to().value();
             if elapsed < duration {
-                let progress = elapsed.checked_div(duration)?.to_f64();
-                return finite(value + (end - value) * curve_progress(progress, segment.curve()));
+                let progress =
+                    curve_progress(elapsed.checked_div(duration)?.to_f64(), segment.curve());
+                let delta = end - value;
+                return finite(if delta.is_finite() {
+                    value + delta * progress
+                } else {
+                    (1.0 - progress) * value + progress * end
+                });
             }
             elapsed = elapsed.checked_sub(duration)?;
             value = end;

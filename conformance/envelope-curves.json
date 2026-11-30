@@ -31,6 +31,18 @@
       ]
     },
     {
+      "name": "opposite-signed-finite-levels",
+      "curve": {
+        "initial": -1e308,
+        "segments": [{"duration": "1 s", "to": 1e308}]
+      },
+      "queries": [
+        {"at": "0", "value": -1e308},
+        {"at": "1/2", "value": 0},
+        {"at": "1", "value": 1e308}
+      ]
+    },
+    {
       "name": "negative-exponential-and-gate-endpoint",
       "curve": {
         "segments": [{"duration": "1 beat", "to": true, "curve": -2.0}]
