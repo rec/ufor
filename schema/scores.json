@@ -15177,6 +15177,20 @@
           "default": null,
           "title": "Play Count"
         },
+        "repeat_span_frames": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repeat Span Frames"
+        },
         "start_delay_seconds": {
           "anyOf": [
             {

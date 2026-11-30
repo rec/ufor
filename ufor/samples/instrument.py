@@ -497,10 +497,23 @@ class SampleInstrument(Model):
             if (
                 slot.playback.play_count is not None
                 and mode != enums.PlaybackMode.one_shot
+                and slot.playback.repeat_span_frames is None
             ):
                 raise ValueError(f'Slot {slot.name}: play_count requires one_shot')
+            repeat_span = slot.playback.repeat_span_frames
+            if repeat_span is not None and (
+                repeat_span >= sample_slice.end_frame - sample_slice.start_frame
+                or direction == enums.Direction.mirror
+                or sample_slice.loop is not None
+                or slot.alignment_frames
+                or slot.variation.offset_frames
+            ):
+                raise ValueError(
+                    'An explicit repeat span requires a shorter directional '
+                    'slice span without loops or onset offsets'
+                )
             if end_hold and (
-                mode != enums.PlaybackMode.one_shot
+                (repeat_span is None and mode != enums.PlaybackMode.one_shot)
                 or direction == enums.Direction.mirror
                 or sample_slice.loop is not None
                 or sample_slice.end_frame - sample_slice.start_frame < 2

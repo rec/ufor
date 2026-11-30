@@ -540,6 +540,25 @@ release event creates the pending voice and starts this timer; that same event
 does not cancel it. This differs from an
 amplitude envelope's delay phase, which begins when the voice itself starts.
 
+## Explicit Whole-Sample Repeat Span
+
+A slot with at least two plays can set `repeat_span_frames` to a
+positive integer shorter than its slice. This sets the source distance from
+the first directional frame to the restart seam on each repeat. The mode
+supports forward and backward playback without loops, linear end fades
+or onset offsets. Omission keeps whole-slice repetition.
+
+Until a restart, interpolation uses the physical source frame on each side
+of the fractional position. At a restart the cursor subtracts the repeat span
+and keeps any fractional overshoot. While another play is pending, a single
+output tick can advance by at most the explicit span. In `while_held` mode,
+note-off releases the voice envelope and the source retains its repeat
+budget while the voice remains audible.
+
+The final play traverses the ordinary slice or enters its independently
+configured held sample end. The same cursor repeat budget carries across
+snapshot restore.
+
 ## Final Sample Fade
 
 `end_fade_seconds` on a slot defaults to zero. A positive value applies a
@@ -564,10 +583,11 @@ voice output after filters, independently of envelope and retirement gains.
 ## Held Sample End
 
 A slot can supply a positive `end_hold_release_time_constant_seconds` to
-hold the last source frame during a captured amplitude release. The slot
-must use a single forward or backward one-shot with a first captured
-exponential release segment, a slice of at least two frames, and no loop or
-linear end fade. Omit the setting for ordinary source exhaustion.
+hold the last source frame during a captured amplitude release. It requires
+a first captured exponential release segment and a forward or backward slice
+of at least two frames without a loop or linear end fade. The slot must use a
+single one-shot or an explicit whole-sample repeat span. Omit the setting for
+ordinary source exhaustion.
 
 The slice stays half-open. At the first output tick whose traversal reaches
 or passes the penultimate source frame, emit the terminal event and hold

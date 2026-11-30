@@ -15,7 +15,7 @@ from pydantic import (
 from reccy.configuration import units
 
 from .. import base, control, modulation_contract
-from ..number import MAX_UNSIGNED, cents_to_ratio
+from ..number import MAX_INTEGER, MAX_UNSIGNED, cents_to_ratio
 from . import enums
 
 
@@ -81,6 +81,13 @@ class SlotPlayback(base.Model):
     direction: enums.Direction | None = None
     mode: enums.PlaybackMode | None = None
     play_count: int | None = Field(default=None, strict=True, ge=1, le=MAX_UNSIGNED + 1)
+    repeat_span_frames: int | None = Field(
+        default=None,
+        strict=True,
+        gt=0,
+        le=MAX_INTEGER,
+        exclude_if=lambda value: value is None,
+    )
     start_delay_seconds: Annotated[
         control.Rational, units.unit_validator('second', exact=True)
     ] = Field(default=Fraction(0), ge=0)
@@ -90,8 +97,19 @@ class SlotPlayback(base.Model):
     )
 
     @model_validator(mode='after')
-    def compatible_end_hold(self) -> Self:
-        if self.end_hold_release_time_constant_seconds is not None and (
+    def compatible_repeats_and_end_hold(self) -> Self:
+        if self.repeat_span_frames is not None:
+            if (
+                self.play_count is None
+                or self.play_count < 2
+                or self.direction == enums.Direction.mirror
+                or self.end_fade_seconds
+            ):
+                raise ValueError(
+                    'An explicit repeat span requires multiple directional plays '
+                    'without end fade'
+                )
+        elif self.end_hold_release_time_constant_seconds is not None and (
             self.end_fade_seconds
             or self.play_count not in (None, 1)
             or self.mode == enums.PlaybackMode.while_held
