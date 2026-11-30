@@ -159,6 +159,12 @@ pub fn prepare<'a>(
     for coordinate in &ordered {
         let event = &events[coordinate.index];
         event.payload.validate_controls(slots.controls())?;
+        if matches!(event.payload.action(), events::Action::LfoChange { name, .. } if slots.is_modulated_lfo(name))
+        {
+            return Err(Error::Invalid(
+                "LFO commands cannot address a rate- or depth-modulated LFO".into(),
+            ));
+        }
         state.apply(event)?;
     }
     let (tick, ordinal) = ordered

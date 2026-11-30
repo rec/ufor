@@ -88,6 +88,9 @@ class Target(Model):
     name: Identifier
     parameter: Identifier
 
+    def is_lfo_parameter(self) -> bool:
+        return self.name.startswith('envelfo-') and self.parameter in ('rate', 'depth')
+
     model_config = pydantic.ConfigDict(revalidate_instances='always')
 
 
@@ -108,8 +111,12 @@ class Parameter(Model):
     def domain(self) -> Self:
         if not self.minimum <= self.default <= self.maximum:
             raise ValueError('parameter default must be inside its ordered domain')
-        if self.unit == Unit.hz and self.minimum <= 0:
-            raise ValueError('Hz parameters require a positive domain')
+        if self.unit == Unit.hz:
+            if self.target.is_lfo_parameter() and self.target.parameter == 'rate':
+                if self.minimum < 0:
+                    raise ValueError('LFO rate requires a nonnegative domain')
+            elif self.minimum <= 0:
+                raise ValueError('Hz parameters require a positive domain')
         if self.unit in (Unit.seconds, Unit.beats) and self.minimum < 0:
             raise ValueError('duration parameters require a nonnegative domain')
         if self.unit == Unit.normalized and not -1 <= self.minimum <= self.maximum <= 1:

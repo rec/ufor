@@ -6,7 +6,7 @@ use super::crossfade::Crossfade;
 use super::eligibility::{Eligibility, Slot, Trigger};
 use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
 use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
-use super::processing::Processing;
+use super::processing::{Processing, SoundSettings};
 use super::routing::{ChannelRoute, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
 use super::variation::Variation;
@@ -27,6 +27,7 @@ use references::TakeReferences;
 pub struct PreparedSlots {
     eligibility: Eligibility,
     settings: BTreeMap<Identifier, ResolvedSlotSettings>,
+    modulated_lfos: BTreeSet<String>,
     playback: BTreeMap<String, ResolvedSlotPlayback>,
     controls: BTreeMap<Identifier, ControlDeclaration>,
     articulations: Option<Articulations>,
@@ -125,6 +126,8 @@ impl PreparedSlots {
             limits,
         )?;
         sound::validate_common(&common)?;
+        let mut modulated_lfos = BTreeSet::new();
+        add_modulated_lfos(&mut modulated_lfos, &common);
         let articulations = authored_settings
             .articulations
             .as_ref()
@@ -259,6 +262,7 @@ impl PreparedSlots {
                 .transpose()?;
             let resolved = resolve_layers(decode(raw.get())?, group)?;
             let effective = sound::decode(&resolved, controls, limits)?;
+            add_modulated_lfos(&mut modulated_lfos, &effective);
             sound::validate_layers(&common, &effective, &slot.predicate)?;
             let [pan, balance] = axes.map(|axis| axis.is_active(&effective));
             let active = [pan || common_active[0], balance || common_active[1]];
@@ -317,6 +321,7 @@ impl PreparedSlots {
         Ok(Self {
             eligibility: Eligibility::prepare(slots)?,
             settings,
+            modulated_lfos,
             playback,
             controls: authored_settings.controls,
             articulations: authored_settings.articulations,
@@ -361,6 +366,11 @@ impl PreparedSlots {
 
     pub fn settings(&self) -> &BTreeMap<Identifier, ResolvedSlotSettings> {
         &self.settings
+    }
+
+    /// Whether a named LFO uses frame-driven rate or depth in any prepared layer.
+    pub fn is_modulated_lfo(&self, name: &Identifier) -> bool {
+        self.modulated_lfos.contains(name.as_str())
     }
 
     pub(crate) fn instrument_parameters(&self) -> &[Parameter] {
@@ -415,6 +425,16 @@ impl PreparedSlots {
                 articulations.latched_keys()
             })
     }
+}
+
+fn add_modulated_lfos(names: &mut BTreeSet<String>, sound: &SoundSettings) {
+    names.extend(
+        sound
+            .modulation()
+            .parameters()
+            .iter()
+            .filter_map(|p| p.target().lfo_name().map(str::to_owned)),
+    );
 }
 
 #[derive(Deserialize)]

@@ -754,15 +754,28 @@ class SoundSettings(ModulationSettings):
         ):
             raise ValueError('Amplitude envelope must be unipolar and voice scoped')
         for parameter in self.modulation.parameters:
-            TargetMinimum.for_field(parameter.target.parameter).validate(
-                parameter.minimum
-            )
-            if parameter.target.name == 'envelope':
+            target = parameter.target
+            if target.is_lfo_parameter():
+                generator = self.envelfos.get(target.name.removeprefix('envelfo-'))
+                expected = Unit.hz if target.parameter == 'rate' else Unit.ratio
+                if parameter.unit != expected:
+                    raise ValueError('LFO rate uses Hz and depth uses a ratio')
+                if parameter.scope != control.Scope.voice or parameter.minimum < 0:
+                    raise ValueError(
+                        'LFO parameters require voice scope and nonnegative bounds'
+                    )
+                if target.parameter == 'depth':
+                    maximum = (
+                        1 - abs(generator.center) if isinstance(generator, LFO) else 1
+                    )
+                    if parameter.maximum > maximum:
+                        raise ValueError('LFO depth exceeds the range about the center')
+                continue
+            TargetMinimum.for_field(target.parameter).validate(parameter.minimum)
+            if target.name == 'envelope':
                 generator = self.envelope
-            elif parameter.target.name.startswith('envelfo-'):
-                generator_use = self.envelfos.get(
-                    parameter.target.name.removeprefix('envelfo-')
-                )
+            elif target.name.startswith('envelfo-'):
+                generator_use = self.envelfos.get(target.name.removeprefix('envelfo-'))
                 generator = (
                     generator_use
                     if generator_use and isinstance(generator_use, envelfo.Envelope)
@@ -781,7 +794,12 @@ class SoundSettings(ModulationSettings):
                 'envelfo-'
             ):
                 binding = next(b for b in self.bindings if b.name == route.source)
-                if not isinstance(binding, EventBinding):
+                if route.target.is_lfo_parameter():
+                    if not isinstance(binding, (ControlBinding, EventBinding)):
+                        raise ValueError(
+                            'LFO parameters require control, key or velocity bindings'
+                        )
+                elif not isinstance(binding, EventBinding):
                     raise ValueError(
                         'Envelope durations are latched from key or velocity'
                     )
@@ -810,7 +828,11 @@ class SoundSettings(ModulationSettings):
             envelfo.EnveLFOReference,
         ):
             return UnresolvedGeneratorTarget(scope=generator.scope)
-        timing = _envelope_target(self, target)
+        timing = (
+            _lfo_target(self, target)
+            if target.is_lfo_parameter()
+            else _envelope_target(self, target)
+        )
         if timing is not None:
             return timing
         unit, default = self.parameter_definition(target)
@@ -897,7 +919,11 @@ def parameter_definition(
             units = {'cutoff_hz': modulation.Unit.hz, 'q': modulation.Unit.ratio}
             if target.parameter in units:
                 return units[target.parameter], getattr(filter, target.parameter)
-    timing = _envelope_target(settings, target)
+    timing = (
+        _lfo_target(settings, target)
+        if target.is_lfo_parameter()
+        else _envelope_target(settings, target)
+    )
     if timing is not None:
         return timing.unit, timing.default_value
     raise ValueError(f'Unknown local parameter: {target.name}.{target.parameter}')
@@ -945,6 +971,31 @@ def _envelope_target(settings: SoundSettings, target: Target) -> ResolvedTarget 
                         scope=definition.scope,
                     )
     return None
+
+
+def _lfo_target(settings: SoundSettings, target: Target) -> ResolvedTarget:
+    generator = settings.envelfos.get(target.name.removeprefix('envelfo-'))
+    if not (
+        isinstance(generator, LFO)
+        and generator.scope == control.Scope.voice
+        and generator.clock == control.Clock.seconds
+        and generator.position_driver == envelfo.PositionDriver.elapsed
+        and not isinstance(generator.rate, envelfo.ParameterReference)
+    ):
+        raise ValueError(
+            'LFO targets require a voice LFO on a seconds clock with elapsed position'
+        )
+    if generator.markers:
+        raise ValueError(
+            'LFOs targeted by rate or depth modulation cannot have markers'
+        )
+    field = target.parameter
+    return ResolvedTarget(
+        unit=Unit.hz if field == 'rate' else Unit.ratio,
+        default_value=float(generator.rate) if field == 'rate' else generator.depth,
+        scope=control.Scope.voice,
+        minimum=TargetMinimum.nonnegative,
+    )
 
 
 def spatial_bounds(settings: SoundSettings, target: str) -> tuple[float, float]:

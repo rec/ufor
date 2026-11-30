@@ -7,9 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from ufor.codec import parse_sound_settings, sound_settings_text
+from ufor.codec import parse_score, parse_sound_settings, sound_settings_text
+from ufor.events import LFOChange
 from ufor.modulation import Target
 from ufor.samples.controls import ControlDeclaration
+from ufor.samples.instrument import SampleInstrumentScore
 from ufor.samples.processing import (
     EqualizerBand,
     EqualizerResponse,
@@ -139,6 +141,20 @@ def test_portable_settings_and_context(case: dict) -> None:
     authored = case['input']
     text = json.dumps(authored)
     settings = parse_sound_settings(text, 'json')
+    if 'sample_commands' in case:
+        score_data = json.loads((CORPUS / 'instrument.json').read_text())
+        layer = score_data['body']['settings']
+        layer.update(authored)
+        layer['controls'].update({n: {} for n in case['unresolved_controls']})
+        score = parse_score(json.dumps(score_data), 'json')
+        assert isinstance(score, SampleInstrumentScore)
+        for command in case['sample_commands']:
+            event = LFOChange.model_validate(command['input'])
+            if command['accepted']:
+                score.body.validate_event(event)
+            else:
+                with pytest.raises(ValueError, match='LFO commands cannot address'):
+                    score.body.validate_event(event)
     if 'records' in case:
         count = case['records']
         bounded = parse_sound_settings(text, 'json', max_records=count)

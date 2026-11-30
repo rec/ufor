@@ -40,7 +40,7 @@ path revalidates existing instances and their nested declarations.
 ## Target facts and context
 
 Call `resolve_target` with the same `Target` used for a modulation declaration.
-It returns a unit, scalar default, minimum rule and any required Envelope
+It returns a unit, scalar default, minimum rule and any required generator
 scope. Duration targets also carry the exact rational before conversion to
 the scalar default. The supported address families are:
 
@@ -50,12 +50,16 @@ the scalar default. The supported address families are:
 | `eq-<name>` | `gain_db`, `frequency_hz`, and whichever of `resonance` and `bandwidth_octaves` the band declares |
 | `filter-<name>` | `cutoff_hz`, `q` |
 | `envelope`, `envelfo-<name>` | `on-<index>-duration`, `release-<index>-duration`, and the corresponding `time_constant` fields |
+| `envelfo-<name>` | `rate` (Hz) and `depth` (ratio) for seconds-clock voice LFOs with elapsed position |
 
 Envelope indices start at zero. Finite segment duration units follow the
 Envelope clock. Captured approaches expose a time constant in seconds.
 Indefinite holds have no duration target. Amplitude needs a nonnegative
 domain, resonance and Q need positive domains, and multiplicative route points
 must be nonnegative. Envelope timing routes latch from key or velocity.
+LFO routes also accept control bindings, with a nonnegative rate domain and
+depth bounded by `1 - abs(center)`. The instrument contract specifies
+[frame ordering and phase advance](instrument-format.md#source-bindings-and-parameter-addresses).
 Filter defaults are authored values. The host supplies the sample rate to
 `ResonantFilter::cutoff_bounds` and chooses its renderer profile.
 `FilterBoundary::resolve` applies error or clamp to the prepared inclusive

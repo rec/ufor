@@ -82,6 +82,13 @@ impl Target {
     pub fn parameter(&self) -> &Identifier {
         &self.parameter
     }
+
+    pub(crate) fn lfo_name(&self) -> Option<&str> {
+        self.name
+            .as_str()
+            .strip_prefix("envelfo-")
+            .filter(|_| matches!(self.parameter.as_str(), "rate" | "depth"))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -106,9 +113,13 @@ impl Parameter {
         for value in [minimum, maximum, default] {
             finite(value)?;
         }
+        let invalid_frequency = unit == Unit::Hz
+            && (minimum < 0.0
+                || (minimum == 0.0
+                    && !(target.lfo_name().is_some() && target.parameter.as_str() == "rate")));
         if minimum > default
             || default > maximum
-            || (unit == Unit::Hz && minimum <= 0.0)
+            || invalid_frequency
             || (matches!(unit, Unit::Seconds | Unit::Beats) && minimum < 0.0)
             || (unit == Unit::Normalized && (minimum < -1.0 || maximum > 1.0))
         {
