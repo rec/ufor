@@ -49,6 +49,7 @@ def test_sample_trace_freezes_each_note_source_window() -> None:
     case = json.loads(fixture.read_text())
     instrument = SampleInstrument.model_validate(case['instrument'])
     assert 'source_window' not in instrument.slots[-1].model_dump()
+    assert 'empty_policy' not in instrument.slots[0].model_dump()['source_window']
     events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
     prepared = trace.prepare(instrument, events, seed=0)
     first = trace.prepare(instrument, events[:4], seed=0)
@@ -79,6 +80,33 @@ def test_sample_trace_freezes_each_note_source_window() -> None:
     case['instrument']['slices'][0]['loop'] = {'start_frame': 1500, 'end_frame': 2000}
     with pytest.raises(ValueError, match='require directional unlooped'):
         SampleInstrument.model_validate(case['instrument'])
+
+
+def test_empty_source_window_chokes_without_admitting_a_voice() -> None:
+    fixture = Path(__file__).parents[1] / 'conformance/sample-empty-window.json'
+    case = json.loads(fixture.read_text())
+    instrument = SampleInstrument.model_validate(case['instrument'])
+    assert instrument.slots[2].model_dump()['source_window']['empty_policy'] == (
+        'choke_only'
+    )
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    prepared = trace.prepare(instrument, events, seed=0)
+    assert [
+        [a.tick, a.template, a.voice_id]
+        for a in prepared.actions
+        if isinstance(a, trace.VoiceStart)
+    ] == case['starts']
+    assert [
+        [a.tick, a.voice_id, a.cause, a.action]
+        for a in prepared.actions
+        if isinstance(a, VoiceRetirement)
+    ] == case['retirements']
+    assert [v.template for v in prepared.snapshots[0].voices] == case['survivors']
+    assert [
+        [a.tick, a.kind, a.trigger_id]
+        for a in prepared.actions
+        if isinstance(a, (TriggerContext, TriggerRelease)) and a.trigger_id == 'silent'
+    ] == [[2, 'trigger_context', 'silent'], [3, 'trigger_release', 'silent']]
 
 
 def test_synth_mapping_matches_shared_cases() -> None:

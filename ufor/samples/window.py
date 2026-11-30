@@ -1,6 +1,6 @@
 """Resolve the file interval captured by a sampler note-on."""
 
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -35,6 +35,9 @@ class SourceWindowControls(Model):
     end_depths: dict[
         Identifier, Annotated[int, Field(strict=True, ge=-(2**53), le=2**53)]
     ] = Field(default_factory=dict)
+    empty_policy: Literal['reject', 'choke_only'] = Field(
+        default='reject', exclude_if=lambda v: v == 'reject'
+    )
 
     def validate_slice(
         self, source: Slice, declarations: dict[Identifier, ControlDeclaration]
@@ -47,7 +50,7 @@ class SourceWindowControls(Model):
             max(0, d) for d in self.offset_depths.values()
         )
         earliest_end = extent + sum(min(0, d) for d in self.end_depths.values())
-        if latest_start >= earliest_end:
+        if self.empty_policy == 'reject' and latest_start >= earliest_end:
             raise ValueError('Source window controls can produce an empty interval')
 
     def capture(
@@ -56,8 +59,8 @@ class SourceWindowControls(Model):
         direction: Direction,
         declarations: dict[Identifier, ControlDeclaration],
         controls: dict[Identifier, float],
-    ) -> SourceWindow:
-        """Capture validated onset controls using independently truncated depths."""
+    ) -> SourceWindow | None:
+        """Capture the onset interval, or no playable source if it is empty."""
 
         def contribution(name: Identifier, depth: int) -> int:
             value = controls[name]
@@ -74,6 +77,8 @@ class SourceWindowControls(Model):
         end = min(
             extent, extent + sum(contribution(n, d) for n, d in self.end_depths.items())
         )
+        if start >= end:
+            return None
         if direction == Direction.backward:
             return SourceWindow(
                 start_frame=source.end_frame - end, end_frame=source.end_frame - start

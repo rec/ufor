@@ -253,9 +253,13 @@ frame. The captured `window` reports the resulting physical half-open interval
 in either direction.
 
 This profile requires a directional, unlooped note-on slot without repeats,
-sample-end processing, alignment, or randomized offset. The possible start and
-end ranges are checked independently so every supported setting leaves a
-nonempty interval. Later controller changes affect subsequent voice starts.
+sample-end processing, alignment, or randomized offset. The default
+`empty_policy = "reject"` checks possible start and end ranges independently
+so every supported setting leaves a nonempty interval. With
+`empty_policy = "choke_only"`, an onset that resolves to an empty interval
+applies the selected slot's choke rules at the note tick. It creates no voice
+and uses no voice capacity, even if the slot has an authored start delay.
+Later controller changes affect subsequent note onsets.
 
 This complete example uses synthetic asset metadata for illustration. Its zero
 hash is not a claim about an existing file. Real scores require measured

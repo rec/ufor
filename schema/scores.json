@@ -18697,6 +18697,15 @@
           },
           "title": "End Depths",
           "type": "object"
+        },
+        "empty_policy": {
+          "default": "reject",
+          "enum": [
+            "reject",
+            "choke_only"
+          ],
+          "title": "Empty Policy",
+          "type": "string"
         }
       },
       "title": "SourceWindowControls",

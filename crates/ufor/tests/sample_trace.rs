@@ -53,6 +53,47 @@ fn sample_trace_freezes_each_note_source_window() {
 }
 
 #[test]
+fn empty_source_window_chokes_without_admitting_a_voice() {
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/sample-empty-window.json"
+    ))
+    .unwrap();
+    let result = run(&case);
+    let actions = result["actions"].as_array().unwrap();
+    let starts: Vec<_> = actions
+        .iter()
+        .filter(|a| a["kind"] == "voice_start")
+        .map(|a| json!([a["tick"], a["template"], a["voice_id"]]))
+        .collect();
+    let retirements: Vec<_> = actions
+        .iter()
+        .filter(|a| a["kind"] == "voice_retirement")
+        .map(|a| json!([a["tick"], a["voice_id"], a["cause"], a["action"]]))
+        .collect();
+    let survivors: Vec<_> = result["snapshots"][0]["voices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| &v["template"])
+        .collect();
+    let silent_trigger: Vec<_> = actions
+        .iter()
+        .filter(|a| a["trigger_id"] == "silent")
+        .map(|a| json!([a["tick"], a["kind"], a["trigger_id"]]))
+        .collect();
+    assert_eq!(json!(starts), case["starts"]);
+    assert_eq!(json!(retirements), case["retirements"]);
+    assert_eq!(json!(survivors), case["survivors"]);
+    assert_eq!(
+        json!(silent_trigger),
+        json!([
+            [2, "trigger_context", "silent"],
+            [3, "trigger_release", "silent"]
+        ])
+    );
+}
+
+#[test]
 fn sample_trace_carries_the_captured_choke_release_override() {
     let mut case: Value = serde_json::from_str(include_str!(
         "../../../conformance/sample-choke-release.json"
