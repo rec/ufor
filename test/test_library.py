@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -304,6 +305,16 @@ def test_library_reader_enforces_file_and_byte_budgets(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match='configuration exceeds'):
         library_files.read_library(config, max_file_bytes=1)
+
+
+@pytest.mark.skipif(not hasattr(os, 'mkfifo'), reason='POSIX named pipes')
+def test_library_discovery_counts_only_regular_score_files(tmp_path: Path) -> None:
+    config = setup_library(tmp_path)
+    root = tmp_path / 'scores'
+    score = root / 'b.toml'
+    save(score, oscillator('valid'))
+    os.mkfifo(root / 'a.toml')
+    assert library_files.score_files(root, config, 'local', [], max_files=1) == [score]
 
 
 def test_failed_config_replacement_preserves_existing_file(

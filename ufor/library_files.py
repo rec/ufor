@@ -240,6 +240,13 @@ def score_files(
             file = directory / name
             try:
                 symlink = file.is_symlink() or file.is_junction()
+                score_file = (
+                    not symlink
+                    and name in names
+                    and file.suffix in ('.toml', '.py')
+                    and file.absolute() != config
+                    and file.is_file(follow_symlinks=False)
+                )
             except OSError as error:
                 if name in folders:
                     folders.remove(name)
@@ -263,11 +270,7 @@ def score_files(
                         message='symlink or junction skipped',
                     )
                 )
-            elif (
-                name in names
-                and file.suffix in ('.toml', '.py')
-                and file.absolute() != config
-            ):
+            elif score_file:
                 if len(files) >= max_files:
                     diagnostics.append(
                         Diagnostic(
