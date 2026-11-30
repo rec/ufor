@@ -1,5 +1,6 @@
 //! Autonomous scalar envelope curves and shared segment interpolation.
 
+use crate::control::tempo::TempoMap;
 use crate::envelfo::{EnvelopeSegment, Segment};
 use crate::error::Error;
 use crate::number::Rational;
@@ -40,18 +41,7 @@ impl FrameAnchor {
         if self.rate == 0.into() {
             return Ok(None);
         }
-        let scale = if indefinite {
-            1.into()
-        } else {
-            segments.iter().try_fold(0.into(), |sum: Rational, part| {
-                let EnvelopeSegment::Definite(part) = part else {
-                    return Err(Error::Invalid(
-                        "envelope phase requires resolved segments".into(),
-                    ));
-                };
-                sum.checked_add(part.duration())
-            })?
-        };
+        let scale = phase_scale(segments, indefinite)?.unwrap_or(1.into());
         if scale == 0.into() {
             return Ok(None);
         }
@@ -67,6 +57,117 @@ impl FrameAnchor {
         let elapsed = self.coordinate.checked_div(rate)?.checked_add(delta)?;
         Ok(Some((elapsed, speed)))
     }
+}
+
+/// The resolved segments and exact coordinate system of a one-shot phase.
+pub struct ResolvedPhase<'a> {
+    initial: f64,
+    segments: &'a [EnvelopeSegment],
+    scale: Option<Rational>,
+}
+
+impl<'a> ResolvedPhase<'a> {
+    /// Indefinite envelopes use clock units directly, even during a finite release.
+    pub fn new(
+        initial: f64,
+        segments: &'a [EnvelopeSegment],
+        indefinite: bool,
+    ) -> Result<Self, Error> {
+        finite(initial)?;
+        let scale = phase_scale(segments, indefinite)?;
+        Ok(Self {
+            initial,
+            segments,
+            scale,
+        })
+    }
+
+    fn at(&self, coordinate: Rational) -> Result<f64, Error> {
+        let coordinate = coordinate.max(0.into());
+        let mut elapsed = match self.scale {
+            Some(scale) => coordinate.min(1.into()).checked_mul(scale)?,
+            None => coordinate,
+        };
+        let mut entry = self.initial;
+        for segment in self.segments {
+            let EnvelopeSegment::Definite(segment) = segment else {
+                return Ok(entry);
+            };
+            let duration = segment.duration();
+            let target = segment.to().value();
+            if elapsed < duration {
+                let progress =
+                    curve_progress(elapsed.checked_div(duration)?.to_f64(), segment.curve());
+                return finite(entry + (target - entry) * progress);
+            }
+            elapsed = elapsed.checked_sub(duration)?;
+            entry = target;
+        }
+        Ok(entry)
+    }
+
+    /// Sample the beat clock at integer audio frames through stops and tempo changes.
+    pub fn beat_samples(
+        &self,
+        anchor: FrameAnchor,
+        tempo: &TempoMap,
+        start: i64,
+        frames: usize,
+        sample_rate: i64,
+    ) -> Result<Vec<f64>, Error> {
+        let count = i64::try_from(frames).map_err(|_| Error::ArithmeticRange)?;
+        let end = start.checked_add(count).ok_or(Error::ArithmeticRange)?;
+        if start < 0 {
+            return Err(Error::Invalid("clock time must be nonnegative".into()));
+        }
+        let points = tempo.frame_points(sample_rate)?;
+        let mut index = points.partition_point(|point| point.frame <= start.into()) - 1;
+        let mut samples = Vec::with_capacity(frames);
+        for frame in start..end {
+            let frame = Rational::from(frame);
+            while points
+                .get(index + 1)
+                .is_some_and(|point| point.frame <= frame)
+            {
+                index += 1;
+            }
+            let point = points[index];
+            let beat = point.elapsed_beat.checked_add(
+                frame
+                    .checked_sub(point.frame)?
+                    .checked_mul(point.beats_per_frame)?,
+            )?;
+            if beat < anchor.at {
+                return Err(Error::Invalid(
+                    "query precedes current state; replay events to seek".into(),
+                ));
+            }
+            let coordinate = anchor
+                .coordinate
+                .checked_add(beat.checked_sub(anchor.at)?.checked_mul(anchor.rate)?)?;
+            samples.push(self.at(coordinate)?);
+        }
+        Ok(samples)
+    }
+}
+
+fn phase_scale(segments: &[EnvelopeSegment], indefinite: bool) -> Result<Option<Rational>, Error> {
+    let mut scale = Rational::from(0);
+    for segment in segments {
+        match segment {
+            EnvelopeSegment::Definite(segment) if !indefinite => {
+                scale = scale.checked_add(segment.duration())?;
+            }
+            EnvelopeSegment::Definite(_) => {}
+            EnvelopeSegment::Indefinite if indefinite => {}
+            _ => {
+                return Err(Error::Invalid(
+                    "envelope phase requires resolved segments".into(),
+                ));
+            }
+        }
+    }
+    Ok((!indefinite).then_some(scale))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
