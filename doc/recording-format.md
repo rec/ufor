@@ -72,12 +72,18 @@ musicians' identity records or the recorder's track-naming policy.
 
 Audio streams have an `AudioType`, native `end` frame, captured fragments, and
 explicit gaps. A fragment references an asset and records `asset_start`, stream
-`start`, and `count`. All are nonnegative integer frames; `asset_start` defaults
-to zero. Gaps are half-open intervals with a reason: `unknown`,
+`start`, and `count`. All are nonnegative integers. Audio stream `start` and
+`end` use native ticks, and `asset_start` and `count` use sample frames.
+`asset_start` defaults to zero. Gaps are half-open intervals with a reason: `unknown`,
 `silence_suppressed`, `input_overflow`, `short_capture`, or `disconnected`. The fragments and gaps
 must cover the declared extent without a gap intersecting captured audio.
 Exact alternate encodings may overlap only with the same explicit
 `variant_group`; other overlapping captures are invalid.
+
+Both codecs accept unit strings for authored coordinates, such as `"24000 ticks"`
+for a stream position and `"24000 frames"` for a sample count or discontinuity.
+Native event extents and clock observations use ticks. The codecs serialize
+whole coordinates as integers.
 
 Optional audio `source_name` and `track_name` retain human-facing selectors.
 When absent, selection uses the opaque `source_id` and local stream `name`

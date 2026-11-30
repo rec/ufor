@@ -263,6 +263,36 @@ pub(crate) fn deserialize_signed_tick<'de, D: Deserializer<'de>>(
     exact_tick(quantity::ExactInput::deserialize(decoder)?).map_err(serde::de::Error::custom)
 }
 
+pub(crate) fn deserialize_optional_signed_tick<'de, D: Deserializer<'de>>(
+    decoder: D,
+) -> Result<Option<i64>, D::Error> {
+    Option::<quantity::ExactInput>::deserialize(decoder)?
+        .map(exact_tick)
+        .transpose()
+        .map_err(serde::de::Error::custom)
+}
+
+pub(crate) fn deserialize_frame<'de, D: Deserializer<'de>>(decoder: D) -> Result<i64, D::Error> {
+    exact_frame(quantity::ExactInput::deserialize(decoder)?).map_err(serde::de::Error::custom)
+}
+
+pub(crate) fn deserialize_optional_frame<'de, D: Deserializer<'de>>(
+    decoder: D,
+) -> Result<Option<i64>, D::Error> {
+    Option::<quantity::ExactInput>::deserialize(decoder)?
+        .map(exact_frame)
+        .transpose()
+        .map_err(serde::de::Error::custom)
+}
+
+fn exact_frame(value: quantity::ExactInput) -> Result<i64, Error> {
+    let exact = value.resolve("frames")?;
+    if exact.denominator() != 1 || exact.numerator() < 0 {
+        return Err(Error::Invalid("frame must be a nonnegative integer".into()));
+    }
+    Ok(exact.numerator())
+}
+
 pub(crate) fn deserialize_tick<'de, D: Deserializer<'de>>(decoder: D) -> Result<i64, D::Error> {
     Tick::deserialize(decoder).map(|tick| tick.0)
 }
