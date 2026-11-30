@@ -253,15 +253,13 @@ fn plan_frame_spans(
     };
     let tail = |boundary, entry| -> Result<FrameSpan, Error> {
         let edge = boundary_frame(boundary)?;
-        Ok(
-            if boundary == Rational::from(0) && (reverse || mode == FrameSpanMode::Modulation) {
-                constant_span(0, frames, entry)
-            } else if reverse {
-                constant_span(0, edge, entry)
-            } else {
-                constant_span(edge, frames, entry)
-            },
-        )
+        Ok(if boundary == Rational::from(0) {
+            constant_span(0, frames, entry)
+        } else if reverse {
+            constant_span(0, edge, entry)
+        } else {
+            constant_span(edge, frames, entry)
+        })
     };
     let make_span = |(first, end), boundary, duration: Rational, (entry, target), curve| {
         let offset = elapsed.checked_sub(boundary)?;
@@ -316,7 +314,7 @@ fn plan_frame_spans(
         if boundary == 0.into() && duration > 0.into() {
             if reverse {
                 spans.push(constant_span(last, frames, entry));
-            } else if first > 0 && entry != initial && mode == FrameSpanMode::Modulation {
+            } else if first > 0 && (entry != initial || mode != FrameSpanMode::Modulation) {
                 spans.push(constant_span(0, first, entry));
             }
         }
