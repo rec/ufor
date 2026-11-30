@@ -1,4 +1,5 @@
 use serde::Deserialize;
+use serde_json::{Value as Json, json};
 use ufor::automation::Value;
 use ufor::codec::{Format, automation_text, parse_automation, parse_score, score_text};
 use ufor::envelfo::PreparationLimits;
@@ -117,6 +118,38 @@ fn evaluates_equal_power_across_the_signed_tick_range() {
         automation.evaluate(i64::MAX, None).unwrap(),
         Value::Number(5.0)
     );
+}
+
+#[test]
+fn equal_power_preserves_finite_gains() {
+    let fixture: Json =
+        serde_json::from_str(include_str!("../../../conformance/automation.json")).unwrap();
+    for case in fixture["equal_power"].as_array().unwrap() {
+        let body = json!({
+            "target":{"name":"voice","parameter":"gain"},
+            "scope":"voice","quantity":"gain","unit":"ratio","default":1,
+            "curves":[{"name":"fade","unit":"ratio","interpolation":"equal_power",
+                "at":0,"initial":case["start"],
+                "segments":[{"duration":case["duration"],"to":case["end"]}]}],
+        });
+        let automation = parse_automation(
+            &body.to_string(),
+            Format::Json,
+            PreparationLimits::default(),
+        )
+        .unwrap();
+        let Value::Number(actual) = automation
+            .evaluate(case["tick"].as_i64().unwrap(), None)
+            .unwrap()
+        else {
+            panic!("expected numeric gain");
+        };
+        let expected = case["expected"].as_f64().unwrap();
+        assert!(
+            (actual / expected - 1.0).abs() <= 1e-14,
+            "{actual} != {expected}"
+        );
+    }
 }
 
 #[test]

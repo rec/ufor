@@ -175,6 +175,24 @@ def test_equal_power_gain_curve_and_arrangement_target_round_trip() -> None:
 
 
 @pytest.mark.parametrize(
+    'case',
+    json.loads((ROOT / 'conformance' / 'automation.json').read_text())['equal_power'],
+)
+def test_equal_power_preserves_finite_gains(case: dict[str, float | int]) -> None:
+    data = example('gain').model_dump()
+    data['body']['curves'][0].update(
+        interpolation='equal_power',
+        at=0,
+        initial=case['start'],
+        segments=[{'duration': case['duration'], 'to': case['end']}],
+    )
+    score = AutomationScore.model_validate(data)
+    assert evaluate(score, int(case['tick'])) == pytest.approx(
+        case['expected'], rel=1e-14, abs=0
+    )
+
+
+@pytest.mark.parametrize(
     'target',
     [
         {'kind': 'route', 'name': 'left'},

@@ -296,7 +296,15 @@ impl Curve {
             return Value::Number(match self.interpolation {
                 Interpolation::Linear => (1.0 - progress) * start + progress * end,
                 Interpolation::EqualPower => {
-                    ((1.0 - progress) * (start * start) + progress * (end * end)).sqrt()
+                    let scale = start.max(end);
+                    if elapsed == 0 || scale == 0.0 {
+                        return Value::Number(start);
+                    }
+                    let a = start / scale;
+                    let b = end / scale;
+                    let remaining =
+                        round_binary_ratio(u128::from(duration - elapsed), u128::from(duration), 0);
+                    scale * (remaining * (a * a) + progress * (b * b)).sqrt()
                 }
                 Interpolation::Hold => unreachable!(),
             });

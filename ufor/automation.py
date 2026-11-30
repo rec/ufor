@@ -2,7 +2,7 @@
 
 from enum import StrEnum, auto
 from fractions import Fraction
-from math import fsum, prod
+from math import fsum, prod, sqrt
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, StrictBool, model_validator
@@ -203,13 +203,16 @@ def curve_value(curve: TimelineCurve, tick: int) -> float | bool:
                 return value
             progress = elapsed / segment.duration
             if curve.interpolation == Interpolation.equal_power:
-                return (
-                    (1 - float(progress)) * float(value) ** 2
-                    + float(progress) * float(segment.to) ** 2
-                ) ** 0.5
-            return (1 - float(progress)) * float(value) + float(progress) * float(
-                segment.to
-            )
+                start, end = abs(float(value)), abs(float(segment.to))
+                scale = max(start, end)
+                if progress == 0 or scale == 0:
+                    return start
+                a, b = start / scale, end / scale
+                return scale * sqrt(
+                    float(1 - progress) * (a * a) + float(progress) * (b * b)
+                )
+            position = float(progress)
+            return (1 - position) * float(value) + position * float(segment.to)
         elapsed -= segment.duration
         value = segment.to
     return value
