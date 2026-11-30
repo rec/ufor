@@ -8851,6 +8851,10 @@
           "default": 0,
           "title": "Crossfade Frames"
         },
+        "crossfade_mode": {
+          "$ref": "#/$defs/LoopCrossfadeMode",
+          "default": "overlap"
+        },
         "repeat_count": {
           "anyOf": [
             {
@@ -8872,6 +8876,14 @@
       ],
       "title": "Loop",
       "type": "object"
+    },
+    "LoopCrossfadeMode": {
+      "enum": [
+        "overlap",
+        "pre_entry"
+      ],
+      "title": "LoopCrossfadeMode",
+      "type": "string"
     },
     "LoopMode": {
       "enum": [

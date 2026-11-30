@@ -195,6 +195,20 @@ pub enum LoopMode {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoopCrossfadeMode {
+    #[default]
+    Overlap,
+    PreEntry,
+}
+
+impl LoopCrossfadeMode {
+    fn is_overlap(&self) -> bool {
+        *self == Self::Overlap
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Playback {
     #[serde(default)]
@@ -444,6 +458,10 @@ impl Loop {
         self.0.crossfade_frames
     }
 
+    pub fn crossfade_mode(&self) -> LoopCrossfadeMode {
+        self.0.crossfade_mode
+    }
+
     pub fn repeat_count(&self) -> Option<u64> {
         self.0.repeat_count
     }
@@ -494,6 +512,8 @@ struct LoopDefinition {
     direction: Direction,
     #[serde(default)]
     crossfade_frames: i64,
+    #[serde(default, skip_serializing_if = "LoopCrossfadeMode::is_overlap")]
+    crossfade_mode: LoopCrossfadeMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     repeat_count: Option<u64>,
 }
@@ -512,7 +532,12 @@ impl TryFrom<LoopDefinition> for Loop {
         if value.direction == Direction::Mirror && value.crossfade_frames != 0 {
             return Err(invalid("Mirror loops cannot crossfade"));
         }
-        if value.crossfade_frames != 0 && !(2..=(length - 1) / 2).contains(&value.crossfade_frames)
+        if value.crossfade_frames < 0 {
+            return Err(invalid("Loop crossfade frames must be nonnegative"));
+        }
+        if value.crossfade_mode == LoopCrossfadeMode::Overlap
+            && value.crossfade_frames != 0
+            && !(2..=(length - 1) / 2).contains(&value.crossfade_frames)
         {
             return Err(invalid(
                 "Loop crossfade must occupy less than half the loop and contain at least two frames",
