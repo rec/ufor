@@ -417,7 +417,9 @@ changing slice or loop coordinates. `take`, `microphone`, and nonzero alignment
 are valid only together with a selection.
 
 `variation` declares maximum per-voice delay, native offset, pitch-cents, and
-gain-dB variation. Its values resolve during preparation and are carried by the
+gain-dB variation. For example, these bounds can be written as `"5 ms"`,
+`"3 frames"`, `"12 cents"`, and `"1 dB"`. The numeric values resolve during
+preparation and are carried by the
 voice action, never drawn by an audio callback. Linked microphone slots sharing
 a selected take also share the resolved variation. The exact seeded algorithm
 and ranges are in [Sample performance](sample-performance.md#parameter-variation).

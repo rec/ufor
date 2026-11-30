@@ -1,16 +1,16 @@
 {
   "seed": 42,
   "variation": {
-    "delay_seconds": 0.5,
-    "offset_frames": 9,
-    "pitch_cents": 12,
-    "gain_db": 3
+    "delay_seconds": "500 ms",
+    "offset_frames": "9 frames",
+    "pitch_cents": "12 cents",
+    "gain_db": "3 dB"
   },
   "rejected": [
-    {"delay_seconds": -0.5},
+    {"delay_seconds": "-500 ms"},
     {"offset_frames": -1},
-    {"pitch_cents": -1},
-    {"gain_db": -1}
+    {"pitch_cents": "-1 cent"},
+    {"gain_db": "-1 dB"}
   ],
   "cases": [
     {

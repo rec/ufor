@@ -1,8 +1,8 @@
 //! Stateless sample draws tied to a performance event and, for variation, a take.
 
 use super::random::{hash_field, uniform_integer};
-use crate::{error::Error, identifier::Identifier, time::deserialize_frame};
-use serde::{Deserialize, Serialize};
+use crate::{error::Error, identifier::Identifier, quantity, time::deserialize_frame};
+use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 use std::num::NonZeroU64;
 
@@ -96,10 +96,13 @@ impl Variation {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct VariationDefinition {
+    #[serde(deserialize_with = "seconds")]
     delay_seconds: f64,
     #[serde(deserialize_with = "deserialize_frame")]
     offset_frames: i64,
+    #[serde(deserialize_with = "cents")]
     pitch_cents: f64,
+    #[serde(deserialize_with = "decibels")]
     gain_db: f64,
 }
 
@@ -116,6 +119,18 @@ impl TryFrom<VariationDefinition> for Variation {
         variation.validate()?;
         Ok(variation)
     }
+}
+
+fn seconds<'de, D: Deserializer<'de>>(decoder: D) -> Result<f64, D::Error> {
+    quantity::deserialize_scalar(decoder, "seconds")
+}
+
+fn cents<'de, D: Deserializer<'de>>(decoder: D) -> Result<f64, D::Error> {
+    quantity::deserialize_scalar(decoder, "cents")
+}
+
+fn decibels<'de, D: Deserializer<'de>>(decoder: D) -> Result<f64, D::Error> {
+    quantity::deserialize_scalar(decoder, "db")
 }
 
 fn unit_interval(digest: &Sha256, parameter: &str) -> f64 {
