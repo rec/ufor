@@ -809,7 +809,9 @@ minimum compiler and current stable Rust. A local macOS result does not establis
 that those hosted jobs have passed.
 
 Python and Rust pass the same shared definition, expression, preparation, unit
-and document cases. Python uses `model_validate` or `model_validate_json` with
+and document cases. The [score interchange fixtures](../conformance/score-interchange.json)
+cover JSON and TOML round trips for every current score kind in both languages.
+Python uses `model_validate` or `model_validate_json` with
 `context={'portable': True}` for strict portable input; the score codec applies
 that context automatically. Ordinary Python construction retains authoring
 coercions and broader Pint syntax. Both languages enforce checked pitch

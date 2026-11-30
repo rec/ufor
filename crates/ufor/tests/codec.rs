@@ -1,3 +1,6 @@
+use std::{fs, path::Path};
+
+use serde_json::Value;
 use ufor::codec::{self, Format};
 use ufor::envelfo::PreparationLimits;
 use ufor::error::Error;
@@ -29,6 +32,46 @@ fn shared_python_document_roundtrips_json_and_toml() {
             codec::parse_score(&text, format, PreparationLimits::default()).unwrap(),
             score
         );
+    }
+}
+
+#[test]
+fn every_score_kind_round_trips_in_json_and_toml() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cases: Value =
+        serde_json::from_str(include_str!("../../../conformance/score-interchange.json")).unwrap();
+    let limits = PreparationLimits::default();
+    for (kind, case) in cases.as_object().unwrap() {
+        let path = root.join(case["path"].as_str().unwrap());
+        let format = if path
+            .extension()
+            .is_some_and(|extension| extension == "toml")
+        {
+            Format::Toml
+        } else {
+            Format::Json
+        };
+        let mut input = fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{kind} fixture {}: {error}", path.display()));
+        if let Some(field) = case["field"].as_str() {
+            input = serde_json::from_str::<Value>(&input).unwrap()[field].to_string();
+        }
+        let score = codec::parse_score(&input, format, limits)
+            .unwrap_or_else(|error| panic!("{kind} fixture: {error}"));
+        for output_format in [Format::Json, Format::Toml] {
+            let text = codec::score_text(&score, output_format)
+                .unwrap_or_else(|error| panic!("{kind} {output_format:?} export: {error}"));
+            let encoded = codec::parse_value(&text, output_format).unwrap();
+            assert_eq!(encoded["kind"], *kind);
+            let restored = codec::parse_score(&text, output_format, limits)
+                .unwrap_or_else(|error| panic!("{kind} {output_format:?} round trip: {error}"));
+            let again = codec::score_text(&restored, output_format).unwrap();
+            assert_eq!(
+                codec::parse_value(&again, output_format).unwrap(),
+                encoded,
+                "{kind} {output_format:?}"
+            );
+        }
     }
 }
 

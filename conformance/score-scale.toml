@@ -1,0 +1,7 @@
+kind = "scale"
+name = "western"
+title = "Western major scale"
+
+[body]
+notes = "CDEFGAB"
+intervals = "221 2221"
