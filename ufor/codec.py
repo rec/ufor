@@ -1,7 +1,8 @@
-"""Pure TOML interchange and schema for the implemented document profiles."""
+"""JSON and TOML interchange and schema for portable documents."""
 
 from copy import deepcopy
 from json import dumps, loads
+from math import isfinite
 from typing import Literal
 
 import tomlkit
@@ -34,10 +35,10 @@ def migrate_score_v3(value: dict[str, object]) -> ScoreValue:
     return TypeAdapter(ScoreValue).validate_python(data, context={'portable': True})
 
 
-def parse_score(text: str) -> ScoreValue:
-    return TypeAdapter(ScoreValue).validate_python(
-        parse_toml_document(text), context={'portable': True}
-    )
+def parse_score(text: str, format: Literal['json', 'toml'] = 'toml') -> ScoreValue:
+    """Decode and validate a portable score, defaulting to TOML."""
+    data = parse_toml_document(text) if format == 'toml' else _parse_json_document(text)
+    return TypeAdapter(ScoreValue).validate_python(data, context={'portable': True})
 
 
 def parse_toml_document(text: str) -> dict[str, object]:
@@ -53,13 +54,17 @@ def parse_toml_document(text: str) -> dict[str, object]:
 
 
 def score_toml(value: ScoreValue) -> str:
-    validated = TypeAdapter(ScoreValue).validate_python(
-        value.model_dump(), context={'portable': True}
-    )
-    data = validated.model_dump(mode='json', exclude_none=True)
-    _check_document_budget(data)
+    data = _score_data(value, exclude_none=True)
     _check_toml_values(data)
     text = tomlkit.dumps(data)
+    _check_score_characters(text)
+    return text
+
+
+def score_json(value: ScoreValue) -> str:
+    """Revalidate and write a portable score as JSON."""
+    data = _score_data(value, exclude_none=False)
+    text = dumps(data, ensure_ascii=False, allow_nan=False)
     _check_score_characters(text)
     return text
 
@@ -72,16 +77,7 @@ def parse_sound_settings(
     text: str, format: Literal['json', 'toml'], *, max_records: int = 10000
 ) -> SoundSettings:
     """Decode a standalone portable settings body."""
-    if format == 'toml':
-        data = parse_toml_document(text)
-    else:
-        if len(text) > MAX_SCORE_CHARACTERS:
-            raise ValueError('settings document exceeds 16777216 characters')
-        try:
-            data = loads(text)
-        except RecursionError as error:
-            raise ValueError('settings document is too deeply nested') from error
-        _check_document_budget(data)
+    data = parse_toml_document(text) if format == 'toml' else _parse_json_document(text)
     return SoundSettings.model_validate(
         data, context={'portable': True, 'max_records': max_records}
     )
@@ -108,6 +104,34 @@ def sound_settings_text(
         return dumps(data, ensure_ascii=False, allow_nan=False)
     _check_toml_values(data)
     return tomlkit.dumps(data)
+
+
+def _parse_json_document(text: str) -> object:
+    _check_score_characters(text)
+    try:
+        data = loads(
+            text, parse_float=_finite_json_float, parse_constant=_finite_json_float
+        )
+    except RecursionError as error:
+        raise ValueError('score document is too deeply nested') from error
+    _check_document_budget(data)
+    return data
+
+
+def _finite_json_float(text: str) -> float:
+    value = float(text)
+    if not isfinite(value):
+        raise ValueError('JSON numbers must be finite')
+    return value
+
+
+def _score_data(value: ScoreValue, *, exclude_none: bool) -> dict[str, object]:
+    validated = TypeAdapter(ScoreValue).validate_python(
+        value.model_dump(), context={'portable': True}
+    )
+    data = validated.model_dump(mode='json', exclude_none=exclude_none)
+    _check_document_budget(data)
+    return data
 
 
 def _check_score_characters(text: str) -> None:
