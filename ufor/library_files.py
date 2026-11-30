@@ -12,6 +12,7 @@ from pydantic import TypeAdapter
 from reccy.runtime.claims import ResourceClaim
 from reccy.runtime.files import atomic_output
 
+from .codec import parse_toml_document
 from .library import Diagnostic, Entry, Library, State
 from .score import Score
 from .score_types import ScoreValue
@@ -128,7 +129,7 @@ def read_library(
                         file, registration.name, location, contents
                     )
                 else:
-                    data = dict(tomlkit.parse(contents.decode('utf-8')))
+                    data = parse_toml_document(contents.decode('utf-8'))
                 entry = Entry.model_validate(
                     entry.model_dump()
                     | {

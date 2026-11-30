@@ -35,6 +35,13 @@ def migrate_score_v3(value: dict[str, object]) -> ScoreValue:
 
 
 def parse_score(text: str) -> ScoreValue:
+    return TypeAdapter(ScoreValue).validate_python(
+        parse_toml_document(text), context={'portable': True}
+    )
+
+
+def parse_toml_document(text: str) -> dict[str, object]:
+    """Decode TOML with the shared interchange limits before domain validation."""
     if len(text) > MAX_SCORE_CHARACTERS:
         raise ValueError('score document exceeds 16777216 characters')
     try:
@@ -43,7 +50,7 @@ def parse_score(text: str) -> ScoreValue:
         raise ValueError('score document is too deeply nested') from error
     _check_document_budget(data)
     _check_toml_values(data)
-    return TypeAdapter(ScoreValue).validate_python(data, context={'portable': True})
+    return data
 
 
 def score_toml(value: ScoreValue) -> str:
@@ -63,15 +70,16 @@ def parse_sound_settings(
     text: str, format: Literal['json', 'toml'], *, max_records: int = 10000
 ) -> SoundSettings:
     """Decode a standalone portable settings body."""
-    if len(text) > MAX_SCORE_CHARACTERS:
-        raise ValueError('settings document exceeds 16777216 characters')
-    try:
-        data = loads(text) if format == 'json' else tomlkit.parse(text).unwrap()
-    except RecursionError as error:
-        raise ValueError('settings document is too deeply nested') from error
-    _check_document_budget(data)
     if format == 'toml':
-        _check_toml_values(data)
+        data = parse_toml_document(text)
+    else:
+        if len(text) > MAX_SCORE_CHARACTERS:
+            raise ValueError('settings document exceeds 16777216 characters')
+        try:
+            data = loads(text)
+        except RecursionError as error:
+            raise ValueError('settings document is too deeply nested') from error
+        _check_document_budget(data)
     return SoundSettings.model_validate(
         data, context={'portable': True, 'max_records': max_records}
     )
