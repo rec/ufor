@@ -1,0 +1,18 @@
+{
+  "valid": [
+    {"source": "rack:one", "track": "mic:2", "channel": 0},
+    {"source": "stage left", "track": "room/\u00e9cho"},
+    {"source": "recorder", "track": "input", "channel": 18446744073709551615}
+  ],
+  "invalid": [
+    {"source": "", "track": "input"},
+    {"source": "recorder", "track": ""},
+    {"source": "recorder"},
+    {"source": "recorder", "track": "input", "channel": -1},
+    {"source": "recorder", "track": "input", "channel": 1.0},
+    {"source": "recorder", "track": "input", "channel": true},
+    {"source": "recorder", "track": "input", "channel": "1"},
+    {"source": "recorder", "track": "input", "channel": 18446744073709551616},
+    {"source": "recorder", "track": "input", "index": 0}
+  ]
+}

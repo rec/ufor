@@ -1,4 +1,5 @@
 use serde_json::Value;
+use ufor::references::RecordSelector;
 use ufor::selector::ScoreSelector;
 
 #[test]
@@ -42,4 +43,23 @@ fn score_selector_matches_every_field_and_both_suffixless_address_candidates() {
     assert!(!selector.matches("library", Some("Pretty score"), &tags, "/bali/frogs.py"));
     let exact = "/bali/frog.toml".parse::<ScoreSelector>().unwrap();
     assert!(!exact.matches("library", None, &[], "/bali/frog.py"));
+}
+
+#[test]
+fn record_selectors_preserve_literal_names_and_channel_indices() {
+    let cases: Value =
+        serde_json::from_str(include_str!("../../../conformance/record-selectors.json")).unwrap();
+    for value in cases["valid"].as_array().unwrap() {
+        let selector: RecordSelector = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(selector.source(), value["source"].as_str().unwrap());
+        assert_eq!(selector.track(), value["track"].as_str().unwrap());
+        assert_eq!(selector.channel(), value["channel"].as_u64());
+        assert_eq!(&serde_json::to_value(selector).unwrap(), value);
+    }
+    for value in cases["invalid"].as_array().unwrap() {
+        assert!(
+            serde_json::from_value::<RecordSelector>(value.clone()).is_err(),
+            "{value}"
+        );
+    }
 }

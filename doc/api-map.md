@@ -11,7 +11,7 @@ historical wire format, not the producer. safaz owns SFZ conversion.
 | Describe asset acquisition | `assets.Asset`, `ContentIdentity`, and the six location models; `PythonProviderLocation.delivery` distinguishes complete buffers, borrowed callbacks, and client-owned pull buffers |
 | Reference and connect scores | `interface.ScoreReference`, `Part`, `InputSelection`, `OutputSelection`; port selections use `part` and `input` or `output` |
 | Resolve compositions | `composition.Composition`; `library` resolves selectors and presets; `library_files` supplies explicit local file access |
-| Select library records | `selector` defines literal selectors; `references.RecordSelector` selects recording streams, not score definitions |
+| Select library records | `selector` defines literal score selectors. `references.RecordSelector` and Rust `references::RecordSelector` name a recording source, track, and optional zero-based channel |
 | Arrange audio and controls | `arrangement.Track`, `Bus`, `Clip`, `BusRoute`, `ControlClip` |
 | Store or plan events | `sequence.EventSequence`, `events`; `playback` plans event cropping, seeking, and loops |
 | Define sample instruments | `samples.instrument.SampleInstrumentScore`, `SampleInstrument`, `SampleSettings`; shared settings are at `body.settings` |

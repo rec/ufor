@@ -42,6 +42,7 @@ pub mod playback;
 pub mod preset;
 pub mod quantity;
 pub mod recording;
+pub mod references;
 pub mod samples;
 pub mod scala;
 pub mod scale;
