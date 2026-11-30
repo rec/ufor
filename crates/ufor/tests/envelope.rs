@@ -212,6 +212,11 @@ fn beat_samples_respect_subframe_clock_changes_and_exact_segment_boundaries() {
     )
     .unwrap();
     let phase = ResolvedPhase::new(0.0, envelope.segments(), false).unwrap();
+    assert_eq!(
+        phase.value_at(Rational::new(1, 2).unwrap()).unwrap(),
+        (0.75, false)
+    );
+    assert_eq!(phase.value_at(1.into()).unwrap(), (1.0, true));
     let anchor = FrameAnchor {
         at: 0.into(),
         coordinate: 0.into(),

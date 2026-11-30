@@ -82,7 +82,9 @@ impl<'a> ResolvedPhase<'a> {
         })
     }
 
-    fn at(&self, coordinate: Rational) -> Result<f64, Error> {
+    /// Observe a resolved one-shot phase at a fixed coordinate.
+    /// The second result indicates that every segment has completed.
+    pub fn value_at(&self, coordinate: Rational) -> Result<(f64, bool), Error> {
         let coordinate = coordinate.max(0.into());
         let mut elapsed = match self.scale {
             Some(scale) => coordinate.min(1.into()).checked_mul(scale)?,
@@ -91,19 +93,19 @@ impl<'a> ResolvedPhase<'a> {
         let mut entry = self.initial;
         for segment in self.segments {
             let EnvelopeSegment::Definite(segment) = segment else {
-                return Ok(entry);
+                return Ok((entry, false));
             };
             let duration = segment.duration();
             let target = segment.to().value();
             if elapsed < duration {
                 let progress =
                     curve_progress(elapsed.checked_div(duration)?.to_f64(), segment.curve());
-                return finite(entry + (target - entry) * progress);
+                return Ok((finite(entry + (target - entry) * progress)?, false));
             }
             elapsed = elapsed.checked_sub(duration)?;
             entry = target;
         }
-        Ok(entry)
+        Ok((entry, true))
     }
 
     /// Sample the beat clock at integer audio frames through stops and tempo changes.
@@ -145,7 +147,7 @@ impl<'a> ResolvedPhase<'a> {
             let coordinate = anchor
                 .coordinate
                 .checked_add(beat.checked_sub(anchor.at)?.checked_mul(anchor.rate)?)?;
-            samples.push(self.at(coordinate)?);
+            samples.push(self.value_at(coordinate)?.0);
         }
         Ok(samples)
     }
