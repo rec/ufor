@@ -5,7 +5,7 @@ use crate::error::Error;
 use crate::events::{EventKind, StoredEvent};
 use crate::identifier::Identifier;
 use crate::musical::header;
-use crate::time::Timebase;
+use crate::time::{Timebase, deserialize_signed_tick};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -79,8 +79,9 @@ impl EventSequence {
 #[serde(deny_unknown_fields)]
 struct SequenceDefinition {
     timebase: Identifier,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_signed_tick")]
     start: i64,
+    #[serde(deserialize_with = "deserialize_signed_tick")]
     end: i64,
     #[serde(default)]
     events: Vec<StoredEvent>,
