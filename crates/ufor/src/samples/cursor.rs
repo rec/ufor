@@ -41,6 +41,7 @@ pub struct CursorState {
     pub repeats_remaining: Option<u64>,
     pub plays_remaining: u64,
     pub end_fade_at: Option<i64>,
+    pub terminal_at: Option<i64>,
 }
 
 /// Prepared cursor configuration and its current state.
@@ -50,6 +51,7 @@ pub struct Cursor {
     rate: f64,
     end_fade_frames: f64,
     pre_entry_width: i64,
+    end_hold: bool,
     state: CursorState,
 }
 
@@ -155,6 +157,7 @@ impl Cursor {
             rate,
             end_fade_frames,
             pre_entry_width,
+            end_hold: false,
             state: CursorState {
                 index: if backward {
                     slice.end_frame() - 1
@@ -171,8 +174,24 @@ impl Cursor {
                 repeats_remaining: loop_settings.and_then(|settings| settings.repeat_count()),
                 plays_remaining: additional_plays,
                 end_fade_at: None,
+                terminal_at: None,
             },
         })
+    }
+
+    /// Prepare a single one-shot with a held final sample and a terminal event.
+    ///
+    /// The caller owns the release envelope and retires the held voice.
+    pub fn new_with_end_hold(
+        slice: &Slice,
+        playback: Playback,
+        available_frames: i64,
+        rate: f64,
+    ) -> Result<Self, Error> {
+        slice.validate_end_hold(playback)?;
+        let mut cursor = Self::new(slice, playback, available_frames, rate, 0, 0.0)?;
+        cursor.end_hold = true;
+        Ok(cursor)
     }
 
     #[inline]
@@ -197,8 +216,23 @@ impl Cursor {
                     (a - 1..a + width).contains(&state.index)
                 }
         });
+        let invalid_terminal = state.terminal_at.is_some_and(|at| {
+            !self.end_hold
+                || at < 0
+                || at > frame
+                || state.exhausted.is_some()
+                || state.index != self.end_hold_entry() + self.state.direction
+                || state.position != 0.0
+                || state.error != 0.0
+        });
         if frame < 0
             || state.end_fade_at.is_some_and(|at| at < 0 || at > frame)
+            || invalid_terminal
+            || (self.end_hold
+                && (state.direction != self.state.direction
+                    || state.end_fade_at.is_some()
+                    || state.plays_remaining != 0
+                    || state.repeats_remaining.is_some()))
             || (state.looping && loop_.is_none())
             || (state.overlap && !valid_overlap)
             || ![-1, 1].contains(&state.direction)
@@ -215,6 +249,7 @@ impl Cursor {
         let mut settled = self;
         settled.settle(frame);
         if settled.state.exhausted.is_none()
+            && settled.state.terminal_at.is_none()
             && settled.state.direction * (settled.boundary().0 - settled.state.index) < 0
         {
             return Err(Error::Invalid(
@@ -242,6 +277,8 @@ impl Cursor {
         let inside = (self.selection.0..self.selection.1).contains(&self.state.index);
         if !inside {
             self.state.exhausted = Some(frame);
+        } else if self.end_hold {
+            self.settle(frame);
         }
         Ok(inside)
     }
@@ -251,7 +288,9 @@ impl Cursor {
         if self.state.position != 0.0 {
             self.state.index += self.state.direction;
             self.state.position = 0.0;
-            self.settle(frame);
+            if !self.end_hold {
+                self.settle(frame);
+            }
         }
         self
     }
@@ -380,6 +419,12 @@ impl Cursor {
     }
 
     fn remaining(&self) -> Option<f64> {
+        if self.end_hold {
+            return self.state.terminal_at.is_none().then(|| {
+                (self.state.direction * (self.end_hold_entry() - self.state.index)) as f64
+                    - self.state.position / self.rate
+            });
+        }
         let (start, end, mirror, loop_) = self.selection;
         let mut distance = if self.state.direction == 1 {
             end - self.state.index
@@ -462,8 +507,18 @@ impl Cursor {
     }
 
     pub fn settle(&mut self, frame: i64) {
-        if self.state.exhausted.is_some() {
+        if self.state.exhausted.is_some() || self.state.terminal_at.is_some() {
             return;
+        }
+        if self.end_hold {
+            let entry = self.end_hold_entry();
+            if self.state.direction * (self.state.index - entry) >= 0 {
+                self.state.index = entry + self.state.direction;
+                self.state.position = 0.0;
+                self.state.error = 0.0;
+                self.state.terminal_at = Some(frame);
+                return;
+            }
         }
         let (start, end, mirror, loop_) = self.selection;
         if let Some((a, b, overlap, _)) = loop_ {
@@ -549,6 +604,9 @@ impl Cursor {
     }
 
     fn boundary(&self) -> (i64, u64) {
+        if self.end_hold {
+            return (self.end_hold_entry(), 0);
+        }
         let (start, end, mirror, loop_) = self.selection;
         if let Some((a, b, overlap, _)) = loop_.filter(|_| self.state.looping || self.state.overlap)
         {
@@ -595,9 +653,12 @@ impl Cursor {
         )
     }
 
-    /// Advance by `step / rate` native frames, leaving an exact final boundary pending.
+    /// Advance by `step / rate` native frames to the supplied output frame.
+    ///
+    /// Exact wrap and exhaustion boundaries remain pending. A terminal hold
+    /// records this output frame as soon as it reaches its entry.
     pub fn advance(&mut self, step: f64, frame: i64) -> Result<(), Error> {
-        if self.state.exhausted.is_some() {
+        if self.state.exhausted.is_some() || self.state.terminal_at.is_some() {
             return Ok(());
         }
         let increment = step - self.state.error;
@@ -672,14 +733,25 @@ impl Cursor {
             if let Some(left) = &mut finite_count {
                 *left -= moved as u128;
             }
-            if finite_count.map_or(count > consumed, |c| c > 0) || self.state.position != 0.0 {
+            if finite_count.map_or(count > consumed, |c| c > 0)
+                || self.state.position != 0.0
+                || self.end_hold
+            {
                 self.settle(frame);
-                if self.state.exhausted.is_some() {
+                if self.state.exhausted.is_some() || self.state.terminal_at.is_some() {
                     return Ok(());
                 }
             }
         }
         Ok(())
+    }
+
+    fn end_hold_entry(&self) -> i64 {
+        if self.state.direction == 1 {
+            self.selection.1 - 2
+        } else {
+            self.selection.0 + 1
+        }
     }
 
     /// Advance across a release strictly inside the frame.

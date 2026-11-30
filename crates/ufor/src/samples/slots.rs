@@ -254,6 +254,10 @@ impl PreparedSlots {
                 slice.end_frame(),
                 traversal.additional_plays,
             )?;
+            let end_hold = traversal.end_hold_release_time_constant_seconds.is_some();
+            if end_hold {
+                slice.validate_end_hold(traversal.playback)?;
+            }
             let group = slot
                 .group
                 .as_ref()
@@ -269,17 +273,20 @@ impl PreparedSlots {
                 .transpose()?;
             let resolved = resolve_layers(decode(raw.get())?, group)?;
             let effective = sound::decode(&resolved, controls, limits)?;
-            if slot
-                .choke_group
-                .as_ref()
-                .is_some_and(|group| timed_choke_groups.contains(group))
+            if end_hold
+                || slot
+                    .choke_group
+                    .as_ref()
+                    .is_some_and(|group| timed_choke_groups.contains(group))
             {
                 let envelope = effective.envelope().or_else(|| common.envelope());
                 if !matches!(envelope.map(|generator| generator.body()), Some(Body::Envelope(body)) if matches!(body.release().first(), Some(EnvelopeSegment::Approach(_))))
                 {
-                    return Err(invalid(
-                        "Choke release override requires a captured exponential release",
-                    ));
+                    return Err(invalid(if end_hold {
+                        "Held sample end requires a captured exponential release"
+                    } else {
+                        "Choke release override requires a captured exponential release"
+                    }));
                 }
             }
             add_modulated_lfos(&mut modulated_lfos, &effective);

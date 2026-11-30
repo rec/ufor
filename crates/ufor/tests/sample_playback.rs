@@ -278,6 +278,72 @@ fn slot_playback_resolves_overrides_and_rounds_the_combined_delay_once() {
 }
 
 #[test]
+fn end_hold_release_setting_round_trips_without_changing_existing_wire() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/sample-playback.json")).unwrap();
+    let hold = &data["end_hold"];
+    let authored = &hold["slot_playback"];
+    let slot = codec::parse_slot_playback(&authored.to_string(), Format::Json).unwrap();
+    let settings = slot.resolve(Playback::default()).unwrap();
+    assert_eq!(
+        settings.end_hold_release_time_constant_seconds,
+        hold["time_constant"].as_f64()
+    );
+    for format in [Format::Json, Format::Toml] {
+        let text = codec::slot_playback_text(&slot, format).unwrap();
+        assert_eq!(codec::parse_slot_playback(&text, format).unwrap(), slot);
+        let text = codec::slot_playback_text(&Default::default(), format).unwrap();
+        assert!(!text.contains("end_hold_release_time_constant_seconds"));
+    }
+    for override_ in hold["rejected_settings"].as_array().unwrap() {
+        let mut invalid = authored.as_object().unwrap().clone();
+        invalid.extend(override_.as_object().unwrap().clone());
+        assert!(
+            codec::parse_slot_playback(&Value::Object(invalid).to_string(), Format::Json).is_err()
+        );
+    }
+}
+
+#[test]
+fn prepared_end_hold_requires_a_valid_slice_and_release() {
+    use ufor::envelfo::PreparationLimits;
+    use ufor::samples::slots::PreparedSlots;
+
+    let mut data: Value = serde_json::from_str(include_str!(
+        "../../../conformance/sample-choke-release.json"
+    ))
+    .unwrap();
+    let instrument = &mut data["instrument"];
+    instrument["slots"].as_array_mut().unwrap().truncate(1);
+    instrument["slots"][0]["playback"] = serde_json::json!({
+        "mode": "one_shot", "end_hold_release_time_constant_seconds": "4 ms"
+    });
+    let prepared =
+        PreparedSlots::from_json(&instrument.to_string(), PreparationLimits::default()).unwrap();
+    assert_eq!(
+        prepared
+            .playback("victim")
+            .unwrap()
+            .end_hold_release_time_constant_seconds,
+        Some(0.004)
+    );
+
+    instrument["slices"][0]["end_frame"] = serde_json::json!(1);
+    let error = PreparedSlots::from_json(&instrument.to_string(), PreparationLimits::default())
+        .unwrap_err();
+    assert!(error.to_string().contains("at least two frames"));
+
+    instrument["slices"][0]["end_frame"] = serde_json::json!(2);
+    instrument["groups"][0]["envelope"]["release"] = serde_json::json!([{"duration":"1 s","to":0}]);
+    let error = PreparedSlots::from_json(&instrument.to_string(), PreparationLimits::default())
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Held sample end requires a captured exponential release"
+    );
+}
+
+#[test]
 fn slot_playback_writes_exact_delays_and_preserves_inherited_overrides() {
     assert!(codec::parse_slot_playback("start_delay_seconds = nan", Format::Toml).is_err());
     let raw = r#"{"start_delay_seconds":"9007199254740993/9007199254740994 s","play_count":9223372036854775807}"#;
