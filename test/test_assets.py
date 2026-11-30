@@ -46,6 +46,17 @@ def test_finite_assets_allow_unmeasured_content_facts(facts: dict[str, object]) 
     assert Asset.model_validate_json(asset.model_dump_json(exclude_none=True)) == asset
 
 
+def test_authored_byte_lengths_serialize_as_exact_counts() -> None:
+    cases = json.loads(Path('conformance/assets.json').read_text())['byte_lengths']
+    for authored, canonical in cases['valid']:
+        identity = ContentIdentity.model_validate({'byte_length': authored})
+        assert identity.byte_length == canonical
+        assert identity.model_dump(mode='json')['byte_length'] == canonical
+    for invalid in cases['invalid']:
+        with pytest.raises(ValidationError):
+            ContentIdentity.model_validate({'byte_length': invalid})
+
+
 @pytest.mark.parametrize(
     'location',
     [

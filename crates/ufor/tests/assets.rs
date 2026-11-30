@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use ufor::assets::Asset;
+use ufor::assets::{Asset, ContentIdentity};
 
 #[test]
 fn shared_asset_declarations_round_trip() {
@@ -18,6 +18,36 @@ fn shared_asset_declarations_round_trip() {
             "{value}"
         );
     }
+}
+
+#[test]
+fn authored_byte_lengths_serialize_as_exact_counts() {
+    let vectors: Value =
+        serde_json::from_str(include_str!("../../../conformance/assets.json")).unwrap();
+    let cases = &vectors["byte_lengths"];
+    for row in cases["valid"].as_array().unwrap() {
+        let input = json!({"byte_length": row[0]});
+        let identity = serde_json::from_value::<ContentIdentity>(input.clone()).unwrap();
+        assert_eq!(identity.byte_length, row[1].as_u64());
+        assert_eq!(
+            serde_json::to_value(&identity).unwrap()["byte_length"],
+            row[1]
+        );
+        if !row[0].is_null() {
+            let authored = toml::to_string(&input).unwrap();
+            assert_eq!(
+                toml::from_str::<ContentIdentity>(&authored).unwrap(),
+                identity
+            );
+        }
+    }
+    for invalid in cases["invalid"].as_array().unwrap() {
+        let input = json!({"byte_length": invalid});
+        assert!(serde_json::from_value::<ContentIdentity>(input).is_err());
+    }
+    let largest = json!({"byte_length": u64::MAX});
+    let identity = serde_json::from_value::<ContentIdentity>(largest.clone()).unwrap();
+    assert_eq!(serde_json::to_value(identity).unwrap(), largest);
 }
 
 #[test]

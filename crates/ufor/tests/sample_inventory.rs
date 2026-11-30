@@ -172,6 +172,10 @@ fn versioned_sampler_score_round_trips_through_the_common_codec() {
     let limits = PreparationLimits::default();
     let source = include_str!("../../../conformance/instrument.json");
     let score = parse_score(source, Format::Json, limits).unwrap();
+    let canonical = score_text(&score, Format::Toml).unwrap();
+    let authored = canonical.replace("byte_length = 88244", "byte_length = \"88244 bytes\"");
+    assert_ne!(authored, canonical);
+    let score = parse_score(&authored, Format::Toml, limits).unwrap();
     assert_eq!(score.name(), "glass");
     for format in [Format::Json, Format::Toml] {
         let text = score_text(&score, format).unwrap();

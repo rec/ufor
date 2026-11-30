@@ -82,6 +82,18 @@
       "content": {"byte_length": 44, "sha256": "0000000000000000000000000000000000000000000000000000000000000000"}
     }
   ],
+  "byte_lengths": {
+    "valid": [
+      ["2KiB", 2048],
+      ["1MB", 1000000],
+      ["3 MiB / 2", 1572864],
+      ["9007199254740993 bytes", 9007199254740993],
+      ["0 B", 0],
+      [44, 44],
+      [null, null]
+    ],
+    "invalid": ["1/2 byte", "-1 KiB", "1Hz", true, 44.0]
+  },
   "location_policy": [
     {"kind": "download", "url": "HTTPS://média.example:443/take.flac#", "valid": true},
     {"kind": "download", "url": "http://audio.example/take.flac", "valid": false},
