@@ -1,19 +1,20 @@
 """Portable sample instrument selection and document references."""
 
 from math import sqrt
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
     Field,
     SerializationInfo,
     SerializerFunctionWrapHandler,
+    ValidationInfo,
     field_validator,
     model_serializer,
     model_validator,
 )
 from reccy.configuration import units
 
-from .. import base, control
+from .. import base, control, envelfo_contract
 from ..assets import Asset, AudioDescription, is_finite_audio_source
 from ..base import Identifier, Model, Text, unique
 from ..envelfo import Envelope
@@ -56,7 +57,34 @@ from .selection import (
 from .variation import Variation
 
 
-class SampleSettings(SoundSettings):
+class _SamplerLayer(SoundSettings):
+    # Sampler layers count the settings that Rust prepares after normalization.
+    _count_sound_records: ClassVar[bool] = False
+
+    @model_validator(mode='after')
+    def portable_layer_records(self, info: ValidationInfo) -> Self:
+        if info.context and info.context.get('portable'):
+            maximum = envelfo_contract.record_limit(
+                info.context.get('max_records', 10000)
+            )
+            _check_layer_records(self, maximum)
+        return self
+
+    @model_serializer(mode='wrap')
+    def authored_settings(
+        self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
+    ) -> dict[str, object]:
+        data = handler(self)
+        if (
+            info.context
+            and info.context.get('portable')
+            and envelfo_contract.omits_default_record(self, 'processing')
+        ):
+            data.pop('processing', None)
+        return data
+
+
+class SampleSettings(_SamplerLayer):
     envelope: Envelope = Envelope(
         segments=[Segment(duration=0, to=1)],
         release=[Segment(duration=0, to=0)],
@@ -105,7 +133,7 @@ class SampleSettings(SoundSettings):
         return self.controls[name]
 
 
-class SlotGroup(SoundSettings):
+class SlotGroup(_SamplerLayer):
     """One non-nested shared selection and sound-settings layer."""
 
     name: Identifier
@@ -117,7 +145,7 @@ class ResolvedSlotSettings(Model):
     selection: Identifier | None
 
 
-class SampleSlot(SoundSettings):
+class SampleSlot(_SamplerLayer):
     name: Identifier
     slice: Identifier
     mapping: Mapping
@@ -163,7 +191,7 @@ class SampleSlot(SoundSettings):
     def authored_settings(
         self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
     ) -> dict[str, object]:
-        data = handler(self)
+        data = super().authored_settings(handler, info)
         if self.group is not None:
             for name in (
                 'processing',
@@ -262,22 +290,12 @@ class SampleSlot(SoundSettings):
 
 def effective_settings(slot: SampleSlot, group: SlotGroup | None) -> SoundSettings:
     """Resolve whole sound-setting categories from slot, group, then defaults."""
-    fields = (
-        'processing',
-        'envelope',
-        'envelfos',
-        'modulation',
-        'bindings',
-        'event_connections',
-    )
-    return SoundSettings.model_validate(
-        {
-            name: getattr(slot, name)
-            if group is None or name in slot.model_fields_set
-            else getattr(group, name)
-            for name in fields
-        }
-    )
+    values = {}
+    for name in _SOUND_FIELDS:
+        layer = slot if group is None or name in slot.model_fields_set else group
+        if not envelfo_contract.omits_default_record(layer, name):
+            values[name] = getattr(layer, name)
+    return SoundSettings.model_validate(values)
 
 
 def effective_selection(slot: SampleSlot, group: SlotGroup | None) -> Identifier | None:
@@ -312,7 +330,13 @@ class SampleInstrument(Model):
     slots: list[SampleSlot] = Field(min_length=1)
 
     @model_validator(mode='after')
-    def instrument_references(self) -> Self:
+    def instrument_references(self, info: ValidationInfo) -> Self:
+        maximum = None
+        if info.context and info.context.get('portable'):
+            maximum = envelfo_contract.record_limit(
+                info.context.get('max_records', 10000)
+            )
+            envelfo_contract.check_records(len(self.slots), maximum)
         unique((s.name for s in self.slots), 'slot ID')
         unique((s.name for s in self.slices), 'slice ID')
         unique((g.name for g in self.groups), 'slot group ID')
@@ -361,6 +385,8 @@ class SampleInstrument(Model):
                 )
             group = slot_groups.get(slot.group) if slot.group is not None else None
             effective = effective_settings(slot, group)
+            if maximum is not None:
+                _check_layer_records(effective, maximum)
             effective.validate_controls(self.settings.controls)
             if (
                 effective.processing.filters
@@ -554,7 +580,11 @@ class SampleInstrumentScore(InterfaceScore):
     body: SampleInstrument
 
     @model_validator(mode='after')
-    def asset_references(self) -> Self:
+    def asset_references(self, info: ValidationInfo) -> Self:
+        self._check_preparation_records(
+            1 + len(self.timebases) + len(self.assets) + len(self.body.slices),
+            info,
+        )
         unique((t.name for t in self.timebases), 'timebase name')
         unique((a.name for a in self.assets), 'asset ID')
         clocks = {t.name for t in self.timebases}
@@ -606,6 +636,7 @@ class SampleInstrumentScore(InterfaceScore):
         slices = {s.name: s for s in self.body.slices}
         groups = {g.name: g for g in self.body.groups}
         for slot in self.body.slots:
+            effective = effective_settings(slot, groups.get(slot.group))
             source = assets[slices[slot.slice].asset].audio
             if any(
                 c.input not in source.channels or c.output not in output.channels
@@ -624,7 +655,7 @@ class SampleInstrumentScore(InterfaceScore):
                     )
                     for s in (
                         self.body.settings,
-                        effective_settings(slot, groups.get(slot.group)),
+                        effective,
                     )
                 )
                 if active:
@@ -646,3 +677,23 @@ class SampleInstrumentScore(InterfaceScore):
                     if slot.channels != expected:
                         raise ValueError(f'{target} requires the canonical channel map')
         return self
+
+
+def _check_layer_records(settings: SoundSettings, maximum: int) -> None:
+    data = {name: getattr(settings, name) for name in _SOUND_FIELDS}
+    if envelfo_contract.omits_default_record(settings, 'processing'):
+        del data['processing']
+    definition = settings.modulation
+    if not (definition.parameters or definition.sources or definition.routes):
+        del data['modulation']
+    envelfo_contract.preparation_records(data, maximum)
+
+
+_SOUND_FIELDS = (
+    'processing',
+    'envelope',
+    'envelfos',
+    'modulation',
+    'bindings',
+    'event_connections',
+)

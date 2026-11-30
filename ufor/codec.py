@@ -138,8 +138,9 @@ def _portable_score(value: object, max_records: int) -> ScoreValue:
 def _score_data(
     value: ScoreValue, max_records: int, *, exclude_none: bool
 ) -> dict[str, object]:
-    validated = _portable_score(value.model_dump(), max_records)
-    data = validated.model_dump(mode='json', exclude_none=exclude_none)
+    context = {'portable': True}
+    validated = _portable_score(value.model_dump(context=context), max_records)
+    data = validated.model_dump(mode='json', exclude_none=exclude_none, context=context)
     _check_document_budget(data)
     return data
 

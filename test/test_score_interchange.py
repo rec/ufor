@@ -29,3 +29,50 @@ def test_every_score_kind_round_trips_in_json_and_toml() -> None:
                 parse_score(text, format, max_records=maximum - 1)
             with pytest.raises(ValueError, match='exceeds .* records'):
                 score_json(score, max_records=maximum - 1)
+
+
+def test_sampler_budget_includes_inherited_slot_settings() -> None:
+    root = Path(__file__).resolve().parents[1]
+    score = json.loads((root / 'conformance/instrument.json').read_text())
+    slot = score['body']['slots'][0]
+    slot['group'] = 'shared-envelope'
+    score['body']['groups'] = [
+        {'name': slot['group'], 'envelope': slot.pop('envelope')}
+    ]
+    text = json.dumps(score)
+
+    instrument = parse_score(text, 'json', max_records=141)
+    assert parse_score(score_json(instrument, max_records=141), 'json') == instrument
+    with pytest.raises(ValueError, match='exceeds 140 records'):
+        parse_score(text, 'json', max_records=140)
+
+
+@pytest.mark.parametrize('filter_enabled', [False, True])
+def test_sampler_writers_preserve_omitted_processing_records(
+    filter_enabled: bool,
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    score = json.loads((root / 'conformance/instrument.json').read_text())
+    slot = score['body']['slots'][0]
+    if filter_enabled:
+        slot['processing']['filters'] = [
+            {'name': 'tone', 'response': 'lowpass', 'cutoff_hz': 1000}
+        ]
+        maximum = 142
+    else:
+        del slot['processing']
+        maximum = 140
+
+    instrument = parse_score(json.dumps(score), 'json', max_records=maximum)
+    assert (
+        parse_score(
+            score_json(instrument, max_records=maximum), 'json', max_records=maximum
+        )
+        == instrument
+    )
+    assert (
+        parse_score(
+            score_toml(instrument, max_records=maximum), 'toml', max_records=maximum
+        )
+        == instrument
+    )
