@@ -386,6 +386,10 @@ have no modulation targets.
 window, latched overlap gain, and deterministic jitter. These functions work
 on scalar values and require no grain buffers. Rust and Python use the same
 [granular conformance cases](../conformance/effects.json).
+`effects::reverb::delay_frames` prepares the eight reverb delay lengths at
+the host sample rate. Each length is rounded ties to even, with a minimum
+of one frame. The [shared reverb case](../conformance/reverb.json) checks the
+geometry at 48 kHz.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,

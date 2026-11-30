@@ -1,9 +1,22 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::codec::{self, Format};
-use ufor::effects::granular;
+use ufor::effects::{granular, reverb};
 use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
+
+#[test]
+fn reverb_delay_geometry_matches_the_shared_frames() {
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/reverb.json")).unwrap();
+    let lengths = reverb::delay_frames(case["sample_rate"].as_f64().unwrap()).unwrap();
+    assert_eq!(json!(lengths), case["delay_frames"]);
+    let odd_and_even_halves = reverb::delay_frames(5_000.0).unwrap();
+    assert_eq!(odd_and_even_halves[..2], [148, 186]);
+    assert_eq!(reverb::delay_frames(1.0).unwrap(), [1; 8]);
+    assert!(reverb::delay_frames(0.0).is_err());
+    assert!(reverb::delay_frames(f64::MAX).is_err());
+}
 
 #[test]
 fn granular_kernels_match_the_shared_playback_cases() {
