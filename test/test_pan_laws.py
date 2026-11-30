@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from ufor.samples.instrument import SampleInstrument, SampleInstrumentScore
-from ufor.samples.processing import PanLaw, mono_pan_pair_start, pan_gains
+from ufor.samples.processing import PanLaw, pan_gains, spatial_pair_start
 
 
 @pytest.mark.parametrize(
@@ -38,26 +38,37 @@ def test_pan_law_defaults_and_round_trips_per_instrument() -> None:
         SampleInstrument.model_validate(raw)
 
 
-def test_mono_pan_requires_an_ordered_canonical_output_pair() -> None:
+@pytest.mark.parametrize('stereo', [False, True])
+def test_spatial_control_requires_an_ordered_canonical_output_pair(
+    stereo: bool,
+) -> None:
     pair = json.loads(Path('conformance/channel-routing.json').read_text())[
-        'mono_pan_pair'
+        'stereo_balance_pair' if stereo else 'mono_pan_pair'
     ]
     raw = json.loads(Path('conformance/instrument.json').read_text())
     raw['outputs'][0]['stream']['channels'] = pair['outputs']
+    raw['assets'][0]['audio']['channels'] = ['left', 'right'] if stereo else ['mono']
     body = raw['body']
     slot = body['slots'][0]
     body['pan_law'] = 'sfizz'
     slot['channels'] = pair['routes']
+    slot['processing']['pan'] = 0
+    target = 'stereo_balance' if stereo else 'pan'
     for case in pair['cases']:
-        body['settings']['processing']['pan'] = case['common_pan']
-        slot['processing']['pan'] = case['slot_pan']
+        body['settings']['processing'][target] = case['common_pan']
+        slot['processing'][target] = case['slot_pan']
         score = SampleInstrumentScore.model_validate(raw)
-        assert mono_pan_pair_start(pair['outputs'], score.body.slots[0].channels) == 2
-    slot['processing']['pan'] = 1
+        assert (
+            spatial_pair_start(
+                pair['outputs'], score.body.slots[0].channels, stereo=stereo
+            )
+            == 2
+        )
+    slot['processing'][target] = 1
     for routes in pair['rejected_routes']:
         slot['channels'] = routes
         with pytest.raises(
-            ValidationError, match='pan requires the canonical channel map'
+            ValidationError, match=f'{target} requires the canonical channel map'
         ):
             SampleInstrumentScore.model_validate(raw)
 

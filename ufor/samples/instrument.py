@@ -39,8 +39,8 @@ from .processing import (
     EventBinding,
     PanLaw,
     SoundSettings,
-    mono_pan_pair_start,
     spatial_bounds,
+    spatial_pair_start,
 )
 from .selection import (
     Articulations,
@@ -745,20 +745,19 @@ class SampleInstrumentScore(InterfaceScore):
                 if active:
                     stereo_output = (
                         len(output.channels) >= 2 and len(output.channels) % 2 == 0
-                        if target == 'pan'
-                        else output.channels == ['left', 'right']
                     )
                     if channels != layout or not stereo_output:
                         raise ValueError(
                             f'{target} requires its native layout and stereo output'
                         )
-                    canonical = (
-                        mono_pan_pair_start(output.channels, slot.channels) is not None
-                        if target == 'pan'
-                        else slot.channels
-                        == [ChannelRoute(input=c, output=c, gain=1) for c in layout]
-                    )
-                    if not canonical:
+                    if (
+                        spatial_pair_start(
+                            output.channels,
+                            slot.channels,
+                            stereo=target == 'stereo_balance',
+                        )
+                        is None
+                    ):
                         raise ValueError(f'{target} requires the canonical channel map')
         return self
 
