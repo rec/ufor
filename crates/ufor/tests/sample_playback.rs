@@ -344,6 +344,54 @@ fn prepared_end_hold_requires_a_valid_slice_and_release() {
 }
 
 #[test]
+fn explicit_repeat_span_round_trips_and_validates_the_prepared_slice() {
+    use ufor::envelfo::PreparationLimits;
+    use ufor::samples::slots::PreparedSlots;
+
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/sample-playback.json")).unwrap();
+    let authored = &data["repeat_span"]["slot_playback"];
+    let slot = codec::parse_slot_playback(&authored.to_string(), Format::Json).unwrap();
+    let settings = slot.resolve(Playback::default()).unwrap();
+    assert_eq!(settings.additional_plays, 2);
+    assert_eq!(settings.repeat_span_frames, Some(3));
+    for format in [Format::Json, Format::Toml] {
+        let text = codec::slot_playback_text(&slot, format).unwrap();
+        assert_eq!(codec::parse_slot_playback(&text, format).unwrap(), slot);
+        let text = codec::slot_playback_text(&Default::default(), format).unwrap();
+        assert!(!text.contains("repeat_span_frames"));
+    }
+    for change in data["repeat_span"]["rejected_settings"].as_array().unwrap() {
+        let mut invalid = authored.as_object().unwrap().clone();
+        invalid.extend(change.as_object().unwrap().clone());
+        assert!(
+            codec::parse_slot_playback(&Value::Object(invalid).to_string(), Format::Json).is_err()
+        );
+    }
+
+    let mut data: Value = serde_json::from_str(include_str!(
+        "../../../conformance/sample-choke-release.json"
+    ))
+    .unwrap();
+    let score = &mut data["instrument"];
+    score["slots"].as_array_mut().unwrap().truncate(1);
+    score["slots"][0]["playback"] = authored.clone();
+    score["slots"][0]["playback"]["end_hold_release_time_constant_seconds"] =
+        serde_json::json!("4 ms");
+    let prepared =
+        PreparedSlots::from_json(&score.to_string(), PreparationLimits::default()).unwrap();
+    assert_eq!(
+        prepared.playback("victim").unwrap().repeat_span_frames,
+        Some(3)
+    );
+    score["slices"][0]["end_frame"] = serde_json::json!(3);
+    assert!(PreparedSlots::from_json(&score.to_string(), PreparationLimits::default()).is_err());
+    score["slices"][0]["end_frame"] = serde_json::json!(6);
+    score["slots"][0]["variation"] = serde_json::json!({"offset_frames": 1});
+    assert!(PreparedSlots::from_json(&score.to_string(), PreparationLimits::default()).is_err());
+}
+
+#[test]
 fn exact_slot_start_delays_match_shared_cases() {
     let data: Value =
         serde_json::from_str(include_str!("../../../conformance/sample-playback.json")).unwrap();

@@ -163,6 +163,39 @@ def test_slot_playback_end_hold_matches_shared_cases() -> None:
     for rejected in data['rejected_settings']:
         with pytest.raises(ValidationError):
             playback.SlotPlayback.model_validate(authored | rejected)
+
+
+def test_sample_repeat_span_matches_shared_cases_and_rejects_onset_offsets() -> None:
+    playback_data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/sample-playback.json').read_text()
+    )['repeat_span']
+    authored = playback_data['slot_playback']
+    slot = playback.SlotPlayback.model_validate(authored)
+    assert slot.repeat_span_frames == 3
+    assert playback.SlotPlayback.model_validate_json(slot.model_dump_json()) == slot
+    assert 'repeat_span_frames' not in playback.SlotPlayback().model_dump()
+    for rejected in playback_data['rejected_settings']:
+        with pytest.raises(ValidationError):
+            playback.SlotPlayback.model_validate(authored | rejected)
+
+    score = json.loads(
+        (
+            Path(__file__).parents[1] / 'conformance/sample-choke-release.json'
+        ).read_text()
+    )['instrument']
+    score['slots'] = score['slots'][:1]
+    score['slots'][0]['playback'] = authored | {
+        'end_hold_release_time_constant_seconds': '4 ms'
+    }
+    result = SampleInstrument.model_validate(score, context={'portable': True})
+    assert result.slots[0].playback.repeat_span_frames == 3
+    score['slices'][0]['end_frame'] = 3
+    with pytest.raises(ValueError, match='repeat span'):
+        SampleInstrument.model_validate(score, context={'portable': True})
+    score['slices'][0]['end_frame'] = 6
+    score['slots'][0]['variation'] = {'offset_frames': 1}
+    with pytest.raises(ValueError, match='onset offsets'):
+        SampleInstrument.model_validate(score, context={'portable': True})
     with pytest.raises(ValidationError, match='finite'):
         playback.SlotPlayback.model_validate(
             authored | {'end_hold_release_time_constant_seconds': float('inf')}

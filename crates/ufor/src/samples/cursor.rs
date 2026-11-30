@@ -52,6 +52,7 @@ pub struct Cursor {
     end_fade_frames: f64,
     pre_entry_width: i64,
     end_hold: bool,
+    repeat_span_frames: Option<i64>,
     state: CursorState,
 }
 
@@ -158,6 +159,7 @@ impl Cursor {
             end_fade_frames,
             pre_entry_width,
             end_hold: false,
+            repeat_span_frames: None,
             state: CursorState {
                 index: if backward {
                     slice.end_frame() - 1
@@ -194,6 +196,31 @@ impl Cursor {
         Ok(cursor)
     }
 
+    /// Prepare directional whole-sample repeats with an earlier restart seam.
+    ///
+    /// The final traversal follows the slice end or its optional terminal hold.
+    pub fn new_with_repeat_span(
+        slice: &Slice,
+        playback: Playback,
+        available_frames: i64,
+        rate: f64,
+        additional_plays: u64,
+        repeat_span_frames: i64,
+        end_hold: bool,
+    ) -> Result<Self, Error> {
+        slice.validate_repeat_span(playback, repeat_span_frames)?;
+        if additional_plays == 0 {
+            return Err(Error::Invalid(
+                "An explicit repeat span requires multiple plays".into(),
+            ));
+        }
+        let mut cursor = Self::new(slice, playback, available_frames, rate, 0, 0.0)?;
+        cursor.repeat_span_frames = Some(repeat_span_frames);
+        cursor.state.plays_remaining = additional_plays;
+        cursor.end_hold = end_hold;
+        Ok(cursor)
+    }
+
     #[inline]
     pub fn rate(&self) -> f64 {
         self.rate
@@ -221,6 +248,7 @@ impl Cursor {
                 || at < 0
                 || at > frame
                 || state.exhausted.is_some()
+                || state.plays_remaining != 0
                 || state.index != self.end_hold_entry() + self.state.direction
                 || state.position != 0.0
                 || state.error != 0.0
@@ -228,15 +256,21 @@ impl Cursor {
         if frame < 0
             || state.end_fade_at.is_some_and(|at| at < 0 || at > frame)
             || invalid_terminal
-            || (self.end_hold
+            || ((self.end_hold || self.repeat_span_frames.is_some())
                 && (state.direction != self.state.direction
                     || state.end_fade_at.is_some()
-                    || state.plays_remaining != 0
                     || state.repeats_remaining.is_some()))
+            || (self.end_hold && self.repeat_span_frames.is_none() && state.plays_remaining != 0)
             || (state.looping && loop_.is_none())
             || (state.overlap && !valid_overlap)
             || ![-1, 1].contains(&state.direction)
             || (state.exhausted.is_none() && !(start - 1..=end).contains(&state.index))
+            || (state.exhausted.is_none()
+                && state.plays_remaining > 0
+                && self.repeat_span_frames.is_some_and(|span| {
+                    let phase = self.state.direction * (state.index - self.directional_start());
+                    !(0..=span).contains(&phase)
+                }))
             || !(0.0..self.rate).contains(&state.position)
             || !state.error.is_finite()
             || (state.plays_remaining > 0 && loop_.is_some())
@@ -269,6 +303,11 @@ impl Cursor {
 
     /// Apply a native-frame start offset and mark exhaustion when it leaves the slice.
     pub fn offset_start(&mut self, offset: i64, frame: i64) -> Result<bool, Error> {
+        if self.repeat_span_frames.is_some() && offset != 0 {
+            return Err(Error::Invalid(
+                "An explicit repeat span requires no onset offsets".into(),
+            ));
+        }
         self.state.index = self
             .state
             .index
@@ -288,7 +327,7 @@ impl Cursor {
         if self.state.position != 0.0 {
             self.state.index += self.state.direction;
             self.state.position = 0.0;
-            if !self.end_hold {
+            if !self.end_hold && self.pending_repeat_span().is_none() {
                 self.settle(frame);
             }
         }
@@ -419,6 +458,15 @@ impl Cursor {
     }
 
     fn remaining(&self) -> Option<f64> {
+        if let Some(span) = self.repeat_span_frames {
+            let length = self.selection.1 - self.selection.0;
+            let final_distance = if self.end_hold { length - 2 } else { length };
+            let phase = self.state.direction * (self.state.index - self.directional_start());
+            return self.state.terminal_at.is_none().then(|| {
+                span as f64 * self.state.plays_remaining as f64 + (final_distance - phase) as f64
+                    - self.state.position / self.rate
+            });
+        }
         if self.end_hold {
             return self.state.terminal_at.is_none().then(|| {
                 (self.state.direction * (self.end_hold_entry() - self.state.index)) as f64
@@ -509,6 +557,17 @@ impl Cursor {
     pub fn settle(&mut self, frame: i64) {
         if self.state.exhausted.is_some() || self.state.terminal_at.is_some() {
             return;
+        }
+        if let Some(span) = self.pending_repeat_span() {
+            let start = self.directional_start();
+            if self.state.direction * (self.state.index - start) < span {
+                return;
+            }
+            self.state.index -= self.state.direction * span;
+            self.state.plays_remaining -= 1;
+            if self.state.plays_remaining > 0 {
+                return;
+            }
         }
         if self.end_hold {
             let entry = self.end_hold_entry();
@@ -604,6 +663,9 @@ impl Cursor {
     }
 
     fn boundary(&self) -> (i64, u64) {
+        if let Some(span) = self.pending_repeat_span() {
+            return (self.directional_start() + self.state.direction * span, 0);
+        }
         if self.end_hold {
             return (self.end_hold_entry(), 0);
         }
@@ -661,6 +723,7 @@ impl Cursor {
         if self.state.exhausted.is_some() || self.state.terminal_at.is_some() {
             return Ok(());
         }
+        self.validate_repeat_step(step)?;
         let increment = step - self.state.error;
         let total = self.state.position + increment;
         if step < 0.0 || !total.is_finite() {
@@ -690,7 +753,7 @@ impl Cursor {
             || self.state.plays_remaining > 0)
             .then_some(count as u128);
         while finite_count.map_or(count > consumed, |c| c > 0) {
-            if self.state.plays_remaining > 0 {
+            if self.state.plays_remaining > 0 && self.repeat_span_frames.is_none() {
                 let length = (self.selection.1 - self.selection.0) as u128;
                 let period = if self.selection.2 {
                     2 * length - 1
@@ -736,6 +799,7 @@ impl Cursor {
             if finite_count.map_or(count > consumed, |c| c > 0)
                 || self.state.position != 0.0
                 || self.end_hold
+                || self.pending_repeat_span().is_some()
             {
                 self.settle(frame);
                 if self.state.exhausted.is_some() || self.state.terminal_at.is_some() {
@@ -754,6 +818,31 @@ impl Cursor {
         }
     }
 
+    fn directional_start(&self) -> i64 {
+        if self.state.direction == 1 {
+            self.selection.0
+        } else {
+            self.selection.1 - 1
+        }
+    }
+
+    fn pending_repeat_span(&self) -> Option<i64> {
+        self.repeat_span_frames
+            .filter(|_| self.state.plays_remaining > 0)
+    }
+
+    fn validate_repeat_step(&self, step: f64) -> Result<(), Error> {
+        if self
+            .pending_repeat_span()
+            .is_some_and(|span| step / self.rate > span as f64)
+        {
+            return Err(Error::Invalid(
+                "One output tick cannot advance farther than the explicit repeat span".into(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Advance across a release strictly inside the frame.
     pub fn advance_with_release(
         &mut self,
@@ -761,6 +850,7 @@ impl Cursor {
         fraction: Rational,
         next_frame: i64,
     ) -> Result<(), Error> {
+        self.validate_repeat_step(step)?;
         let (before, after) = split_step(step, fraction)?;
         self.advance(before, next_frame)?;
         if self.state.exhausted.is_none() {

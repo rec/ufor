@@ -224,6 +224,7 @@ pub struct SlotPlayback {
     direction: Option<Direction>,
     mode: Option<PlaybackMode>,
     additional_plays: Option<u64>,
+    repeat_span_frames: Option<i64>,
     start_delay: Rational,
     end_fade_seconds: f64,
     end_hold_release_time_constant_seconds: Option<f64>,
@@ -235,6 +236,7 @@ impl Default for SlotPlayback {
             direction: None,
             mode: None,
             additional_plays: None,
+            repeat_span_frames: None,
             start_delay: 0.into(),
             end_fade_seconds: 0.0,
             end_hold_release_time_constant_seconds: None,
@@ -249,6 +251,7 @@ impl Serialize for SlotPlayback {
             2 + usize::from(self.direction.is_some())
                 + usize::from(self.mode.is_some())
                 + usize::from(self.additional_plays.is_some())
+                + usize::from(self.repeat_span_frames.is_some())
                 + usize::from(self.end_hold_release_time_constant_seconds.is_some()),
         )?;
         if let Some(direction) = self.direction {
@@ -264,6 +267,9 @@ impl Serialize for SlotPlayback {
             }
         }
         fields.serialize_field("start_delay_seconds", &format!("{} s", self.start_delay))?;
+        if let Some(span) = self.repeat_span_frames {
+            fields.serialize_field("repeat_span_frames", &span)?;
+        }
         fields.serialize_field("end_fade_seconds", &self.end_fade_seconds)?;
         if let Some(time_constant) = self.end_hold_release_time_constant_seconds {
             fields.serialize_field("end_hold_release_time_constant_seconds", &time_constant)?;
@@ -276,6 +282,7 @@ impl Serialize for SlotPlayback {
 pub struct ResolvedSlotPlayback {
     pub playback: Playback,
     pub additional_plays: u64,
+    pub repeat_span_frames: Option<i64>,
     start_delay: Rational,
     pub end_fade_seconds: f64,
     pub end_hold_release_time_constant_seconds: Option<f64>,
@@ -299,10 +306,19 @@ impl SlotPlayback {
             direction: self.direction.unwrap_or(defaults.direction),
             mode: self.mode.unwrap_or(defaults.mode),
         };
-        if self.additional_plays.is_some() && playback.mode != PlaybackMode::OneShot {
+        if self.additional_plays.is_some()
+            && playback.mode != PlaybackMode::OneShot
+            && self.repeat_span_frames.is_none()
+        {
             return Err(invalid("play_count requires one_shot"));
         }
-        if self.end_hold_release_time_constant_seconds.is_some()
+        if self.repeat_span_frames.is_some() && playback.direction == Direction::Mirror {
+            return Err(invalid(
+                "An explicit repeat span requires directional playback",
+            ));
+        }
+        if self.repeat_span_frames.is_none()
+            && self.end_hold_release_time_constant_seconds.is_some()
             && (playback.mode != PlaybackMode::OneShot || playback.direction == Direction::Mirror)
         {
             return Err(invalid(
@@ -312,6 +328,7 @@ impl SlotPlayback {
         Ok(ResolvedSlotPlayback {
             playback,
             additional_plays: self.additional_plays.unwrap_or(0),
+            repeat_span_frames: self.repeat_span_frames,
             start_delay: self.start_delay,
             end_fade_seconds: self.end_fade_seconds,
             end_hold_release_time_constant_seconds: self.end_hold_release_time_constant_seconds,
@@ -344,6 +361,8 @@ struct SlotDefinition<'a> {
     mode: Option<PlaybackMode>,
     #[serde(default, borrow)]
     play_count: Option<&'a RawValue>,
+    #[serde(default)]
+    repeat_span_frames: Option<i64>,
     #[serde(default, borrow)]
     start_delay_seconds: Option<&'a RawValue>,
     #[serde(default, deserialize_with = "seconds")]
@@ -389,12 +408,25 @@ impl TryFrom<SlotDefinition<'_>> for SlotPlayback {
                 "sample start delay and end fade must be nonnegative",
             ));
         }
-        if let Some(time_constant) = value.end_hold_release_time_constant_seconds {
-            if !time_constant.is_finite() || time_constant <= 0.0 {
+        if value
+            .end_hold_release_time_constant_seconds
+            .is_some_and(|time_constant| !time_constant.is_finite() || time_constant <= 0.0)
+        {
+            return Err(invalid(
+                "Held sample end requires a finite positive release time constant",
+            ));
+        }
+        if let Some(span) = value.repeat_span_frames {
+            if span <= 0
+                || additional_plays.is_none_or(|plays| plays == 0)
+                || value.direction == Some(Direction::Mirror)
+                || value.end_fade_seconds > 0.0
+            {
                 return Err(invalid(
-                    "Held sample end requires a finite positive release time constant",
+                    "An explicit repeat span requires multiple directional plays without end fade",
                 ));
             }
+        } else if value.end_hold_release_time_constant_seconds.is_some() {
             if value.end_fade_seconds > 0.0
                 || additional_plays.is_some_and(|plays| plays > 0)
                 || value.mode == Some(PlaybackMode::WhileHeld)
@@ -409,6 +441,7 @@ impl TryFrom<SlotDefinition<'_>> for SlotPlayback {
             direction: value.direction,
             mode: value.mode,
             additional_plays,
+            repeat_span_frames: value.repeat_span_frames,
             start_delay,
             end_fade_seconds: value.end_fade_seconds,
             end_hold_release_time_constant_seconds: value.end_hold_release_time_constant_seconds,
@@ -421,6 +454,18 @@ impl TryFrom<SlotDefinition<'_>> for SlotPlayback {
 pub struct Slice(SliceDefinition);
 
 impl Slice {
+    pub(super) fn validate_repeat_span(&self, playback: Playback, span: i64) -> Result<(), Error> {
+        if span <= 0
+            || span >= self.end_frame() - self.start_frame()
+            || playback.direction == Direction::Mirror
+            || self.loop_settings().is_some()
+        {
+            return Err(invalid(
+                "An explicit repeat span requires a shorter directional slice span without loops",
+            ));
+        }
+        Ok(())
+    }
     pub(super) fn validate_end_hold(&self, playback: Playback) -> Result<(), Error> {
         if playback.mode != PlaybackMode::OneShot
             || playback.direction == Direction::Mirror

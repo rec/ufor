@@ -38,6 +38,23 @@
       {"mode": "while_held"}
     ]
   },
+  "repeat_span": {
+    "slice": {"name": "section", "asset": "clip", "start_frame": 2, "end_frame": 8},
+    "slot_playback": {"mode": "while_held", "play_count": 3, "repeat_span_frames": 3},
+    "source": [0, 10, 20, 40, 80, 160, 320, 640, 1280],
+    "cases": [
+      {"direction": "forward", "before": 120, "restarted": 25, "final": 280, "held": 640},
+      {"direction": "backward", "before": 120, "restarted": 560, "final": 50, "held": 20}
+    ],
+    "rejected_settings": [
+      {"play_count": null},
+      {"play_count": 1},
+      {"repeat_span_frames": 0},
+      {"repeat_span_frames": -1},
+      {"end_fade_seconds": 0.01},
+      {"direction": "mirror"}
+    ]
+  },
   "rejected_loops": [
     {"start_frame": 4, "end_frame": 5},
     {"start_frame": 4, "end_frame": 12, "crossfade_frames": 4},

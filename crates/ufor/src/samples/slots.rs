@@ -248,15 +248,22 @@ impl PreparedSlots {
                     "release/sustain/control slots require one_shot playback",
                 ));
             }
-            // Asset inventory checks that the authored slice fits the decoded asset.
-            slice.validate_playback(
-                traversal.playback,
-                slice.end_frame(),
-                traversal.additional_plays,
-            )?;
             let end_hold = traversal.end_hold_release_time_constant_seconds.is_some();
-            if end_hold {
-                slice.validate_end_hold(traversal.playback)?;
+            if let Some(span) = traversal.repeat_span_frames {
+                slice.validate_repeat_span(traversal.playback, span)?;
+                if slot.alignment_frames != 0 || slot.variation.offset_frames != 0 {
+                    return Err(invalid("An explicit repeat span requires no onset offsets"));
+                }
+            } else {
+                // Asset inventory checks that the authored slice fits the decoded asset.
+                slice.validate_playback(
+                    traversal.playback,
+                    slice.end_frame(),
+                    traversal.additional_plays,
+                )?;
+                if end_hold {
+                    slice.validate_end_hold(traversal.playback)?;
+                }
             }
             let group = slot
                 .group
