@@ -1,8 +1,11 @@
 use serde::Deserialize;
 use serde_json::Value;
 use ufor::codec::{Format, curve_text, parse_curve, parse_generator};
+use ufor::control::tempo::TempoMap;
 use ufor::envelfo::{Body, PreparationLimits};
-use ufor::envelope::{FrameAnchor, curve_progress, frame_spans, modulation_frame_spans};
+use ufor::envelope::{
+    FrameAnchor, ResolvedPhase, curve_progress, frame_spans, modulation_frame_spans,
+};
 use ufor::number::Rational;
 use ufor::quantity::exact;
 
@@ -187,4 +190,52 @@ fn reverse_spans_keep_exact_boundaries_and_zero_duration_jumps() {
         })
         .collect();
     assert_eq!(samples, [0.0, 0.875, 0.75, 0.3125, 0.125, 0.125, 0.125]);
+}
+
+#[test]
+fn beat_samples_respect_subframe_clock_changes_and_exact_segment_boundaries() {
+    let generator = parse_generator(
+        r#"{"kind":"envelope","clock":"beats","segments":[{"duration":"0 beats","to":0.25},{"duration":"1 beat","to":0.5},{"duration":"0 beats","to":0.75},{"duration":"1 beat","to":1}]}"#,
+        Format::Json,
+        PreparationLimits::default(),
+    ).unwrap();
+    let Body::Envelope(envelope) = generator.body() else {
+        panic!("expected Envelope");
+    };
+    let tempo = TempoMap::decode(
+        serde_json::json!({"points": [
+            {"at_seconds": 0, "beat": 0, "bpm": 120},
+            {"at_seconds": "1/8", "beat": 4, "bpm": 60, "running": false},
+            {"at_seconds": "5/8", "beat": 8, "bpm": 120}
+        ]}),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let phase = ResolvedPhase::new(0.0, envelope.segments(), false).unwrap();
+    let anchor = FrameAnchor {
+        at: 0.into(),
+        coordinate: 0.into(),
+        rate: Rational::new(1, 2).unwrap(),
+    };
+    assert_eq!(
+        phase.beat_samples(anchor, &tempo, 0, 5, 4).unwrap(),
+        [0.25, 0.3125, 0.3125, 0.375, 0.75]
+    );
+    let reverse = FrameAnchor {
+        coordinate: Rational::new(1, 2).unwrap(),
+        rate: Rational::new(-1, 2).unwrap(),
+        ..anchor
+    };
+    assert_eq!(
+        phase.beat_samples(reverse, &tempo, 0, 5, 4).unwrap(),
+        [0.75, 0.4375, 0.4375, 0.375, 0.25]
+    );
+    let paused = FrameAnchor {
+        rate: 0.into(),
+        ..reverse
+    };
+    assert_eq!(
+        phase.beat_samples(paused, &tempo, 1, 3, 4).unwrap(),
+        [0.75; 3]
+    );
 }

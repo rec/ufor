@@ -43,6 +43,9 @@ earlier spans, including terminal silence when requested.
 from an exact playback anchor and the materialized phase.
 `envelope::modulation_frame_spans` holds the initial level before the first segment and the
 final level after the last segment, including after a release.
+`envelope::ResolvedPhase::beat_samples` evaluates an active one-shot envelope
+on the exact host beat clock. It observes stops and subframe tempo changes,
+and the elapsed driver ignores transport seeks.
 
 `envelfo::lfo_block::sample` evaluates forward seconds-clock LFO blocks from
 an exact event anchor. It resolves duty and activation boundaries before
