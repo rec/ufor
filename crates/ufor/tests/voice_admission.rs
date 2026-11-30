@@ -15,6 +15,10 @@ fn shared_voice_declarations_validate_in_standalone_and_batch_inputs() {
         } else {
             let choke = choke.unwrap();
             assert_eq!(json!(choke.fade_seconds()), case["fade_seconds"]);
+            assert_eq!(
+                json!(choke.release_time_constant_seconds()),
+                case["release_time_constant_seconds"]
+            );
             let text = toml::to_string(&choke).unwrap();
             assert_eq!(codec::parse_choke(&text, Format::Toml).unwrap(), choke);
         }
@@ -53,6 +57,14 @@ fn admission_applies_chokes_pools_and_global_limit_in_order() {
         .map(|r| json!([r.voice_id, r.cause, r.action, r.fade_seconds]))
         .collect();
     assert_eq!(json!(observed), data["retirements"]);
+    let constants: serde_json::Map<_, _> = actions
+        .iter()
+        .filter_map(|r| {
+            r.release_time_constant_seconds
+                .map(|v| (r.voice_id.as_str().to_owned(), json!(v)))
+        })
+        .collect();
+    assert_eq!(json!(constants), data["choke_release_constants"]);
 
     batch["pool_counts"]["a"] = json!(2);
     let error = codec::parse_voice_admission(&batch.to_string(), Format::Json)

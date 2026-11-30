@@ -11,13 +11,17 @@
       {"voice_id": "a-key", "part": "left", "template": "a", "key": 60, "trigger_id": null},
       {"voice_id": "z-old", "part": "left", "template": "z", "key": 65, "trigger_id": null},
       {"voice_id": "a-old", "part": "left", "template": "a", "key": 65, "trigger_id": null},
-      {"voice_id": "stop", "part": "left", "template": "unpooled", "key": 57, "trigger_id": null, "choke_group": "fast"}
+      {"voice_id": "stop", "part": "left", "template": "unpooled", "key": 57, "trigger_id": null, "choke_group": "fast"},
+      {"voice_id": "timed", "part": "left", "template": "unpooled", "key": 56, "trigger_id": null, "choke_group": "timed"}
     ],
     "chokes": [
-      {"group": "fast", "mode": "release"},
+      {"group": "fast", "mode": "release", "release_time_constant_seconds": 0.2},
       {"group": "slow", "mode": "fade", "fade_seconds": 0.25},
       {"group": "fast", "mode": "immediate"},
-      {"group": "slow", "mode": "fade", "fade_seconds": "125 ms"}
+      {"group": "slow", "mode": "fade", "fade_seconds": "125 ms"},
+      {"group": "timed", "mode": "release"},
+      {"group": "timed", "mode": "release", "release_time_constant_seconds": "125 ms"},
+      {"group": "timed", "mode": "release", "release_time_constant_seconds": 0.25}
     ],
     "count": 3,
     "policy": {"maximum_voices": 3, "same_key": "release"},
@@ -31,15 +35,23 @@
   "retirements": [
     ["fade", "choke", "fade", 0.125],
     ["stop", "choke", "stop", null],
+    ["timed", "choke", "release", null],
     ["a-key", "same_key", "release", null],
     ["a-old", "voice_limit", "stop", null],
     ["z-key", "same_key", "stop", null],
     ["other-old", "voice_limit", "release", null],
     ["z-old", "voice_limit", "release", null]
   ],
+  "choke_release_constants": {"timed": 0.125},
   "chokes": [
     {"input":{"group":"fast","mode":"immediate"},"fade_seconds":null},
     {"input":{"group":"fast","mode":"release","fade_seconds":null},"fade_seconds":null},
+    {"input":{"group":"timed","mode":"release","release_time_constant_seconds":"125 ms"},"fade_seconds":null,"release_time_constant_seconds":0.125},
+    {"input":{"group":"timed","mode":"release","release_time_constant_seconds":0},"fade_seconds":null,"release_time_constant_seconds":0.0},
+    {"input":{"group":"timed","mode":"release","release_time_constant_seconds":-1},"invalid":true},
+    {"input":{"group":"timed","mode":"release","release_time_constant_seconds":"1 Hz"},"invalid":true},
+    {"input":{"group":"timed","mode":"release","release_time_constant_seconds":"inf s"},"invalid":true},
+    {"input":{"group":"timed","mode":"immediate","release_time_constant_seconds":0.125},"invalid":true},
     {"input":{"group":"slow","mode":"fade","fade_seconds":"125 ms"},"fade_seconds":0.125},
     {"input":{"group":"slow","mode":"fade"},"invalid":true},
     {"input":{"group":"slow","mode":"fade","fade_seconds":"0 s"},"invalid":true},

@@ -80,6 +80,8 @@ pub enum Action<'a> {
         cause: voice_admission::Cause,
         action: voice_admission::Action,
         fade_seconds: Option<f64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        release_time_constant_seconds: Option<f64>,
     },
     Control {
         control: Identifier,
@@ -462,6 +464,7 @@ impl<'a> State<'a> {
                         cause: retirement.cause,
                         action: retirement.action,
                         fade_seconds: retirement.fade_seconds,
+                        release_time_constant_seconds: retirement.release_time_constant_seconds,
                     },
                 );
             }
@@ -697,6 +700,7 @@ impl<'a> State<'a> {
                     cause: voice_admission::Cause::LogicalRelease,
                     action: voice_admission::Action::Release,
                     fade_seconds: None,
+                    release_time_constant_seconds: None,
                 },
             );
         }

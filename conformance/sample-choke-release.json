@@ -1,0 +1,26 @@
+{
+  "instrument": {
+    "settings": {},
+    "slices": [{"name": "sample", "asset": "sample", "end_frame": 48000}],
+    "groups": [{"name": "captured", "envelope": {
+      "segments": [{"duration": "0 s", "to": 1}],
+      "release": [{"kind": "exponential_approach", "asymptote": 0, "time_constant": "1/6 s", "threshold": 0.01, "transition_to": 0, "transition_seconds": "1 ms"}]
+    }}],
+    "slots": [
+      {"name": "victim", "group": "captured", "slice": "sample", "choke_group": "hat",
+       "mapping": {"lowest_key": 60, "highest_key": 60, "reference_pitch_hz": 261.625565},
+       "channels": [{"input": "mono", "output": "mono", "gain": 1}]},
+      {"name": "choker", "slice": "sample", "chokes": [{"group": "hat", "mode": "release", "release_time_constant_seconds": "25 ms"}],
+       "mapping": {"lowest_key": 61, "highest_key": 61, "reference_pitch_hz": 277.182631},
+       "channels": [{"input": "mono", "output": "mono", "gain": 1}]}
+    ]
+  },
+  "events": [
+    {"kind": "trigger", "tick": 0, "ordinal": 0, "part": "main", "trigger_id": "victim", "key": 60},
+    {"kind": "trigger", "tick": 1, "ordinal": 1, "part": "other", "trigger_id": "victim", "key": 60},
+    {"kind": "trigger", "tick": 2, "ordinal": 2, "part": "main", "trigger_id": "first-choke", "key": 61},
+    {"kind": "trigger", "tick": 2, "ordinal": 3, "part": "main", "trigger_id": "second-choke", "key": 61}
+  ],
+  "retirement": {"kind": "voice_retirement", "voice_id": "voice-0", "tick": 2, "ordinal": 2,
+    "cause": "choke", "action": "release", "fade_seconds": null, "release_time_constant_seconds": 0.025}
+}

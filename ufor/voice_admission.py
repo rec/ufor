@@ -46,10 +46,19 @@ def plan_retirements(batch: VoiceAdmission) -> list[VoiceRetirement]:
             continue
         modes = {c.mode for c in rules}
         fade = None
+        release_time_constant = None
         if enums.ChokeMode.immediate in modes:
             action = 'stop'
         elif modes == {enums.ChokeMode.release}:
             action = 'release'
+            release_time_constant = min(
+                (
+                    c.release_time_constant_seconds
+                    for c in rules
+                    if c.release_time_constant_seconds is not None
+                ),
+                default=None,
+            )
         elif modes == {enums.ChokeMode.fade}:
             action = 'fade'
             fade = min(c.fade_seconds for c in rules if c.fade_seconds is not None)
@@ -65,6 +74,7 @@ def plan_retirements(batch: VoiceAdmission) -> list[VoiceRetirement]:
                 cause=RetirementCause.choke,
                 action=action,
                 fade_seconds=fade,
+                release_time_constant_seconds=release_time_constant,
             )
         )
         voices.remove(voice)

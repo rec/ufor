@@ -4,6 +4,30 @@ use ufor::events::PerformanceEvent;
 use ufor::samples::{slots::PreparedSlots, trace};
 
 #[test]
+fn sample_trace_carries_the_captured_choke_release_override() {
+    let mut case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/sample-choke-release.json"
+    ))
+    .unwrap();
+    let result = run(&case);
+    let retirements: Vec<_> = result["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|action| action["kind"] == "voice_retirement")
+        .collect();
+    assert_eq!(retirements, [&case["retirement"]]);
+
+    case["instrument"]["groups"][0]["envelope"]["release"] = json!([{"duration":"1 s","to":0}]);
+    let error = PreparedSlots::from_json(
+        &case["instrument"].to_string(),
+        PreparationLimits::default(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("captured exponential release"));
+}
+
+#[test]
 fn sample_trace_preserves_control_scope_admission_and_selection_history() {
     for fixture in [
         include_str!("../../../conformance/note-conditions.json"),

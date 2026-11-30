@@ -58,6 +58,8 @@ pub struct Choke {
     group: Identifier,
     mode: ChokeMode,
     fade_seconds: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release_time_constant_seconds: Option<f64>,
 }
 
 impl Choke {
@@ -75,7 +77,16 @@ impl Choke {
             group,
             mode,
             fade_seconds,
+            release_time_constant_seconds: None,
         })
+    }
+
+    pub fn with_release_time_constant(mut self, seconds: f64) -> Result<Self, Error> {
+        if self.mode != ChokeMode::Release || !seconds.is_finite() || seconds < 0.0 {
+            return Err(Error::Invalid("invalid choke release time constant".into()));
+        }
+        self.release_time_constant_seconds = Some(seconds);
+        Ok(self)
     }
 
     pub fn group(&self) -> &Identifier {
@@ -89,6 +100,10 @@ impl Choke {
     pub fn fade_seconds(&self) -> Option<f64> {
         self.fade_seconds
     }
+
+    pub fn release_time_constant_seconds(&self) -> Option<f64> {
+        self.release_time_constant_seconds
+    }
 }
 
 #[derive(Deserialize)]
@@ -101,13 +116,22 @@ struct ChokeDefinition {
         deserialize_with = "crate::quantity::deserialize_optional_seconds"
     )]
     fade_seconds: Option<f64>,
+    #[serde(
+        default,
+        deserialize_with = "crate::quantity::deserialize_optional_seconds"
+    )]
+    release_time_constant_seconds: Option<f64>,
 }
 
 impl TryFrom<ChokeDefinition> for Choke {
     type Error = Error;
 
     fn try_from(value: ChokeDefinition) -> Result<Self, Error> {
-        Self::new(value.group, value.mode, value.fade_seconds)
+        let choke = Self::new(value.group, value.mode, value.fade_seconds)?;
+        match value.release_time_constant_seconds {
+            Some(seconds) => choke.with_release_time_constant(seconds),
+            None => Ok(choke),
+        }
     }
 }
 
@@ -179,6 +203,8 @@ pub struct Retirement {
     pub cause: Cause,
     pub action: Action,
     pub fade_seconds: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_time_constant_seconds: Option<f64>,
 }
 
 impl Admission {
@@ -243,6 +269,7 @@ impl Admission {
             let mut release = false;
             let mut immediate = false;
             let mut fade: Option<f64> = None;
+            let mut release_time_constant: Option<f64> = None;
             for rule in self
                 .chokes
                 .iter()
@@ -250,7 +277,15 @@ impl Admission {
             {
                 match rule.mode {
                     ChokeMode::Immediate => immediate = true,
-                    ChokeMode::Release => release = true,
+                    ChokeMode::Release => {
+                        release = true;
+                        if let Some(seconds) = rule.release_time_constant_seconds {
+                            release_time_constant = Some(
+                                release_time_constant
+                                    .map_or(seconds, |minimum| minimum.min(seconds)),
+                            );
+                        }
+                    }
                     ChokeMode::Fade => {
                         let seconds = rule.fade_seconds.expect("validated fade duration");
                         fade = Some(fade.map_or(seconds, |minimum| minimum.min(seconds)));
@@ -258,10 +293,16 @@ impl Admission {
                 }
             }
             match (immediate, release, fade) {
-                (true, _, _) => plan.retire(voice, Cause::Choke, Action::Stop, None),
-                (false, true, None) => plan.retire(voice, Cause::Choke, Action::Release, None),
+                (true, _, _) => plan.retire(voice, Cause::Choke, Action::Stop, None, None),
+                (false, true, None) => plan.retire(
+                    voice,
+                    Cause::Choke,
+                    Action::Release,
+                    None,
+                    release_time_constant,
+                ),
                 (false, false, Some(seconds)) => {
-                    plan.retire(voice, Cause::Choke, Action::Fade, Some(seconds));
+                    plan.retire(voice, Cause::Choke, Action::Fade, Some(seconds), None);
                 }
                 (false, true, Some(_)) => {
                     return Err(Error::Invalid(
@@ -366,7 +407,7 @@ impl Plan<'_> {
                     .collect();
                 scoped.retain(|v| !siblings.iter().any(|s| s.voice_id == v.voice_id));
                 for voice in siblings {
-                    self.retire(voice, Cause::SameKey, Action::Release, None);
+                    self.retire(voice, Cause::SameKey, Action::Release, None, None);
                 }
             }
         }
@@ -424,7 +465,7 @@ impl Plan<'_> {
             SameKey::Stack | SameKey::Replace => Action::Stop,
         };
         for &(voice, _) in scoped.iter().filter(|(_, matches)| *matches) {
-            self.retire(voice, Cause::SameKey, same_key_action, None);
+            self.retire(voice, Cause::SameKey, same_key_action, None, None);
         }
         let survivors = scoped.into_iter().filter(|(_, matches)| !matches);
         let overflow = (survivors.clone().count() as u64).saturating_sub(capacity);
@@ -433,7 +474,7 @@ impl Plan<'_> {
             Overflow::ReplaceOldest => Action::Stop,
         };
         for (voice, _) in survivors.take(overflow as usize) {
-            self.retire(voice, Cause::VoiceLimit, overflow_action, None);
+            self.retire(voice, Cause::VoiceLimit, overflow_action, None, None);
         }
         Ok(())
     }
@@ -444,6 +485,7 @@ impl Plan<'_> {
         cause: Cause,
         action: Action,
         fade_seconds: Option<f64>,
+        release_time_constant_seconds: Option<f64>,
     ) {
         self.remaining.retain(|v| v.voice_id != voice.voice_id);
         self.actions.push(Retirement {
@@ -454,6 +496,7 @@ impl Plan<'_> {
             cause,
             action,
             fade_seconds,
+            release_time_constant_seconds,
         });
     }
 }
