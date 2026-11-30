@@ -8,7 +8,8 @@ use super::slots::PreparedSlots;
 use super::source::{GeneratedSource, PreparedSource};
 use super::variation::{DrawEvent, ResolvedVariation};
 use super::window::SourceWindow;
-use crate::control::schedule::{EventCoordinate, schedule_coordinates};
+use crate::control::schedule::{EventCoordinate, quantized_tick, schedule_coordinates};
+use crate::control::tempo::TempoMap;
 use crate::error::Error;
 use crate::events::{
     self, ControlScope, EnvelopeCommand, EnvelopeTarget, LfoCommand, PerformanceEvent,
@@ -170,6 +171,29 @@ pub fn prepare<'a>(
     events: &[PerformanceEvent],
     seed: u64,
 ) -> Result<SampleTrace<'a>, Error> {
+    prepare_impl(slots, events, seed, None)
+}
+
+/// Resolve authored sampler onset grids on a predeclared host transport.
+pub fn prepare_with_clock<'a>(
+    slots: &'a PreparedSlots,
+    events: &[PerformanceEvent],
+    seed: u64,
+    tempo_map: &TempoMap,
+    sample_rate: i64,
+) -> Result<SampleTrace<'a>, Error> {
+    if sample_rate <= 0 {
+        return Err(Error::Invalid("sample rate must be positive".into()));
+    }
+    prepare_impl(slots, events, seed, Some((tempo_map, sample_rate)))
+}
+
+fn prepare_impl<'a>(
+    slots: &'a PreparedSlots,
+    events: &[PerformanceEvent],
+    seed: u64,
+    clock: Option<(&TempoMap, i64)>,
+) -> Result<SampleTrace<'a>, Error> {
     let selection = SelectionState::new(slots, seed)?;
     let coordinates: Vec<_> = events
         .iter()
@@ -180,6 +204,15 @@ pub fn prepare<'a>(
         })
         .collect();
     let ordered = schedule_coordinates(&coordinates, None)?;
+    let has_grid = slots
+        .trace_slots
+        .values()
+        .any(|slot| slot.onset_grid.is_some());
+    if has_grid && clock.is_none() {
+        return Err(Error::Invalid(
+            "Sampler onset grids require a host tempo map and sample rate".into(),
+        ));
+    }
     let mut state = State {
         slots,
         seed,
@@ -190,6 +223,16 @@ pub fn prepare<'a>(
         latest_key_velocities: BTreeMap::new(),
         sustain: BTreeMap::new(),
         next_voice: 0,
+        clock: clock.filter(|_| has_grid),
+        pending: BTreeMap::new(),
+        occupied: if has_grid {
+            ordered
+                .iter()
+                .map(|event| (event.tick, event.ordinal))
+                .collect()
+        } else {
+            BTreeMap::new()
+        },
         pool_by_template: slots
             .trace_slots
             .iter()
@@ -205,6 +248,7 @@ pub fn prepare<'a>(
     };
     for coordinate in &ordered {
         let event = &events[coordinate.index];
+        state.flush_pending(Some(event.tick))?;
         event.payload.validate_controls(slots.controls())?;
         if matches!(event.payload.action(), events::Action::LfoChange { name, .. } if slots.is_modulated_lfo(name))
         {
@@ -214,9 +258,13 @@ pub fn prepare<'a>(
         }
         state.apply(event)?;
     }
-    let (tick, ordinal) = ordered
+    state.flush_pending(None)?;
+    let position = ordered
         .last()
         .map_or((0, 0), |event| (event.tick, event.ordinal));
+    let (tick, ordinal) = state.actions.last().map_or(position, |action| {
+        position.max((action.tick, action.ordinal))
+    });
     Ok(SampleTrace {
         seed,
         actions: state.actions,
@@ -232,7 +280,7 @@ pub fn prepare<'a>(
     })
 }
 
-struct State<'a> {
+struct State<'a, 'clock> {
     slots: &'a PreparedSlots,
     seed: u64,
     selection: SelectionState<'a>,
@@ -242,8 +290,16 @@ struct State<'a> {
     latest_key_velocities: BTreeMap<Identifier, BTreeMap<i64, f64>>,
     sustain: BTreeMap<Identifier, bool>,
     next_voice: u64,
+    clock: Option<(&'clock TempoMap, i64)>,
+    pending: BTreeMap<(i64, i64, u64), PendingOnset>,
+    occupied: BTreeMap<i64, u64>,
     pool_by_template: BTreeMap<Identifier, Option<Identifier>>,
     requires_admission: bool,
+}
+
+struct PendingOnset {
+    event: PerformanceEvent,
+    slots: Vec<Identifier>,
 }
 
 struct Onset<'a> {
@@ -266,7 +322,7 @@ impl<'a> From<&'a ActiveTrigger> for Onset<'a> {
     }
 }
 
-impl<'a> State<'a> {
+impl<'a> State<'a, '_> {
     fn apply(&mut self, event: &PerformanceEvent) -> Result<(), Error> {
         match event.payload.action() {
             events::Action::Trigger {
@@ -322,7 +378,7 @@ impl<'a> State<'a> {
                     physically_released: false,
                     logical_released: false,
                 };
-                self.start_slots(event, (&trigger).into(), Trigger::Start, &selected)?;
+                self.queue_onset(event, (&trigger).into(), &selected)?;
                 if self.slots.release_velocity_from_latest_key && !consumes {
                     self.latest_key_velocities
                         .entry(part.clone())
@@ -333,6 +389,11 @@ impl<'a> State<'a> {
                 self.selection.finish_onset(part, *key);
             }
             events::Action::Release { part, trigger_id } => {
+                self.pending.retain(|_, pending| {
+                    !matches!(pending.event.payload.action(), events::Action::Trigger {
+                        part: p, trigger_id: t, ..
+                    } if p == part && t == trigger_id)
+                });
                 self.key_release(event, part, trigger_id)?
             }
             events::Action::KeyPressure { part, key, value } => {
@@ -433,11 +494,98 @@ impl<'a> State<'a> {
     }
 
     fn push(&mut self, event: &PerformanceEvent, action: Action<'a>) {
+        self.push_at((event.tick, event.ordinal), action);
+    }
+
+    fn push_at(&mut self, (tick, ordinal): (i64, u64), action: Action<'a>) {
         self.actions.push(TraceAction {
-            tick: event.tick,
-            ordinal: event.ordinal,
+            tick,
+            ordinal,
             action,
         });
+    }
+
+    fn queue_onset(
+        &mut self,
+        event: &PerformanceEvent,
+        onset: Onset<'_>,
+        selected: &[Identifier],
+    ) -> Result<(), Error> {
+        let Some((tempo_map, sample_rate)) = self.clock else {
+            return self.start_slots(event, onset, Trigger::Start, selected, None);
+        };
+        let mut batches = BTreeMap::<i64, Vec<Identifier>>::new();
+        for name in selected {
+            let tick = if let Some(grid) = self.slots.trace_slots[name].onset_grid {
+                let Some(tick) = quantized_tick(
+                    tempo_map,
+                    sample_rate,
+                    event.tick,
+                    grid.period_beats,
+                    grid.offset_beats,
+                )?
+                else {
+                    continue;
+                };
+                tick
+            } else {
+                event.tick
+            };
+            batches.entry(tick).or_default().push(name.clone());
+        }
+        if let Some(immediate) = batches.remove(&event.tick) {
+            self.start_slots(event, onset, Trigger::Start, &immediate, None)?;
+        }
+        for (tick, slots) in batches {
+            self.pending.insert(
+                (tick, event.tick, event.ordinal),
+                PendingOnset {
+                    event: event.clone(),
+                    slots,
+                },
+            );
+        }
+        Ok(())
+    }
+
+    fn flush_pending(&mut self, before: Option<i64>) -> Result<(), Error> {
+        while let Some((&(tick, _, _), _)) = self.pending.first_key_value() {
+            if before.is_some_and(|before| tick >= before) {
+                break;
+            }
+            let (_, PendingOnset { event, slots }) =
+                self.pending.pop_first().expect("pending onset");
+            let events::Action::Trigger {
+                part,
+                trigger_id,
+                key,
+                velocity,
+                pitch_hz,
+                ..
+            } = event.payload.action()
+            else {
+                unreachable!("only note-on events enter the onset queue")
+            };
+            let ordinal = match self.occupied.get(&tick) {
+                Some(last) => last.checked_add(1).ok_or(Error::ArithmeticRange)?,
+                None => 0,
+            };
+            self.occupied.insert(tick, ordinal);
+            self.start_slots(
+                &event,
+                Onset {
+                    part,
+                    trigger_id: Some(trigger_id),
+                    key: Some(*key),
+                    velocity: *velocity,
+                    pitch_hz: *pitch_hz,
+                },
+                Trigger::Start,
+                &slots,
+                Some((tick, ordinal)),
+            )?;
+        }
+        Ok(())
     }
 
     fn select_and_start(
@@ -449,7 +597,7 @@ impl<'a> State<'a> {
         let selected = self
             .selection
             .select(event, onset.part, kind, onset.key, onset.velocity)?;
-        self.start_slots(event, onset, kind, &selected)
+        self.start_slots(event, onset, kind, &selected, None)
     }
 
     fn start_slots(
@@ -458,10 +606,12 @@ impl<'a> State<'a> {
         onset: Onset<'_>,
         kind: Trigger,
         selected: &[Identifier],
+        dispatch: Option<(i64, u64)>,
     ) -> Result<(), Error> {
         if selected.is_empty() {
             return Ok(());
         }
+        let at @ (tick, ordinal) = dispatch.unwrap_or((event.tick, event.ordinal));
         let mut window_values = None;
         let mut playable = Vec::with_capacity(selected.len());
         for name in selected {
@@ -492,8 +642,8 @@ impl<'a> State<'a> {
                 !playable.is_empty() && matches!(kind, Trigger::Start | Trigger::Control)
             });
             let mut batch = Admission::trace_batch(
-                event.tick,
-                event.ordinal,
+                tick,
+                ordinal,
                 onset.part.clone(),
                 onset.key,
                 chokes,
@@ -517,8 +667,8 @@ impl<'a> State<'a> {
             for retirement in batch.retirements_for(&self.voices)? {
                 self.voices
                     .retain(|voice| voice.voice_id != retirement.voice_id);
-                self.push(
-                    event,
+                self.push_at(
+                    at,
                     Action::VoiceRetirement {
                         voice_id: retirement.voice_id,
                         cause: retirement.cause,
@@ -569,8 +719,8 @@ impl<'a> State<'a> {
                 },
                 PreparedSource::Generated(source) => VoiceSource::Generated { source: *source },
             };
-            self.push(
-                event,
+            self.push_at(
+                at,
                 Action::VoiceStart {
                     voice_id: voice_id.clone(),
                     part: onset.part.clone(),
@@ -734,7 +884,7 @@ impl<'a> State<'a> {
                 ..(&trigger).into()
             };
             if kind == Trigger::LogicalRelease && self.slots.logical_release_at_note_off {
-                self.start_slots(event, onset, kind, &trigger.logical_release_templates)?;
+                self.start_slots(event, onset, kind, &trigger.logical_release_templates, None)?;
             } else {
                 self.select_and_start(event, onset, kind)?;
             }

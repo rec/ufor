@@ -16,6 +16,7 @@ use super::variation::Variation;
 use super::window::{PreparedSourceWindow, SourceWindowControls};
 use crate::envelfo::{Body, EnvelopeSegment, PreparationLimits};
 use crate::modulation::Parameter;
+use crate::number::Rational;
 use crate::time::deserialize_signed_frame;
 use crate::voice_admission::{Choke, NoteVoicePool, VoicePolicy, VoicePool};
 use crate::voice_release::Sustain;
@@ -59,6 +60,7 @@ pub struct PreparedSlots {
 #[derive(Debug)]
 pub(super) struct TraceSlot {
     pub(super) source: PreparedSource,
+    pub(super) onset_grid: Option<OnsetGrid>,
     pub(super) source_window: Option<PreparedSourceWindow>,
     // Standalone slot settings can be resolved without complete audio routes.
     pub(super) channels: Result<Vec<ChannelRoute>, String>,
@@ -313,6 +315,7 @@ impl PreparedSlots {
                 slot.predicate.name.clone(),
                 TraceSlot {
                     source,
+                    onset_grid: slot.onset_grid,
                     source_window,
                     channels,
                     trigger: slot.predicate.trigger,
@@ -513,6 +516,7 @@ struct GroupIdentity {
 struct SlotDeclaration {
     #[serde(flatten)]
     source: SlotSource,
+    onset_grid: Option<OnsetGrid>,
     source_window: Option<SourceWindowControls>,
     group: Option<Identifier>,
     #[serde(default)]
@@ -534,6 +538,22 @@ struct SlotDeclaration {
     predicate: Slot,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct OnsetGrid {
+    #[serde(deserialize_with = "crate::control::tempo::beats")]
+    pub(super) period_beats: Rational,
+    #[serde(
+        default = "zero_beats",
+        deserialize_with = "crate::control::tempo::beats"
+    )]
+    pub(super) offset_beats: Rational,
+}
+
+fn zero_beats() -> Rational {
+    0.into()
+}
+
 impl SlotDeclaration {
     fn prepare_source(
         &self,
@@ -550,6 +570,9 @@ impl SlotDeclaration {
     > {
         let Some(slice_name) = self.source.file_slice()? else {
             let generated = self.source.generated.expect("validated generated slot");
+            if self.onset_grid.is_some() {
+                return Err(invalid("Onset grids require file-backed sampler slots"));
+            }
             if self.predicate.trigger != Trigger::Start {
                 return Err(invalid("Generated sources require a note-on slot"));
             }
@@ -580,6 +603,23 @@ impl SlotDeclaration {
             .get(slice_name)
             .ok_or_else(|| invalid(format!("Unknown slice: {}", slice_name.as_str())))?;
         let traversal = self.playback.resolve(defaults)?;
+        if let Some(grid) = self.onset_grid {
+            if grid.period_beats <= 0.into() || grid.offset_beats < 0.into() {
+                return Err(invalid(
+                    "Onset grid period must be positive and offset nonnegative",
+                ));
+            }
+            if self.predicate.trigger != Trigger::Start
+                || self.playback.start_delay != 0.into()
+                || self.variation.delay_seconds != 0.0
+                || self.source_window.is_some()
+            {
+                return Err(invalid(
+                    "Onset grids require note-on playback without start delay or \
+                    controller-dependent source windows",
+                ));
+            }
+        }
         let window = if let Some(window) = &self.source_window {
             if self.predicate.trigger != Trigger::Start
                 || traversal.additional_plays != 0

@@ -84,6 +84,22 @@ appear in the trace.
 With `loop_policy = "preserve_continuous"`, the slot uses its authored
 continuous traversal and emits a regular file `voice_start` without `window`.
 
+File slots with `onset_grid` use the predeclared host tempo map and sample
+rate provided during trace preparation. The original note selects regions and
+creates its trigger context. Each gridded region starts on the first beat
+`offset + n × period` at or after the note, rounded up to an output frame.
+The target survives continuous tempo changes and stops. A seek or physical
+note-off cancels a pending start. A stopped clock waits for continuous
+resumption and may never reach the target. An onset reached at a continuous
+stop boundary keeps its reached frame.
+
+Pending regions apply chokes and enter voice pools at dispatch. Delayed starts
+follow authored events on the same frame and retain original MIDI ordering
+among themselves. An immediate start keeps the authored ordinal. Trace
+preparation resolves the full authored event list and then emits any remaining
+reachable starts. Renderers receive the usual voice actions and may partition
+them without scheduling the grid again.
+
 Sample instruments can declare `note_voice_pools` with named note-on slot
 members. Each pool sets a per-key voice target within each part. Admission
 first accounts for explicit chokes, then counts the incoming layers and the

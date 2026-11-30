@@ -12709,6 +12709,45 @@
       "title": "Octaves",
       "type": "object"
     },
+    "OnsetGrid": {
+      "additionalProperties": false,
+      "properties": {
+        "period_beats": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Period Beats"
+        },
+        "offset_beats": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "0",
+          "title": "Offset Beats"
+        }
+      },
+      "required": [
+        "period_beats"
+      ],
+      "title": "OnsetGrid",
+      "type": "object"
+    },
     "OpaqueState": {
       "additionalProperties": false,
       "properties": {
@@ -17287,6 +17326,17 @@
         "slice": {
           "title": "Slice",
           "type": "string"
+        },
+        "onset_grid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OnsetGrid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "source_window": {
           "anyOf": [

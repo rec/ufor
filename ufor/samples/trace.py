@@ -2,12 +2,15 @@
 
 from collections import Counter
 from collections.abc import Callable
+from heapq import heapify, heappop, heappush
 from typing import Annotated, Literal, NotRequired, Self, TypedDict
 
 from pydantic import Field, model_validator
 from reccy.configuration import units
 
 from ..base import Identifier, Model, unique
+from ..command_schedule import quantized_tick
+from ..control import TempoMap
 from ..events import (
     ControlChange,
     EnvelfoChange,
@@ -35,6 +38,7 @@ from ..instrument_trace import (
     VoiceStart as LifecycleVoiceStart,
 )
 from ..modulation import ParameterValue
+from ..number import MAX_INTEGER, MAX_UNSIGNED
 from ..voice_admission import NoteAdmission, VoiceAdmission, plan_retirements
 from ..voice_release import (
     KeyRelease,
@@ -200,6 +204,8 @@ def prepare(
     events: list[PerformanceEvent],
     seed: int,
     *,
+    tempo_map: TempoMap | None = None,
+    sample_rate: int | None = None,
     eligible_slots: Callable[[EligibilityContext], list[Identifier]] | None = None,
     advance_selection: AdvanceSelection | None = None,
     admit_voices: Callable[[VoiceAdmission], list[VoiceRetirement]] = plan_retirements,
@@ -249,6 +255,17 @@ def prepare(
             }
     events = sorted(events, key=lambda e: (e.tick, e.ordinal))
     unique(((e.tick, e.ordinal) for e in events), 'event coordinate')
+    has_grid = any(
+        isinstance(s, SampleSlot) and s.onset_grid is not None for s in instrument.slots
+    )
+    if has_grid and (
+        tempo_map is None
+        or type(sample_rate) is not int
+        or not 0 < sample_rate <= MAX_INTEGER
+    ):
+        raise ValueError('Sampler onset grids require a host tempo map and sample rate')
+    occupied = {e.tick: e.ordinal for e in events} if has_grid else {}
+    pending: list[tuple[int, int, int, Trigger, list[Slot]]] = []
     actions: list[Action] = []
     state = SelectionState(seed=seed)
     voices: list[ActiveVoice] = []
@@ -376,8 +393,11 @@ def prepare(
         key: int | None,
         pitch_hz: float | None = None,
         velocity: float = 1,
+        *,
+        dispatch: tuple[int, int] | None = None,
     ) -> None:
         nonlocal next_voice
+        tick, ordinal = dispatch or (event.tick, event.ordinal)
         window_values = (
             controls_at(part, event)
             if any(
@@ -408,8 +428,8 @@ def prepare(
         if slots and requires_admission:
             retirements = admit_voices(
                 VoiceAdmission(
-                    tick=event.tick,
-                    ordinal=event.ordinal,
+                    tick=tick,
+                    ordinal=ordinal,
                     part=part,
                     key=key,
                     voices=voices,
@@ -474,8 +494,8 @@ def prepare(
             )
             actions.append(
                 VoiceStart(
-                    tick=event.tick,
-                    ordinal=event.ordinal,
+                    tick=tick,
+                    ordinal=ordinal,
                     voice_id=voice_id,
                     part=part,
                     trigger_id=trigger_id,
@@ -508,6 +528,47 @@ def prepare(
                     template_trigger=slot.trigger,
                     choke_group=slot.choke_group,
                 )
+            )
+
+    def queue_onset(event: Trigger, selected: list[Slot]) -> None:
+        groups: dict[int, list[Slot]] = {}
+        for slot in selected:
+            tick = event.tick
+            if isinstance(slot, SampleSlot) and (grid := slot.onset_grid) is not None:
+                assert tempo_map is not None and sample_rate is not None
+                due = quantized_tick(
+                    tempo_map,
+                    sample_rate,
+                    event.tick,
+                    grid.period_beats,
+                    grid.offset_beats,
+                )
+                if due is None:
+                    continue
+                tick = due
+            groups.setdefault(tick, []).append(slot)
+        for tick, slots in groups.items():
+            if tick == event.tick:
+                start_slots(slots, event, event.part, event.trigger_id, event.key)
+            else:
+                heappush(pending, (tick, event.tick, event.ordinal, event, slots))
+
+    def flush_pending(before: int | None) -> None:
+        while pending and (before is None or pending[0][0] < before):
+            tick, _, _, event, slots = heappop(pending)
+            ordinal = occupied.get(tick, -1) + 1
+            if ordinal > MAX_UNSIGNED:
+                raise ValueError(
+                    'scheduled event ordinal exceeds the unsigned 64-bit range'
+                )
+            occupied[tick] = ordinal
+            start_slots(
+                slots,
+                event,
+                event.part,
+                event.trigger_id,
+                event.key,
+                dispatch=(tick, ordinal),
             )
 
     def start_sustain(
@@ -574,6 +635,7 @@ def prepare(
         update_trigger(trigger, logical_released=True)
 
     for event in events:
+        flush_pending(event.tick)
         validate_event(event)
         if isinstance(event, LFOChange):
             actions.append(
@@ -680,6 +742,13 @@ def prepare(
                     None,
                 )
         elif isinstance(event, Release):
+            if pending:
+                pending[:] = [
+                    p
+                    for p in pending
+                    if (p[3].part, p[3].trigger_id) != (event.part, event.trigger_id)
+                ]
+                heapify(pending)
             plan = release_plan(
                 ReleaseRequest(
                     triggers=triggers,
@@ -839,20 +908,27 @@ def prepare(
                     templates=[slot.name for slot in selected],
                 )
             )
-            start_slots(selected, event, event.part, event.trigger_id, event.key)
+            if has_grid:
+                queue_onset(event, selected)
+            else:
+                start_slots(selected, event, event.part, event.trigger_id, event.key)
             if any(s.previous_key is not None for s in instrument.slots):
                 state = state.model_copy(
                     update={
                         'previous_keys': state.previous_keys | {event.part: event.key}
                     }
                 )
+    flush_pending(None)
+    position = (events[-1].tick, events[-1].ordinal) if events else (0, 0)
+    if actions:
+        position = max(position, (actions[-1].tick, actions[-1].ordinal))
     return SampleTrace(
         seed=seed,
         actions=actions,
         snapshots=[
             SampleSnapshot(
-                tick=events[-1].tick if events else 0,
-                ordinal=events[-1].ordinal if events else 0,
+                tick=position[0],
+                ordinal=position[1],
                 selection=state,
                 voices=voices,
                 triggers=triggers,

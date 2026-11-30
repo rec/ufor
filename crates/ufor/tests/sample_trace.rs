@@ -1,7 +1,77 @@
 use serde_json::{Value, json};
+use ufor::control::tempo::TempoMap;
 use ufor::envelfo::PreparationLimits;
 use ufor::events::PerformanceEvent;
 use ufor::samples::{slots::PreparedSlots, trace};
+
+#[test]
+fn sampler_onset_grids_defer_only_selected_voices() {
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/sample-onset-grid.json")).unwrap();
+    let limits = PreparationLimits::default();
+    let slots = PreparedSlots::from_json(&case["instrument"].to_string(), limits).unwrap();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let clock = TempoMap::decode(case["tempo_map"].clone(), limits).unwrap();
+    let rate = case["sample_rate"].as_i64().unwrap();
+    let invalid = trace::prepare(&slots, &events, 0).unwrap_err();
+    assert!(
+        invalid
+            .to_string()
+            .contains("require a host tempo map and sample rate")
+    );
+    let prepared = trace::prepare_with_clock(&slots, &events, 0, &clock, rate).unwrap();
+    let result = serde_json::to_value(prepared).unwrap();
+    let actions = result["actions"].as_array().unwrap();
+    let starts: Vec<_> = actions
+        .iter()
+        .filter(|a| a["kind"] == "voice_start")
+        .map(|a| json!([a["tick"], a["ordinal"], a["template"], a["trigger_id"]]))
+        .collect();
+    let retirements: Vec<_> = actions
+        .iter()
+        .filter(|a| a["kind"] == "voice_retirement")
+        .map(|a| json!([a["tick"], a["ordinal"], a["voice_id"], a["cause"]]))
+        .collect();
+    assert_eq!(json!(starts), case["starts"]);
+    assert_eq!(json!(retirements), case["retirements"]);
+    let tail = trace::prepare_with_clock(&slots, &events[..4], 0, &clock, rate).unwrap();
+    assert_eq!(tail.snapshots[0].lifecycle.tick, 12);
+
+    for (fields, reason) in [
+        (
+            json!({"playback": {"start_delay_seconds": "1 ms"}}),
+            "without start delay",
+        ),
+        (
+            json!({"variation": {"delay_seconds": 0.1}}),
+            "without start delay",
+        ),
+        (
+            json!({"source_window": {}}),
+            "controller-dependent source windows",
+        ),
+        (
+            json!({"trigger": "logical_release"}),
+            "require note-on playback",
+        ),
+        (
+            json!({"onset_grid": {"period_beats": 0}}),
+            "period must be positive",
+        ),
+        (
+            json!({"onset_grid": {"period_beats": 1, "offset_beats": -1}}),
+            "offset nonnegative",
+        ),
+    ] {
+        let mut invalid = case["instrument"].clone();
+        invalid["slots"][1]
+            .as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        let error = PreparedSlots::from_json(&invalid.to_string(), limits).unwrap_err();
+        assert!(error.to_string().contains(reason), "{error}");
+    }
+}
 
 #[test]
 fn sample_trace_freezes_each_note_source_window() {

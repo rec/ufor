@@ -15,6 +15,23 @@ ScheduleCommands = Callable[
 _MAX_ORDINAL = 2**64 - 1
 
 
+def quantized_tick(
+    tempo_map: TempoMap,
+    sample_rate: int,
+    tick: int,
+    division: Fraction,
+    offset: Fraction = Fraction(0),
+) -> int | None:
+    """Resolve a host beat grid, dropping targets skipped by transport seeks."""
+    at = Fraction(tick, sample_rate)
+    target = tempo_map.quantized_beat(at, division, offset)
+    try:
+        dispatch = tempo_map.time_for_beat(target, at)
+    except TransportSeekError:
+        return None
+    return None if dispatch is None else ceil(checked_multiply(dispatch, sample_rate))
+
+
 def schedule_commands(
     tempo_map: TempoMap,
     sample_rate: int,
@@ -37,15 +54,9 @@ def schedule_commands(
     scheduled: list[tuple[int, int, int]] = []
     for index, (tick, ordinal, division) in ordered:
         if division is not None:
-            at = Fraction(tick, sample_rate)
-            target = tempo_map.quantized_beat(at, division)
-            try:
-                dispatch = tempo_map.time_for_beat(target, at)
-            except TransportSeekError:
+            dispatch_tick = quantized_tick(tempo_map, sample_rate, tick, division)
+            if dispatch_tick is None:
                 continue
-            if dispatch is None:
-                continue
-            dispatch_tick = ceil(checked_multiply(dispatch, sample_rate))
             if dispatch_tick != tick:
                 tick = dispatch_tick
                 ordinal = occupied.get(tick, -1) + 1

@@ -34,6 +34,7 @@ from ..time import Timebase
 from . import enums
 from .controls import ControlDeclaration
 from .crossfade import ControlCrossfade, LayerCrossfade
+from .onset import OnsetGrid
 from .playback import Mapping, Playback, Slice, SlotPlayback
 from .processing import (
     ChannelRoute,
@@ -316,9 +317,24 @@ class _Slot(_SamplerLayer):
 
 class SampleSlot(_Slot):
     slice: Identifier
+    onset_grid: OnsetGrid | None = Field(default=None, exclude_if=lambda v: v is None)
     source_window: SourceWindowControls | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+
+    @model_validator(mode='after')
+    def grid_compatibility(self) -> Self:
+        if self.onset_grid is not None and (
+            self.trigger != enums.TriggerKind.start
+            or self.playback.start_delay_seconds
+            or self.variation.delay_seconds
+            or self.source_window is not None
+        ):
+            raise ValueError(
+                'Onset grids require note-on playback without start delay or '
+                'controller-dependent source windows'
+            )
+        return self
 
 
 class GeneratedSampleSlot(_Slot):

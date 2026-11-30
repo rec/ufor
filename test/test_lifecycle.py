@@ -6,6 +6,7 @@ import pytest
 from pydantic import TypeAdapter
 
 from ufor import modulation, synth, synth_trace
+from ufor.control import TempoMap
 from ufor.events import ControlChange, PerformanceEvent, Release, Trigger
 from ufor.instrument_trace import TriggerContext, TriggerRelease, VoiceRetirement
 from ufor.samples import trace
@@ -144,6 +145,59 @@ def test_empty_source_window_chokes_without_admitting_a_voice() -> None:
         for a in prepared.actions
         if isinstance(a, (TriggerContext, TriggerRelease)) and a.trigger_id == 'silent'
     ] == [[2, 'trigger_context', 'silent'], [3, 'trigger_release', 'silent']]
+
+
+def test_sampler_onset_grids_defer_only_selected_voices() -> None:
+    fixture = Path(__file__).parents[1] / 'conformance/sample-onset-grid.json'
+    case = json.loads(fixture.read_text())
+    instrument = SampleInstrument.model_validate(case['instrument'])
+    assert SampleInstrument.model_validate_json(instrument.model_dump_json()) == (
+        instrument
+    )
+    assert 'onset_grid' not in instrument.slots[0].model_dump()
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    clock = TempoMap.model_validate(case['tempo_map'])
+    rate = case['sample_rate']
+    with pytest.raises(ValueError, match='require a host tempo map and sample rate'):
+        trace.prepare(instrument, events, seed=0)
+    prepared = trace.prepare(
+        instrument, events, seed=0, tempo_map=clock, sample_rate=rate
+    )
+    assert [
+        [a.tick, a.ordinal, a.template, a.trigger_id]
+        for a in prepared.actions
+        if isinstance(a, trace.VoiceStart)
+    ] == case['starts']
+    assert [
+        [a.tick, a.ordinal, a.voice_id, a.cause]
+        for a in prepared.actions
+        if isinstance(a, VoiceRetirement)
+    ] == case['retirements']
+    tail = trace.prepare(
+        instrument, events[:4], seed=0, tempo_map=clock, sample_rate=rate
+    )
+    assert tail.snapshots[0].tick == 12
+    assert [a.tick for a in tail.actions if isinstance(a, trace.VoiceStart)] == [
+        0,
+        7,
+        12,
+    ]
+
+    for fields, reason in [
+        ({'playback': {'start_delay_seconds': '1 ms'}}, 'without start delay'),
+        ({'variation': {'delay_seconds': 0.1}}, 'without start delay'),
+        ({'source_window': {}}, 'controller-dependent source windows'),
+        ({'trigger': 'logical_release'}, 'require note-on playback'),
+        ({'onset_grid': {'period_beats': 0}}, 'greater than 0'),
+        (
+            {'onset_grid': {'period_beats': 1, 'offset_beats': -1}},
+            'greater than or equal',
+        ),
+    ]:
+        invalid = json.loads(fixture.read_text())['instrument']
+        invalid['slots'][1].update(fields)
+        with pytest.raises(ValueError, match=reason):
+            SampleInstrument.model_validate(invalid)
 
 
 def test_synth_mapping_matches_shared_cases() -> None:
