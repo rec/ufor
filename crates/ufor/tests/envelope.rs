@@ -141,4 +141,50 @@ fn forward_phase_timing_uses_exact_event_anchors_and_phase_duration() {
         Some((elapsed, 2.into()))
     );
     assert_eq!(anchor.timing(&[], false, next).unwrap(), None);
+
+    let reverse = FrameAnchor {
+        rate: (-2).into(),
+        ..anchor
+    };
+    assert_eq!(
+        reverse.timing(envelope.segments(), false, next).unwrap(),
+        Some((
+            Rational::new(5_999, 48_000).unwrap(),
+            Rational::new(-3, 8).unwrap()
+        ))
+    );
+}
+
+#[test]
+fn reverse_spans_keep_exact_boundaries_and_zero_duration_jumps() {
+    let generator = parse_generator(
+        r#"{"kind":"envelope","segments":[{"duration":"0 s","to":0.125},{"duration":"1/4 s","to":0.5},{"duration":"0 s","to":0.75},{"duration":"1/4 s","to":1}]}"#,
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let Body::Envelope(envelope) = generator.body() else {
+        panic!("expected Envelope");
+    };
+    let spans = frame_spans(
+        0.0,
+        envelope.segments(),
+        Rational::new(1, 2).unwrap(),
+        (-1).into(),
+        7,
+        8,
+        true,
+    )
+    .unwrap();
+    let samples: Vec<f64> = (0..7)
+        .map(|frame| {
+            let span = spans
+                .iter()
+                .rfind(|s| s.first <= frame && frame < s.end)
+                .unwrap();
+            let progress = span.origin + (frame - span.origin_frame) as f64 / span.duration_frames;
+            span.entry + span.delta * curve_progress(progress, span.curve)
+        })
+        .collect();
+    assert_eq!(samples, [0.0, 0.875, 0.75, 0.3125, 0.125, 0.125, 0.125]);
 }
