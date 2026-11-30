@@ -33,6 +33,52 @@ fn shared_python_document_roundtrips_json_and_toml() {
 }
 
 #[test]
+fn version_three_assets_migrate_only_through_the_explicit_boundary() {
+    let limits = PreparationLimits::default();
+    for (source, format) in [
+        (
+            include_str!("../../../conformance/instrument.json"),
+            Format::Json,
+        ),
+        (
+            include_str!("../../../conformance/composition/recordings/rehearsal.toml"),
+            Format::Toml,
+        ),
+        (
+            include_str!("../../../conformance/slideshow.json"),
+            Format::Json,
+        ),
+    ] {
+        let expected = codec::parse_score(source, format, limits).unwrap();
+        let mut old = codec::parse_value(source, format).unwrap();
+        assert!(codec::migrate_score_v3(old.clone(), limits).is_err());
+        old["version"] = serde_json::json!(3);
+        assert!(codec::migrate_score_v3(old.clone(), limits).is_err());
+        let owner = if old["kind"] == "slideshow" {
+            &mut old["body"]
+        } else {
+            &mut old
+        };
+        for item in owner["assets"].as_array_mut().unwrap() {
+            let asset = item.as_object_mut().unwrap();
+            let mut location = asset.remove("location").unwrap();
+            let content = asset.remove("content").unwrap();
+            asset.insert(
+                "path".into(),
+                location.as_object_mut().unwrap().remove("path").unwrap(),
+            );
+            asset.extend(content.as_object().unwrap().clone());
+        }
+        assert!(codec::parse_score(&old.to_string(), Format::Json, limits).is_err());
+        let migrated = codec::migrate_score_v3(old, limits).unwrap();
+        assert_eq!(
+            serde_json::to_value(migrated).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
+    }
+}
+
+#[test]
 fn toml_score_preserves_the_signed_integer_boundary() {
     let source = include_str!("../../../conformance/composition/sequences/piano.toml");
     let limits = PreparationLimits::default();

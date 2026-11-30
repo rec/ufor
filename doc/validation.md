@@ -152,6 +152,8 @@ accepts a decoded version 3 score, converts its relative `path`, `byte_length`,
 and `sha256` asset fields to `location` and `content`, advances the version, and
 validates the result. It does not mutate the supplied dictionary or overwrite a
 file. Version 4 models do not accept the removed fields.
+Rust callers use `codec::migrate_score_v3` with a decoded value and preparation
+limits. The result is a validated version 4 `Score`.
 
 Identifiers deliberately preserve Unicode. For each code point, the first must
 have the Unicode Lowercase property; remaining code points must have Lowercase,

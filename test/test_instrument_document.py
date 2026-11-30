@@ -8,7 +8,13 @@ from pydantic import ValidationError
 
 from ufor import envelfo, segments
 from ufor.base import Model
-from ufor.codec import migrate_score_v3, parse_score, score_schema, score_toml
+from ufor.codec import (
+    migrate_score_v3,
+    parse_score,
+    parse_toml_document,
+    score_schema,
+    score_toml,
+)
 from ufor.interface import ScoreReference
 from ufor.library import Entry, Library
 from ufor.preset import PresetScore
@@ -36,19 +42,27 @@ def test_native_instrument_round_trips_through_the_common_codec() -> None:
     assert document.body.slices[0].end_frame == 1000
 
 
-def test_version_three_assets_migrate_without_compatibility_fields() -> None:
-    current = fixture()
+@pytest.mark.parametrize(
+    'path',
+    ['instrument.json', 'composition/recordings/rehearsal.toml', 'slideshow.json'],
+)
+def test_version_three_assets_migrate_without_compatibility_fields(path: str) -> None:
+    text = (Path('conformance') / path).read_text()
+    current = parse_toml_document(text) if path.endswith('.toml') else json.loads(text)
     previous = deepcopy(current)
     previous['version'] = 3
-    asset = previous['assets'][0]
-    asset['path'] = asset.pop('location')['path']
-    content = asset.pop('content')
-    asset.update(content)
+    owner = previous['body'] if previous['kind'] == 'slideshow' else previous
+    for asset in owner['assets']:
+        asset['path'] = asset.pop('location')['path']
+        asset.update(asset.pop('content'))
 
-    assert migrate_score_v3(previous) == SampleInstrumentScore.model_validate(current)
+    migrated = migrate_score_v3(previous)
+    assert migrated == parse_score(score_toml(migrated))
+    expected = type(migrated).model_validate(current, context={'portable': True})
+    assert migrated == expected
     assert previous['version'] == 3
     with pytest.raises(ValidationError):
-        SampleInstrumentScore.model_validate(previous)
+        type(migrated).model_validate(previous)
 
 
 def test_voice_policy_round_trips_through_toml() -> None:
