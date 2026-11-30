@@ -398,7 +398,8 @@ its exact frame points for native beat-clock preparation.
 coordinates on a host tempo map. It rounds dispatch times up to frames,
 places moved commands after authored events on the destination tick, and
 drops pending commands invalidated by a seek or an unreachable beat.
-The [shared cases](../conformance/command-schedule.json) cover these rules
+Python and Rust reject overflow of the signed frame or unsigned ordinal.
+The [shared cases](../conformance/command-schedule.json) cover these rules,
 including a tempo change and multiple commands arriving on the same tick.
 
 `events::prepare_performance` applies that scheduler to typed performance

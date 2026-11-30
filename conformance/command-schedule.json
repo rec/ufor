@@ -34,6 +34,20 @@
       "tempo": {"points": [{"at_seconds": "0", "beat": "1/4", "bpm": "120", "running": false}]},
       "events": [[1, 0, [1, 1]]],
       "scheduled": []
+    },
+    {
+      "name": "destination ordinal overflows",
+      "sample_rate": 10,
+      "tempo": {"points": [{"at_seconds": "0", "beat": "0", "bpm": "120"}]},
+      "events": [[1, 0, [1, 3]], [2, 18446744073709551615, null]],
+      "scheduled": null
+    },
+    {
+      "name": "dispatch frame overflows",
+      "sample_rate": 9223372036854775807,
+      "tempo": {"points": [{"at_seconds": "0", "beat": "0", "bpm": "60"}]},
+      "events": [[60, 0, [2, 1]]],
+      "scheduled": null
     }
   ]
 }

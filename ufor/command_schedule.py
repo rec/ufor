@@ -6,11 +6,13 @@ from math import ceil
 
 from .base import unique
 from .control import TempoMap, TransportSeekError
+from .number import MAX_INTEGER, MIN_INTEGER, checked_multiply
 
 ScheduleCommands = Callable[
     [TempoMap, int, list[tuple[int, int, Fraction | None]]],
     list[tuple[int, int, int]],
 ]
+_MAX_ORDINAL = 2**64 - 1
 
 
 def schedule_commands(
@@ -19,8 +21,16 @@ def schedule_commands(
     events: list[tuple[int, int, Fraction | None]],
 ) -> list[tuple[int, int, int]]:
     """Return original event indices with their scheduled ticks and ordinals."""
-    if type(sample_rate) is not int or sample_rate <= 0:
-        raise ValueError('sample rate must be positive')
+    if type(sample_rate) is not int or not 0 < sample_rate <= MAX_INTEGER:
+        raise ValueError('sample rate must be a positive signed 64-bit integer')
+    if any(
+        type(t) is not int
+        or not MIN_INTEGER <= t <= MAX_INTEGER
+        or type(o) is not int
+        or not 0 <= o <= _MAX_ORDINAL
+        for t, o, _ in events
+    ):
+        raise ValueError('event coordinates require signed ticks and unsigned ordinals')
     ordered = sorted(enumerate(events), key=lambda e: e[1][:2])
     unique(((t, o) for _, (t, o, _) in ordered), 'event coordinate')
     occupied = {t: o for _, (t, o, _) in ordered}
@@ -35,10 +45,14 @@ def schedule_commands(
                 continue
             if dispatch is None:
                 continue
-            dispatch_tick = ceil(dispatch * sample_rate)
+            dispatch_tick = ceil(checked_multiply(dispatch, sample_rate))
             if dispatch_tick != tick:
                 tick = dispatch_tick
                 ordinal = occupied.get(tick, -1) + 1
+                if ordinal > _MAX_ORDINAL:
+                    raise ValueError(
+                        'scheduled event ordinal exceeds the unsigned 64-bit range'
+                    )
                 occupied[tick] = ordinal
         scheduled.append((index, tick, ordinal))
     return sorted(scheduled, key=lambda e: e[1:])

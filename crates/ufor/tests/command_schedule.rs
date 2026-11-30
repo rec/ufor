@@ -18,7 +18,7 @@ fn command_coordinates_match_shared_cases() {
             PreparationLimits::default(),
         )
         .unwrap();
-        let mut events: Vec<_> = spec["events"]
+        let events: Vec<_> = spec["events"]
             .as_array()
             .unwrap()
             .iter()
@@ -32,7 +32,12 @@ fn command_coordinates_match_shared_cases() {
             })
             .collect();
         let sample_rate = spec["sample_rate"].as_i64().unwrap();
-        let coordinates: Vec<_> = schedule_commands(&tempo, sample_rate, &events)
+        let coordinates = schedule_commands(&tempo, sample_rate, &events);
+        if spec["scheduled"].is_null() {
+            assert_eq!(coordinates, Err(Error::ArithmeticRange), "{}", spec["name"]);
+            continue;
+        }
+        let coordinates: Vec<_> = coordinates
             .unwrap()
             .into_iter()
             .map(|event| json!([event.index, event.tick, event.ordinal]))
@@ -60,12 +65,5 @@ fn command_coordinates_match_shared_cases() {
                 .collect();
         assert_eq!(scheduled, coordinates);
         assert!(prepare_performance(&performance, &BTreeMap::new(), None).is_err());
-        if spec["name"] == "fractional frame rounds up once" {
-            events[1].ordinal = u64::MAX;
-            assert_eq!(
-                schedule_commands(&tempo, sample_rate, &events),
-                Err(Error::ArithmeticRange)
-            );
-        }
     }
 }
