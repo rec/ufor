@@ -16,6 +16,7 @@ from pydantic import (
 from reccy.configuration import units
 
 from .. import base, control, envelfo_contract
+from ..approach import ExponentialApproach
 from ..assets import Asset, AudioDescription, is_finite_audio_source
 from ..base import Identifier, Model, Text, unique
 from ..envelfo import Envelope
@@ -345,6 +346,12 @@ class SampleInstrument(Model):
         slot_groups = {g.name: g for g in self.groups}
         voice_pools = {p.name for p in self.voice_pools}
         choke_groups = {s.choke_group for s in self.slots if s.choke_group is not None}
+        timed_choke_groups = {
+            c.group
+            for s in self.slots
+            for c in s.chokes
+            if c.release_time_constant_seconds is not None
+        }
         articulations = (
             set(self.settings.articulations.ids)
             if self.settings.articulations
@@ -373,6 +380,12 @@ class SampleInstrument(Model):
                 )
             group = slot_groups.get(slot.group) if slot.group is not None else None
             effective = effective_settings(slot, group)
+            if slot.choke_group in timed_choke_groups:
+                release = (effective.envelope or self.settings.envelope).release
+                if not release or not isinstance(release[0], ExponentialApproach):
+                    raise ValueError(
+                        'Choke release override requires a captured exponential release'
+                    )
             if maximum is not None:
                 _check_layer_records(effective, maximum)
             effective.validate_controls(self.settings.controls)

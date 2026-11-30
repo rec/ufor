@@ -6,7 +6,7 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, model_validator
 from reccy.configuration import units
 
-from .base import Bipolar, Identifier, Model, UnitInterval, unique
+from .base import Bipolar, Identifier, Model, Seconds, UnitInterval, unique
 from .samples import enums
 
 
@@ -64,11 +64,20 @@ class VoiceRetirement(TraceAction):
     fade_seconds: Annotated[float | None, units.unit_validator('second')] = Field(
         default=None, strict=True, gt=0
     )
+    release_time_constant_seconds: Seconds | None = Field(
+        default=None, allow_inf_nan=False, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode='after')
     def fade_duration(self) -> Self:
         if (self.action == 'fade') != (self.fade_seconds is not None):
             raise ValueError('only fade retirement requires fade_seconds')
+        if self.release_time_constant_seconds is not None and (
+            self.cause != RetirementCause.choke or self.action != 'release'
+        ):
+            raise ValueError(
+                'release_time_constant_seconds is only allowed for choke releases'
+            )
         return self
 
 

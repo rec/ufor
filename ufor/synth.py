@@ -49,6 +49,8 @@ class VoiceTemplate(SoundSettings):
     def voice_values(self) -> Self:
         unique(self.articulations, 'articulation reference')
         unique((c.group for c in self.chokes), 'choke target')
+        if any(c.release_time_constant_seconds is not None for c in self.chokes):
+            raise ValueError('Choke release overrides require a sampler instrument')
         unique(((c.input, c.output) for c in self.channels), 'channel route')
         if self.trigger in (
             enums.TriggerKind.sustain_press,

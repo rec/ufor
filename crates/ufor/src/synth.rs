@@ -134,6 +134,15 @@ impl VoiceDefinition {
         if chokes.len() != value.chokes.len() {
             return Err(invalid("duplicate choke target"));
         }
+        if value
+            .chokes
+            .iter()
+            .any(|rule| rule.release_time_constant_seconds().is_some())
+        {
+            return Err(invalid(
+                "Choke release overrides require a sampler instrument",
+            ));
+        }
         Ok(VoiceTemplate {
             voice,
             channels: value.channels,

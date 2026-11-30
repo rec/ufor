@@ -2762,6 +2762,24 @@
           ],
           "default": null,
           "title": "Fade Seconds"
+        },
+        "release_time_constant_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release Time Constant Seconds"
         }
       },
       "required": [

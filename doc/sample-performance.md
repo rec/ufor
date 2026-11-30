@@ -303,6 +303,14 @@ require it to be absent or null. Release also applies to one-shot voices when ex
 choked; it follows the loop's release policy. Fades and immediate stops create
 no sample tail beyond the voice's existing material.
 
+A sampler release choke may declare `release_time_constant_seconds`, a finite
+nonnegative seconds value. The resolved choke retirement carries that value and
+uses it for the first captured exponential segment of the victim's effective
+amplitude release. The current level, authored minimum time constant, threshold,
+and subsequent release segments keep their usual semantics. A zero constant
+skips the exponential approach. Sustain loops leave the loop on release.
+Continuous loops keep wrapping during the release tail.
+
 After all slots for one event have been selected, take a snapshot of existing
 voices on that event's part. Apply selected slots' choke rules to that
 snapshot, then create all new voices. Voices created by the same event never
@@ -317,7 +325,12 @@ Reject duplicate targets within one slot. If several selected slots target the
 same voice, combine their termination gains by taking their minimum rather
 than restarting or multiplying fades. An already-releasing envelope continues
 from its current state; another choke never extends a voice's lifetime.
+Among simultaneous release chokes, the shortest supplied time constant wins.
+An immediate choke takes precedence, and a simultaneous fade and envelope
+release remains unsupported.
 Choking is not a synthetic Release event and must not trigger release samples.
+The semantic trace retires each logical voice once. The renderer owns the
+audible tail and decides whether a later choke can shorten it.
 
 Future execution conformance must cover self-choking, layered event atomicity, part isolation,
 unselected alternatives, already-releasing voices, and simultaneous rules.

@@ -10,10 +10,11 @@ use super::processing::{Processing, SoundSettings};
 use super::routing::{ChannelRoute, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
 use super::variation::Variation;
+use crate::envelfo::{Body, EnvelopeSegment, PreparationLimits};
 use crate::modulation::Parameter;
 use crate::voice_admission::{Choke, NoteVoicePool, VoicePolicy, VoicePool};
 use crate::voice_release::Sustain;
-use crate::{codec, envelfo::PreparationLimits, error::Error, identifier::Identifier};
+use crate::{codec, error::Error, identifier::Identifier};
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use std::collections::{BTreeMap, BTreeSet};
@@ -203,6 +204,12 @@ impl PreparedSlots {
             .iter()
             .filter_map(|slot| slot.choke_group.clone())
             .collect();
+        let timed_choke_groups: BTreeSet<_> = declarations
+            .iter()
+            .flat_map(|slot| &slot.chokes)
+            .filter(|rule| rule.release_time_constant_seconds().is_some())
+            .map(|rule| rule.group().clone())
+            .collect();
         let mut takes = TakeReferences::default();
         let mut take_ids = BTreeMap::new();
         let mut trace_slots = BTreeMap::new();
@@ -262,6 +269,19 @@ impl PreparedSlots {
                 .transpose()?;
             let resolved = resolve_layers(decode(raw.get())?, group)?;
             let effective = sound::decode(&resolved, controls, limits)?;
+            if slot
+                .choke_group
+                .as_ref()
+                .is_some_and(|group| timed_choke_groups.contains(group))
+            {
+                let envelope = effective.envelope().or_else(|| common.envelope());
+                if !matches!(envelope.map(|generator| generator.body()), Some(Body::Envelope(body)) if matches!(body.release().first(), Some(EnvelopeSegment::Approach(_))))
+                {
+                    return Err(invalid(
+                        "Choke release override requires a captured exponential release",
+                    ));
+                }
+            }
             add_modulated_lfos(&mut modulated_lfos, &effective);
             sound::validate_layers(&common, &effective, &slot.predicate)?;
             let [pan, balance] = axes.map(|axis| axis.is_active(&effective));

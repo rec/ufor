@@ -21,6 +21,29 @@ CASES = json.loads(
 )
 
 
+def test_sample_trace_carries_the_captured_choke_release_override() -> None:
+    case = json.loads(
+        (
+            Path(__file__).parents[1] / 'conformance/sample-choke-release.json'
+        ).read_text()
+    )
+    instrument = SampleInstrument.model_validate(
+        case['instrument'], context={'portable': True}
+    )
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    result = trace.prepare(instrument, events, seed=0)
+    assert [
+        a.model_dump(mode='json')
+        for a in result.actions
+        if isinstance(a, VoiceRetirement)
+    ] == [case['retirement']]
+    case['instrument']['groups'][0]['envelope']['release'] = [
+        {'duration': '1 s', 'to': 0}
+    ]
+    with pytest.raises(ValueError, match='captured exponential release'):
+        SampleInstrument.model_validate(case['instrument'])
+
+
 def test_synth_mapping_matches_shared_cases() -> None:
     data = json.loads(
         (Path(__file__).parents[1] / 'conformance/voice-eligibility.json').read_text()
@@ -126,6 +149,11 @@ def test_admission_applies_chokes_pools_and_global_limit_in_order() -> None:
     assert [[a.voice_id, a.cause, a.action, a.fade_seconds] for a in actions] == data[
         'retirements'
     ]
+    assert {
+        a.voice_id: a.release_time_constant_seconds
+        for a in actions
+        if a.release_time_constant_seconds is not None
+    } == data['choke_release_constants']
 
 
 def test_shared_voice_declarations_validate_in_python() -> None:
@@ -139,6 +167,9 @@ def test_shared_voice_declarations_validate_in_python() -> None:
         else:
             choke = Choke.model_validate(case['input'])
             assert choke.fade_seconds == case['fade_seconds']
+            assert choke.release_time_constant_seconds == case.get(
+                'release_time_constant_seconds'
+            )
     for case in data['voice_policies']:
         pool = {'name': 'lead', 'policy': case['input']}
         if case.get('invalid'):

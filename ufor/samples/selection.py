@@ -4,15 +4,17 @@ from collections.abc import Callable
 from hashlib import sha256
 from typing import Annotated, Self
 
-from pydantic import Field, StrictBool, model_validator
+from pydantic import Field, StrictBool, ValidationInfo, field_validator, model_validator
 from reccy.configuration import units
 
+from .. import modulation_contract
 from ..base import (
     Bipolar,
     Identifier,
     Model,
     NoteKey,
     PositiveSeconds,
+    Seconds,
     UnitInterval,
     unique,
 )
@@ -268,6 +270,18 @@ class Choke(Model):
     group: Identifier
     mode: enums.ChokeMode
     fade_seconds: PositiveSeconds | None = None
+    release_time_constant_seconds: Seconds | None = Field(
+        default=None, allow_inf_nan=False, exclude_if=lambda v: v is None
+    )
+
+    @field_validator('release_time_constant_seconds', mode='before')
+    @classmethod
+    def portable_release_time_constant(
+        cls, value: object, info: ValidationInfo
+    ) -> object:
+        if value is not None and info.context and info.context.get('portable'):
+            return modulation_contract.scalar_quantity(value, 'seconds')
+        return value
 
     @model_validator(mode='after')
     def fade_time_matches_mode(self) -> Self:
@@ -276,6 +290,13 @@ class Choke(Model):
                 raise ValueError('fade requires fade_seconds')
         elif self.fade_seconds is not None:
             raise ValueError('fade_seconds is only allowed for fade')
+        if (
+            self.release_time_constant_seconds is not None
+            and self.mode != enums.ChokeMode.release
+        ):
+            raise ValueError(
+                'release_time_constant_seconds is only allowed for release'
+            )
         return self
 
 
