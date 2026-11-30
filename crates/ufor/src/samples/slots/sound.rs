@@ -22,7 +22,7 @@ pub(super) fn decode(
         serde_json::from_str(&text).map_err(|error| invalid(error.to_string()))?;
     // Python serializes an empty modulation table on every sampler layer.
     wire.omit_empty_modulation();
-    wire.prepare(limits, Some(controls), |_| None)
+    wire.prepare(limits, Some(controls), true, |_| None)
 }
 
 pub(super) fn validate_common(settings: &SoundSettings) -> Result<(), Error> {

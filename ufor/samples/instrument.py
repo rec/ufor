@@ -40,6 +40,7 @@ from .processing import (
     ChannelRoute,
     EventBinding,
     PanLaw,
+    SamplerSoundSettings,
     SoundSettings,
     spatial_bounds,
     spatial_pair_start,
@@ -64,7 +65,7 @@ from .variation import Variation
 from .window import SourceWindowControls
 
 
-class _SamplerLayer(SoundSettings):
+class _SamplerLayer(SamplerSoundSettings):
     # Sampler layers count the settings that Rust prepares after normalization.
     _count_sound_records: ClassVar[bool] = False
 
@@ -135,7 +136,7 @@ class SlotGroup(_SamplerLayer):
 
 
 class ResolvedSlotSettings(Model):
-    settings: SoundSettings
+    settings: SamplerSoundSettings
     selection: Identifier | None
 
 
@@ -369,14 +370,14 @@ class GeneratedSampleSlot(_Slot):
 Slot = SampleSlot | GeneratedSampleSlot
 
 
-def effective_settings(slot: Slot, group: SlotGroup | None) -> SoundSettings:
+def effective_settings(slot: Slot, group: SlotGroup | None) -> SamplerSoundSettings:
     """Resolve whole sound-setting categories from slot, group, then defaults."""
     values = {}
     for name in _SOUND_FIELDS:
         layer = slot if group is None or name in slot.model_fields_set else group
         if not envelfo_contract.omits_default_record(layer, name):
             values[name] = getattr(layer, name)
-    return SoundSettings.model_validate(values)
+    return SamplerSoundSettings.model_validate(values)
 
 
 def effective_selection(slot: Slot, group: SlotGroup | None) -> Identifier | None:

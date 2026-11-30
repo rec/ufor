@@ -57,7 +57,7 @@ from .instrument import (
     Slot,
     resolve_slots,
 )
-from .processing import ChannelRoute, SoundSettings
+from .processing import ChannelRoute, SamplerSoundSettings
 from .selection import (
     AdvanceSelection,
     Articulations,
@@ -83,7 +83,7 @@ class VoiceStart(LifecycleVoiceStart):
     source: GeneratedSource | None = Field(default=None, exclude_if=lambda v: v is None)
     window: SourceWindow | None = Field(default=None, exclude_if=lambda v: v is None)
     channels: list[ChannelRoute]
-    settings: SoundSettings
+    settings: SamplerSoundSettings
     parameters: list[ParameterValue] = Field(default_factory=list)
     variation: ResolvedVariation = ResolvedVariation()
 

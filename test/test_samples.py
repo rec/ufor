@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from fractions import Fraction
 from math import ceil
 from pathlib import Path
@@ -17,6 +18,7 @@ from ufor.samples.instrument import (
     effective_selection,
     effective_settings,
 )
+from ufor.synth import SynthVoice
 
 
 def test_slot_eligibility_matches_shared_cases() -> None:
@@ -758,6 +760,54 @@ def test_semantic_trace_round_trips_resolved_voice_actions_and_snapshots() -> No
     with pytest.raises(ValidationError, match='ordered'):
         trace.SampleTrace(
             seed=42, actions=[action, action.model_copy(update={'tick': -1})]
+        )
+
+
+def test_signed_amplitude_is_limited_to_sampler_processing() -> None:
+    fixture = Path(__file__).parents[1] / 'conformance/sample-signed-amplitude.json'
+    case = json.loads(fixture.read_text())
+    settings = case['settings']
+    raw = case['instrument']
+    raw['settings'].update(settings)
+    raw['groups'] = [settings | {'name': 'signed'}]
+    raw['slots'][0]['group'] = 'signed'
+    instrument = SampleInstrument.model_validate(raw, context={'portable': True})
+    prepared = trace.prepare(
+        instrument,
+        [Trigger(tick=0, ordinal=0, part='main', trigger_id='note', key=60)],
+        seed=0,
+    )
+    restored = trace.SampleTrace.model_validate_json(prepared.model_dump_json())
+    assert restored == prepared
+    (start,) = (a for a in restored.actions if isinstance(a, trace.VoiceStart))
+    (parameter,) = start.settings.modulation.parameters
+    assert parameter.minimum == -2
+    target = start.settings.resolve_target(parameter.target)
+    assert isinstance(target, processing.ResolvedTarget)
+    assert target.minimum == processing.TargetMinimum.unrestricted
+    assert start.settings.modulation.routes[0].points[0].amount == -2
+    assert start.settings.validate_context().is_complete()
+
+    with pytest.raises(ValueError, match='nonnegative parameter domain'):
+        processing.SoundSettings.model_validate(settings)
+    synth = json.loads(fixture.with_name('synth-voice-sources.json').read_text())
+    with pytest.raises(ValueError, match='nonnegative parameter domain'):
+        SynthVoice.model_validate(synth['template'] | synth['sources'][0] | settings)
+    unsigned = deepcopy(settings)
+    unsigned['modulation']['parameters'][0]['minimum'] = 0
+    with pytest.raises(ValueError, match='multipliers must be nonnegative'):
+        processing.SoundSettings.model_validate(unsigned)
+    unrelated = deepcopy(settings)
+    unrelated['modulation']['parameters'][0].update(
+        target={'name': 'processing', 'parameter': 'pan'}, unit='normalized', default=0
+    )
+    unrelated['modulation']['routes'][0]['target']['parameter'] = 'pan'
+    with pytest.raises(ValueError, match='multipliers must be nonnegative'):
+        processing.SamplerSoundSettings.model_validate(unrelated)
+    invalid_envelope = {'polarity': 'bipolar', 'segments': [{'duration': 0, 'to': 1}]}
+    with pytest.raises(ValueError, match='Amplitude envelope must be unipolar'):
+        processing.SamplerSoundSettings.model_validate(
+            settings | {'envelope': invalid_envelope}
         )
 
 

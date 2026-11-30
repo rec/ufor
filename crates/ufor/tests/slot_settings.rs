@@ -4,7 +4,7 @@ use ufor::envelfo::PreparationLimits;
 use ufor::identifier::Identifier;
 use ufor::modulation::Target;
 use ufor::samples::inheritance::resolve_slot_settings;
-use ufor::samples::processing::{SoundSettings, TargetResolution};
+use ufor::samples::processing::{SoundSettings, TargetMinimum, TargetResolution};
 use ufor::samples::slots::PreparedSlots;
 use ufor::samples::source::PreparedSource;
 
@@ -33,6 +33,83 @@ fn sampler_prepares_exact_frame_quantities_and_signed_alignment() {
             ..
         })
     ));
+}
+
+#[test]
+fn signed_amplitude_is_limited_to_sampler_processing() {
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/sample-signed-amplitude.json"
+    ))
+    .unwrap();
+    let settings = &case["settings"];
+    let limits = PreparationLimits::default();
+    let wire = settings.to_string();
+    let mut body = case["instrument"].clone();
+    body["settings"] = settings.clone();
+    let mut group = settings.clone();
+    group["name"] = json!("signed");
+    body["groups"] = json!([group]);
+    body["slots"][0]["group"] = json!("signed");
+    let slots = PreparedSlots::from_json(&body.to_string(), limits).unwrap();
+    let effective = slots.settings().values().next().unwrap();
+    let text = serde_json::to_string(&effective.settings).unwrap();
+    let resolved = codec::parse_sampler_sound_settings(&text, Format::Json, limits).unwrap();
+    let parameter = &resolved.modulation().parameters()[0];
+    assert_eq!(parameter.minimum(), -2.0);
+    let TargetResolution::Resolved(target) = resolved.resolve_target(parameter.target()).unwrap()
+    else {
+        panic!("sampler amplitude must resolve");
+    };
+    assert_eq!(target.minimum, TargetMinimum::Unrestricted);
+    assert_eq!(resolved.modulation().routes()[0].points()[0].amount(), -2.0);
+    resolved
+        .validate_context(None, limits)
+        .unwrap()
+        .require_complete()
+        .unwrap();
+    let error = codec::parse_sound_settings(&wire, Format::Json, limits).unwrap_err();
+    assert!(error.to_string().contains("nonnegative domain"));
+    let synth: Value = serde_json::from_str(include_str!(
+        "../../../conformance/synth-voice-sources.json"
+    ))
+    .unwrap();
+    let mut voice = synth["template"].as_object().unwrap().clone();
+    voice.extend(synth["sources"][0].as_object().unwrap().clone());
+    voice.extend(settings.as_object().unwrap().clone());
+    let error = codec::parse_synth_voices(
+        &json!({"voices": [voice]}).to_string(),
+        Format::Json,
+        limits,
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("nonnegative domain"));
+    let mut unsigned = settings.clone();
+    unsigned["modulation"]["parameters"][0]["minimum"] = json!(0);
+    let error =
+        codec::parse_sound_settings(&unsigned.to_string(), Format::Json, limits).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("multipliers must be nonnegative")
+    );
+    let mut unrelated = settings.clone();
+    let parameter = &mut unrelated["modulation"]["parameters"][0];
+    parameter["target"]["parameter"] = json!("pan");
+    parameter["unit"] = json!("normalized");
+    parameter["default"] = json!(0);
+    unrelated["modulation"]["routes"][0]["target"]["parameter"] = json!("pan");
+    let error = codec::parse_sampler_sound_settings(&unrelated.to_string(), Format::Json, limits)
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("multipliers must be nonnegative")
+    );
+    let mut envelope = settings.clone();
+    envelope["envelope"] = json!({"polarity":"bipolar", "segments":[{"duration":0, "to":1}]});
+    let error = codec::parse_sampler_sound_settings(&envelope.to_string(), Format::Json, limits)
+        .unwrap_err();
+    assert!(error.to_string().contains("unipolar levels"));
 }
 
 #[test]
