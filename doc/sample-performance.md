@@ -77,6 +77,10 @@ A file slot with `source_window` also emits an absolute half-open `window` on
 each `voice_start`. Renderers use that interval for the voice's file traversal
 and keep it through delay and playback. It is fully resolved in the action and
 can be read without a selection snapshot.
+When an opted-in source window is empty, the slot supplies its outgoing chokes
+but emits no `voice_start`. Voice-pool admission counts only the playable
+slots in the batch. The note's `trigger_context` and physical release still
+appear in the trace.
 
 Sample instruments can declare `note_voice_pools` with named note-on slot
 members. Each pool sets a per-key voice target within each part. Admission

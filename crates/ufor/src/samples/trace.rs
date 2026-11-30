@@ -433,27 +433,42 @@ impl<'a> State<'a> {
         if selected.is_empty() {
             return Ok(());
         }
+        let mut window_values = None;
+        let mut playable = Vec::with_capacity(selected.len());
+        for name in selected {
+            let window = if let Some(window) = &self.slots.trace_slots[name].source_window {
+                let values = window_values
+                    .get_or_insert_with(|| self.selection.controls_at(event, onset.part));
+                let Some(captured) = window.capture(self.slots.controls(), values) else {
+                    continue;
+                };
+                Some(captured)
+            } else {
+                None
+            };
+            playable.push((name, window));
+        }
         if self.requires_admission {
             let mut counts = BTreeMap::new();
-            let mut chokes = Vec::new();
-            for name in selected {
-                let slot = &self.slots.trace_slots[name];
-                chokes.extend(slot.chokes.iter().cloned());
-                if let Some(pool) = &slot.voice_pool {
+            let chokes = selected
+                .iter()
+                .flat_map(|name| self.slots.trace_slots[name].chokes.iter().cloned())
+                .collect();
+            for (name, _) in &playable {
+                if let Some(pool) = &self.slots.trace_slots[*name].voice_pool {
                     *counts.entry(pool.clone()).or_default() += 1;
                 }
             }
-            let policy = self
-                .slots
-                .voice_policy
-                .filter(|_| matches!(kind, Trigger::Start | Trigger::Control));
+            let policy = self.slots.voice_policy.filter(|_| {
+                !playable.is_empty() && matches!(kind, Trigger::Start | Trigger::Control)
+            });
             let mut batch = Admission::trace_batch(
                 event.tick,
                 event.ordinal,
                 onset.part.clone(),
                 onset.key,
                 chokes,
-                selected.len() as u64,
+                playable.len() as u64,
                 policy,
             )
             .with_pools(counts, &self.slots.voice_pools, &self.pool_by_template);
@@ -466,7 +481,7 @@ impl<'a> State<'a> {
                         .filter(|t| &t.part == onset.part)
                         .map(|t| (t.trigger_id.clone(), t.velocity))
                         .collect(),
-                    incoming: selected.to_vec(),
+                    incoming: playable.iter().map(|(name, _)| (*name).clone()).collect(),
                     pools: self.slots.note_voice_pools.clone(),
                 });
             }
@@ -485,8 +500,7 @@ impl<'a> State<'a> {
                 );
             }
         }
-        let mut window_values = None;
-        for name in selected {
+        for (name, window) in playable {
             let slot = &self.slots.trace_slots[name];
             let (pitch, velocity) = slot
                 .control_start
@@ -522,11 +536,7 @@ impl<'a> State<'a> {
                         .checked_add(*alignment_frames)
                         .ok_or(Error::ArithmeticRange)?,
                     alignment_frames: *alignment_frames,
-                    window: slot.source_window.as_ref().map(|window| {
-                        let values = window_values
-                            .get_or_insert_with(|| self.selection.controls_at(event, onset.part));
-                        window.capture(self.slots.controls(), values)
-                    }),
+                    window,
                 },
                 PreparedSource::Generated(source) => VoiceSource::Generated { source: *source },
             };

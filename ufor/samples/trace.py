@@ -385,6 +385,19 @@ def prepare(
             )
             else {}
         )
+        playable: list[tuple[Slot, SourceWindow | None]] = []
+        for slot in slots:
+            window = None
+            if isinstance(slot, SampleSlot) and slot.source_window is not None:
+                window = slot.source_window.capture(
+                    slices[slot.slice],
+                    slot.playback.direction or instrument.settings.playback.direction,
+                    instrument.settings.controls,
+                    window_values,
+                )
+                if window is None:
+                    continue
+            playable.append((slot, window))
         if slots and requires_admission:
             retirements = admit_voices(
                 VoiceAdmission(
@@ -394,16 +407,20 @@ def prepare(
                     key=key,
                     voices=voices,
                     chokes=[c for s in slots for c in s.chokes],
-                    count=len(slots),
+                    count=len(playable),
                     policy=instrument.settings.voice_policy
                     if any(
                         s.trigger
                         in (enums.TriggerKind.start, enums.TriggerKind.control)
-                        for s in slots
+                        for s, _ in playable
                     )
                     else None,
                     pool_counts=dict(
-                        Counter(s.voice_pool for s in slots if s.voice_pool is not None)
+                        Counter(
+                            s.voice_pool
+                            for s, _ in playable
+                            if s.voice_pool is not None
+                        )
                     ),
                     pools=pools,
                     pool_by_template=slot_pools,
@@ -412,7 +429,7 @@ def prepare(
                         velocities={
                             t.trigger_id: t.velocity for t in triggers if t.part == part
                         },
-                        incoming=[s.name for s in slots],
+                        incoming=[s.name for s, _ in playable],
                         pools=instrument.note_voice_pools,
                     )
                     if instrument.note_voice_pools and isinstance(event, Trigger)
@@ -423,7 +440,7 @@ def prepare(
                 actions.extend(retirements)
                 retired = {r.voice_id for r in retirements}
                 voices[:] = [v for v in voices if v.voice_id not in retired]
-        for slot in slots:
+        for slot, window in playable:
             voice_velocity = event.velocity if isinstance(event, Trigger) else velocity
             voice_pitch = event.pitch_hz if isinstance(event, Trigger) else pitch_hz
             if slot.control_trigger is not None:
@@ -435,15 +452,6 @@ def prepare(
                 seed, voice_id, voice_pitch, 0.0, False
             )
             sample_slice = slices[slot.slice] if isinstance(slot, SampleSlot) else None
-            window = None
-            if isinstance(slot, SampleSlot) and slot.source_window is not None:
-                assert sample_slice is not None
-                window = slot.source_window.capture(
-                    sample_slice,
-                    slot.playback.direction or instrument.settings.playback.direction,
-                    instrument.settings.controls,
-                    window_values,
-                )
             resolved_variation = resolve_variation(
                 slot.variation,
                 seed,

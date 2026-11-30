@@ -22,6 +22,16 @@ pub(super) struct SourceWindowControls {
     offset_depths: BTreeMap<Identifier, i64>,
     #[serde(default)]
     end_depths: BTreeMap<Identifier, i64>,
+    #[serde(default)]
+    empty_policy: EmptyPolicy,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum EmptyPolicy {
+    #[default]
+    Reject,
+    ChokeOnly,
 }
 
 #[derive(Debug)]
@@ -68,7 +78,7 @@ impl SourceWindowControls {
                 .values()
                 .map(|d| i128::from((*d).min(0)))
                 .sum::<i128>();
-        if latest_start >= earliest_end {
+        if self.empty_policy == EmptyPolicy::Reject && latest_start >= earliest_end {
             return Err(Error::Invalid(
                 "Source window controls can produce an empty interval".into(),
             ));
@@ -89,7 +99,7 @@ impl PreparedSourceWindow {
         &self,
         declarations: &BTreeMap<Identifier, ControlDeclaration>,
         values: &BTreeMap<Identifier, f64>,
-    ) -> SourceWindow {
+    ) -> Option<SourceWindow> {
         let contribution = |depths: &BTreeMap<Identifier, i64>| -> i128 {
             depths
                 .iter()
@@ -107,18 +117,22 @@ impl PreparedSourceWindow {
         let extent = i128::from(self.slice.end_frame - self.slice.start_frame);
         let start = (i128::from(self.declaration.offset_frames)
             + contribution(&self.declaration.offset_depths))
-        .max(0) as i64;
-        let end = (extent + contribution(&self.declaration.end_depths)).min(extent) as i64;
+        .max(0);
+        let end = (extent + contribution(&self.declaration.end_depths)).min(extent);
+        if start >= end {
+            return None;
+        }
+        let (start, end) = (start as i64, end as i64);
         if self.direction == Direction::Backward {
-            SourceWindow {
+            Some(SourceWindow {
                 start_frame: self.slice.end_frame - end,
                 end_frame: self.slice.end_frame - start,
-            }
+            })
         } else {
-            SourceWindow {
+            Some(SourceWindow {
                 start_frame: self.slice.start_frame + start,
                 end_frame: self.slice.start_frame + end,
-            }
+            })
         }
     }
 }
