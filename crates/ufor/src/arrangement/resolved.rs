@@ -66,6 +66,42 @@ impl ArrangementScore {
 pub struct ResolvedArrangement<'a>(Ports<'a>);
 
 impl ResolvedArrangement<'_> {
+    /// Return the start and optional exclusive end of an output in its native ticks.
+    /// An empty part path selects the root arrangement.
+    pub fn extent(
+        &self,
+        parts: &[Identifier],
+        output: &Identifier,
+    ) -> Result<(i64, Option<i64>), Error> {
+        let (node, path) = self.0.descendant(parts)?;
+        node.output(output, &path)?.extent(node, &path)
+    }
+
+    /// Return embedded events retimed to the selected output's clock.
+    /// Outputs without embedded event payloads return `None`.
+    pub fn events(
+        &self,
+        parts: &[Identifier],
+        output: &Identifier,
+    ) -> Result<Option<Vec<StoredEvent>>, Error> {
+        let (node, path) = self.0.descendant(parts)?;
+        let Some(positions) = &node.output(output, &path)?.events else {
+            return Ok(None);
+        };
+        positions
+            .events
+            .iter()
+            .zip(positions.converted_ticks([]))
+            .map(|(event, tick)| {
+                Ok(StoredEvent {
+                    tick: tick?,
+                    ..event.clone()
+                })
+            })
+            .collect::<Result<_, _>>()
+            .map(Some)
+    }
+
     /// Request native tick windows for selected public outputs or all outputs.
     ///
     /// Keys identify an instance path and a public output. Repeated requests

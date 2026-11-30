@@ -245,7 +245,22 @@ fn forwarded_event_windows_use_exact_native_ticks() {
     let range = |start, end| TickRange::new(start, end).unwrap();
     let windows = graph.evaluation_windows(range(20, 40), None).unwrap();
     let port = Identifier::new("performance".into()).unwrap();
-    assert_eq!(windows[&("root/sequence".into(), port)], range(10, 20));
+    assert_eq!(
+        windows[&("root/sequence".into(), port.clone())],
+        range(10, 20)
+    );
+    let sequence = [Identifier::new("sequence".into()).unwrap()];
+    assert_eq!(graph.extent(&sequence, &port).unwrap(), (0, Some(480_000)));
+    assert_eq!(graph.extent(&[], &port).unwrap(), (0, Some(960_000)));
+    let native = graph.events(&sequence, &port).unwrap().unwrap();
+    let forwarded = graph.events(&[], &port).unwrap().unwrap();
+    assert!(!native.is_empty());
+    assert_eq!(native.len(), forwarded.len());
+    for (event, delivered) in native.iter().zip(forwarded) {
+        assert_eq!(delivered.tick, 2 * event.tick);
+        assert_eq!(delivered.ordinal, event.ordinal);
+        assert_eq!(delivered.payload, event.payload);
+    }
     assert!(
         graph
             .evaluation_windows(range(21, 40), None)
@@ -326,6 +341,8 @@ fn arrangement_windows_follow_nested_buses_clips_and_control_history() {
         })
         .unwrap();
     let main = Identifier::new("main".into()).unwrap();
+    assert_eq!(resolved.extent(&[], &main).unwrap(), (0, Some(576_000)));
+    assert_eq!(resolved.events(&[], &main).unwrap(), None);
     let select = Some(std::slice::from_ref(&main));
     let range = |start, end| TickRange::new(start, end).unwrap();
     let short = range(48, control["requested_timeline"][1].as_i64().unwrap());

@@ -144,6 +144,12 @@ instantiates Envelfo uses in the selected score and revalidates it. Each use
 keeps the selected entry's identity and digest, including when it selects a
 preset.
 
+`ResolvedArrangement::extent` returns the native start and optional exclusive
+end of a public output. `ResolvedArrangement::events` returns embedded events
+in that output's clock, preserving their payloads and ordinals. An empty part
+path selects the root. Streams whose payloads are supplied by the host return
+`None` from `events`.
+
 `library::files::read` loads an explicit `library.toml`, resolves relative
 roots against its directory, and discovers local TOML scores in registration
 and address order. It computes SHA-256 from each file's original bytes. The
