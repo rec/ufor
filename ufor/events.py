@@ -4,16 +4,28 @@ import base64
 import binascii
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 from reccy.configuration import units
 
 from .base import Identifier, Model, UnitInterval
 from .control import Rational
+from .number import MAX_INTEGER, MIN_INTEGER
 
 
 class Event(Model):
     tick: Annotated[int, units.unit_validator('tick')] = Field(strict=True)
-    ordinal: int = Field(ge=0, strict=True)
+    ordinal: int = Field(strict=True, ge=0)
+
+    @model_validator(mode='after')
+    def portable_coordinates(self, info: ValidationInfo) -> Self:
+        if info.context and info.context.get('portable'):
+            if not MIN_INTEGER <= self.tick <= MAX_INTEGER:
+                raise ValueError('portable event tick exceeds the signed 64-bit range')
+            if self.ordinal > 2**64 - 1:
+                raise ValueError(
+                    'portable event ordinal exceeds the unsigned 64-bit range'
+                )
+        return self
 
 
 class MidiEvent(Event):
@@ -69,6 +81,15 @@ class OscMessage(Model):
     path: str
     types: str
     args: list[str | int | float | bool | None]
+
+    @field_validator('args')
+    @classmethod
+    def bounded_integers(
+        cls, value: list[str | int | float | bool | None]
+    ) -> list[str | int | float | bool | None]:
+        if any(type(v) is int and not MIN_INTEGER <= v <= MAX_INTEGER for v in value):
+            raise ValueError('OSC integer argument exceeds the signed 64-bit domain')
+        return value
 
 
 class OscDecodeError(Model):

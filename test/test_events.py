@@ -44,9 +44,13 @@ def test_shared_mixed_event_sequence_preserves_capture_and_validates_extent() ->
     score = SequenceScore.model_validate(definition)
     assert parse_score(score_toml(score)) == score
     adapter = TypeAdapter(StoredEvent)
+    for spec in vectors['boundary_events']:
+        event = adapter.validate_python(spec, context={'portable': True})
+        exported = loads(adapter.dump_json(event))
+        assert {k: exported[k] for k in spec} == spec
     for event in vectors['invalid_events']:
         with pytest.raises(ValidationError):
-            adapter.validate_python(event)
+            adapter.validate_python(event, context={'portable': True})
     for sequence in vectors['invalid_sequences']:
         with pytest.raises(ValidationError):
             EventSequence.model_validate(sequence)
@@ -56,6 +60,19 @@ def test_raw_events_preserve_timestamp_order_and_payload() -> None:
     event = MidiEvent(tick=-1, ordinal=2, data=[144, 60, 100])
     adapter = TypeAdapter(StoredEvent)
     assert adapter.validate_json(adapter.dump_json(event)) == event
+
+
+@pytest.mark.parametrize(
+    ('tick', 'ordinal', 'field'), [(2**70, 0, 'tick'), (0, 2**64, 'ordinal')]
+)
+def test_host_event_keeps_exact_coordinates_until_portable_validation(
+    tick: int, ordinal: int, field: str
+) -> None:
+    event = MidiEvent(tick=tick, ordinal=ordinal, data=[248])
+    adapter = TypeAdapter(StoredEvent)
+    assert adapter.validate_json(adapter.dump_json(event)) == event
+    with pytest.raises(ValidationError, match=f'portable event {field}'):
+        adapter.validate_python(event, context={'portable': True})
 
 
 def test_packet_validation_rejects_invalid_storage() -> None:
