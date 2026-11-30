@@ -91,8 +91,12 @@ def test_command_coordinates_match_shared_cases() -> None:
             (t, o, Fraction(*d) if d is not None else None)
             for t, o, d in spec['events']
         ]
-        schedule = schedule_commands(tempo, spec['sample_rate'], events)
-        assert [list(e) for e in schedule] == spec['scheduled'], spec['name']
+        if spec['scheduled'] is None:
+            with pytest.raises(ValueError, match='64-bit'):
+                schedule_commands(tempo, spec['sample_rate'], events)
+        else:
+            schedule = schedule_commands(tempo, spec['sample_rate'], events)
+            assert [list(e) for e in schedule] == spec['scheduled'], spec['name']
 
 
 def test_synth_trace_quantizes_envelfo_command_after_other_boundary_events() -> None:
