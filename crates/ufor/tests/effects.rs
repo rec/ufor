@@ -1,8 +1,39 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::codec::{self, Format};
+use ufor::effects::granular;
 use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
+
+#[test]
+fn granular_kernels_match_the_shared_playback_cases() {
+    let cases: Value =
+        serde_json::from_str(include_str!("../../../conformance/effects.json")).unwrap();
+    for window in cases["grain_windows"].as_array().unwrap() {
+        let index = window["index"].as_u64().unwrap() as usize;
+        let frames = window["frames"].as_u64().unwrap() as usize;
+        assert!(
+            (granular::window(index, frames) - window["value"].as_f64().unwrap()).abs() < 1e-14
+        );
+    }
+    let scheduler = &cases["grain_scheduler"];
+    let density = scheduler["density_hz"].as_f64().unwrap();
+    let rate = scheduler["sample_rate"].as_f64().unwrap();
+    let mut phase = 0.0;
+    for expected in scheduler["launches"].as_array().unwrap() {
+        let (launch, next_phase) = granular::advance(phase, density, rate);
+        phase = next_phase;
+        assert_eq!(launch, expected.as_bool().unwrap());
+    }
+    for jitter in cases["grain_jitter"].as_array().unwrap() {
+        assert_eq!(
+            granular::jitter(jitter["counter"].as_u64().unwrap()),
+            jitter["value"].as_f64().unwrap()
+        );
+    }
+    assert_eq!(granular::overlap_gain(2.0, 0.25), 1.0);
+    assert_eq!(granular::overlap_gain(16.0, 0.25), 0.5);
+}
 
 #[test]
 fn effect_processor_targets_match_the_shared_contract() {
