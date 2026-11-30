@@ -120,7 +120,15 @@ class Parameter(Model):
                 raise ValueError('Hz parameters require a positive domain')
         if self.unit in (Unit.seconds, Unit.beats) and self.minimum < 0:
             raise ValueError('duration parameters require a nonnegative domain')
-        if self.unit == Unit.normalized and not -1 <= self.minimum <= self.maximum <= 1:
+        spatial_position = (
+            self.target.name == 'processing'
+            and self.target.parameter in ('pan', 'stereo_balance')
+        )
+        if (
+            self.unit == Unit.normalized
+            and not spatial_position
+            and not -1 <= self.minimum <= self.maximum <= 1
+        ):
             raise ValueError('normalized parameters must remain within [-1, 1]')
         return self
 

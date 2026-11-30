@@ -102,7 +102,8 @@ Supported parameter units are `ratio`, `db`, `cents`, `hz`, `normalized`,
 `volts`, `seconds`, `beats`, `radians`, and `logical`. Boolean gate automation
 uses the separate typed automation contract; numeric routes do not infer gates.
 Hertz domains are strictly positive; duration domains
-are nonnegative; normalized domains are within [-1,1]. Other numeric bounds
+are nonnegative. Normalized domains are within [-1,1], with a wider domain
+allowed for pan and stereo balance before applying the pan law. Other numeric bounds
 are explicit declarations. Addition must use the target's unit. Multiplication
 must use `ratio`; a cents or dB conversion must already have been made by an
 explicit mapping producer. No unit is guessed from a parameter name.
@@ -152,8 +153,9 @@ Envelope and LFO definitions remain the only definitions of their generated
 control behavior. Source observations consume their scalar values; an LFO's
 activation weight is forwarded separately. No oscillator or envelope engine
 is duplicated in a route. The instrument validator verifies that source scope and domain match the bound
-generator/control declaration. The sample profile also preserves conservative
-combined pan/balance bounds; the generic evaluator still checks actual results.
+generator/control declaration. The sampler validates conservative combined
+pan and balance bounds according to the selected law. The generic evaluator
+still checks actual results against the declared parameter domains.
 
 ## Native instrument score
 
@@ -171,7 +173,10 @@ applying it twice. Native stereo balance has gains
 `[1 - max(p, 0), 1 + min(p, 0)]` on the original left/right channels, without
 crossfeed. Centered stereo is unchanged and hard endpoints mute exactly.
 
-The explicit `sfizz` convention uses mono gains
+The explicit `sfizz` convention clamps the combined finite position to
+`[-1, 1]` before calculating either axis. The normalized pan and balance
+parameters can declare wider bounds to represent the contributions before
+that clamp. It uses mono gains
 `10**(3/20) * [cos(a), sin(a)]` and stereo gains
 `10**(6/20) / sqrt(2) * [cos(a), sin(a)]`. The stereo formula includes the
 centered position stage at full stereo width. It does not introduce width or

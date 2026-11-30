@@ -5,6 +5,7 @@ use ufor::samples::routing::{
     ChannelRoute, PanLaw, SpatialTarget, channel_matrix, pan_gains, sampler_matrix, spatial_bounds,
     validate_sampler_spatial,
 };
+use ufor::samples::slots::PreparedSlots;
 
 #[derive(Deserialize)]
 struct Vectors {
@@ -78,4 +79,27 @@ fn sampler_spatial_bounds_include_activation_and_layering() {
             case["valid"].as_bool().unwrap(),
         );
     }
+}
+
+#[test]
+fn sfizz_pan_saturates_composed_positions() {
+    let score: serde_json::Value =
+        serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
+    for (target, stereo) in [("pan", false), ("stereo_balance", true)] {
+        for endpoint in [-1.0, 1.0] {
+            let position = endpoint * 1.25;
+            let mut body = score["body"].clone();
+            body["settings"]["processing"][target] = (position / 2.0).into();
+            body["slots"][0]["processing"][target] = (position / 2.0).into();
+            let limits = PreparationLimits::default();
+            assert!(PreparedSlots::from_json(&body.to_string(), limits).is_err());
+            body["pan_law"] = "sfizz".into();
+            assert!(PreparedSlots::from_json(&body.to_string(), limits).is_ok());
+            assert_eq!(
+                pan_gains(position, PanLaw::Sfizz, stereo).unwrap(),
+                pan_gains(endpoint, PanLaw::Sfizz, stereo).unwrap(),
+            );
+        }
+    }
+    assert!(pan_gains(f64::INFINITY, PanLaw::Sfizz, true).is_err());
 }

@@ -9,7 +9,7 @@ use super::playback::{
     Direction, Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback,
 };
 use super::processing::{Processing, SoundSettings};
-use super::routing::{ChannelRoute, SpatialTarget};
+use super::routing::{ChannelRoute, PanLaw, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
 use super::source::{GeneratedSource, PreparedSource, SlotSource};
 use super::variation::Variation;
@@ -274,7 +274,7 @@ impl PreparedSlots {
                 }
             }
             add_modulated_lfos(&mut modulated_lfos, &effective);
-            sound::validate_layers(&common, &effective, &slot.predicate)?;
+            sound::validate_layers(&common, &effective, &slot.predicate, instrument.pan_law)?;
             let [pan, balance] = axes.map(|axis| axis.is_active(&effective));
             let active = [pan || common_active[0], balance || common_active[1]];
             if active != [false, false] {
@@ -461,6 +461,8 @@ fn add_modulated_lfos(names: &mut BTreeSet<String>, sound: &SoundSettings) {
 struct Declaration<'a> {
     #[serde(default, rename = "kind")]
     _kind: Kind,
+    #[serde(default)]
+    pan_law: PanLaw,
     #[serde(default)]
     logical_release_at_note_off: bool,
     #[serde(default)]
