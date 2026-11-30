@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, model_validator
 from reccy.configuration import units
 
 from .base import Identifier, Model, unique
@@ -41,7 +41,9 @@ class SequenceScore(InterfaceScore):
     body: EventSequence
 
     @model_validator(mode='after')
-    def clock_reference(self) -> Self:
+    def clock_reference(self, info: ValidationInfo) -> Self:
+        count = 1 + len(self.timebases) + len(self.outputs) + len(self.body.events)
+        self._check_preparation_records(count, info)
         unique([t.name for t in self.timebases], 'timebase names')
         if self.body.timebase not in {t.name for t in self.timebases}:
             raise ValueError('sequence references an unknown timebase')

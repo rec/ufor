@@ -2,9 +2,10 @@
 
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 
 from .base import Model
+from .envelfo_contract import record_limit
 from .selector import ScoreName, Tags
 
 
@@ -21,3 +22,11 @@ class Score(Model):
         if not isinstance(value, int) or isinstance(value, bool):
             raise ValueError('version must be integer 4')
         return value
+
+    def _check_preparation_records(self, count: int, info: ValidationInfo) -> None:
+        if info.context and info.context.get('portable'):
+            maximum = record_limit(info.context.get('max_records', 10000))
+            if count > maximum:
+                raise ValueError(
+                    f'{type(self).__name__} preparation exceeds {maximum} records'
+                )

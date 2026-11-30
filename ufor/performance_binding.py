@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, StrictBool, model_validator
+from pydantic import Field, StrictBool, ValidationInfo, model_validator
 
 from .base import Bipolar, Identifier, Model, unique
 from .interface import ScoreReference
@@ -69,3 +69,18 @@ class PerformanceInputBinding(Model):
 class PerformanceBindingScore(Score):
     kind: Literal['performance_binding'] = 'performance_binding'
     body: PerformanceInputBinding
+
+    @model_validator(mode='after')
+    def preparation_records(self, info: ValidationInfo) -> Self:
+        # The score, body, and instrument reference precede the MIDI bindings.
+        count = 3 + sum(
+            1
+            + len(m.channels)
+            + len(m.controllers)
+            + int(m.pitch_bend is not None)
+            + int(m.channel_pressure is not None)
+            + int(m.tuning is not None)
+            for m in self.body.midi
+        )
+        self._check_preparation_records(count, info)
+        return self

@@ -5,7 +5,7 @@ from fractions import Fraction
 from math import fsum, prod, sqrt
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, StrictBool, model_validator
+from pydantic import Field, StrictBool, ValidationInfo, model_validator
 from reccy.configuration import units
 
 from .base import Identifier, Model, UnitScalar, unique
@@ -142,7 +142,10 @@ class AutomationScore(InterfaceScore):
     body: Automation
 
     @model_validator(mode='after')
-    def control_export(self) -> Self:
+    def control_export(self, info: ValidationInfo) -> Self:
+        # The score, timebase, output, and automation body precede the curves.
+        count = 4 + sum(1 + len(c.segments) for c in self.body.curves)
+        self._check_preparation_records(count, info)
         if self.inputs:
             raise ValueError('automation scores have no inputs')
         if self.parameters:
