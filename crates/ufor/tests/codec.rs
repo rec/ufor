@@ -33,6 +33,27 @@ fn shared_python_document_roundtrips_json_and_toml() {
 }
 
 #[test]
+fn toml_score_preserves_the_signed_integer_boundary() {
+    let source = include_str!("../../../conformance/composition/sequences/piano.toml");
+    let limits = PreparationLimits::default();
+    let largest = source.replace("ordinal = 1", &format!("ordinal = {}", i64::MAX));
+    let score = codec::parse_score(&largest, Format::Toml, limits).unwrap();
+    let toml = codec::score_text(&score, Format::Toml).unwrap();
+    assert_eq!(
+        codec::parse_score(&toml, Format::Toml, limits).unwrap(),
+        score
+    );
+    let overflow = i64::MAX as u64 + 1;
+    let toml = source.replace("ordinal = 1", &format!("ordinal = {overflow}"));
+    assert!(codec::parse_score(&toml, Format::Toml, limits).is_err());
+    let json = codec::score_text(&score, Format::Json)
+        .unwrap()
+        .replace(&i64::MAX.to_string(), &overflow.to_string());
+    let wide = codec::parse_score(&json, Format::Json, limits).unwrap();
+    assert!(codec::score_text(&wide, Format::Toml).is_err());
+}
+
+#[test]
 fn headers_and_unknown_fields_use_the_same_validated_boundary() {
     let valid = serde_json::json!({"kind":"tuning", "name":"a", "title":"A", "body":{"source":{}}});
     for (key, value) in [

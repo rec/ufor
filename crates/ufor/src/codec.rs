@@ -761,7 +761,11 @@ fn write<T: Serialize>(value: &T, format: Format) -> Result<String, Error> {
         Format::Json => {
             serde_json::to_string_pretty(value).map_err(|e| Error::Invalid(e.to_string()))
         }
-        Format::Toml => toml::to_string_pretty(value).map_err(|e| Error::Invalid(e.to_string())),
+        Format::Toml => {
+            // The text serializer alone can write unsigned integers the TOML reader rejects.
+            let table = toml::Table::try_from(value).map_err(|e| Error::Invalid(e.to_string()))?;
+            toml::to_string_pretty(&table).map_err(|e| Error::Invalid(e.to_string()))
+        }
     }
 }
 

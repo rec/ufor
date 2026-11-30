@@ -8,6 +8,7 @@ import tomlkit
 from pydantic import TypeAdapter
 
 from .envelfo_contract import omits_default_record
+from .number import MAX_INTEGER, MIN_INTEGER
 from .samples.processing import SoundSettings
 from .score_types import ScoreValue
 
@@ -41,6 +42,7 @@ def parse_score(text: str) -> ScoreValue:
     except RecursionError as error:
         raise ValueError('score document is too deeply nested') from error
     _check_document_budget(data)
+    _check_toml_values(data)
     return TypeAdapter(ScoreValue).validate_python(data, context={'portable': True})
 
 
@@ -49,7 +51,7 @@ def score_toml(value: ScoreValue) -> str:
         value.model_dump(), context={'portable': True}
     )
     data = validated.model_dump(mode='json', exclude_none=True)
-    _check_toml_arrays(data)
+    _check_toml_values(data)
     return tomlkit.dumps(data)
 
 
@@ -68,6 +70,8 @@ def parse_sound_settings(
     except RecursionError as error:
         raise ValueError('settings document is too deeply nested') from error
     _check_document_budget(data)
+    if format == 'toml':
+        _check_toml_values(data)
     return SoundSettings.model_validate(
         data, context={'portable': True, 'max_records': max_records}
     )
@@ -92,7 +96,7 @@ def sound_settings_text(
                 del encoded['tolerance']
     if format == 'json':
         return dumps(data, ensure_ascii=False, allow_nan=False)
-    _check_toml_arrays(data)
+    _check_toml_values(data)
     return tomlkit.dumps(data)
 
 
@@ -110,17 +114,21 @@ def _check_document_budget(value: object) -> None:
             pending.extend((v, depth + 1) for v in item)
 
 
-def _check_toml_arrays(value: object) -> None:
+def _check_toml_values(value: object) -> None:
+    if type(value) is int and not MIN_INTEGER <= value <= MAX_INTEGER:
+        raise ValueError(
+            'TOML cannot represent integers outside signed 64-bit range; use JSON'
+        )
     if isinstance(value, list):
         if any(v is None for v in value):
             raise ValueError(
                 'TOML cannot represent null array arguments; use JSON to preserve them'
             )
         for item in value:
-            _check_toml_arrays(item)
+            _check_toml_values(item)
     elif isinstance(value, dict):
         for item in value.values():
-            _check_toml_arrays(item)
+            _check_toml_values(item)
 
 
 def _migrate_assets(value: object) -> None:
