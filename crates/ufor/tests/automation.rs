@@ -158,7 +158,9 @@ fn enforces_the_output_contract_and_combined_record_budget() {
     let limits = PreparationLimits::default();
     for invalid in [
         source.replace("scope = \"part\" }", "scope = \"voice\" }"),
-        source.replace("duration = 2000", "duration = -1"),
+        source.replace("duration = \"2000 ticks\"", "duration = \"-1 tick\""),
+        source.replace("duration = \"2000 ticks\"", "duration = \"3/2 ticks\""),
+        source.replace("at = \"1000 ticks\"", "at = \"1 s\""),
         source.replace("initial = 0.0", "initial = false"),
         source.replace("control = true", "control = false"),
     ] {

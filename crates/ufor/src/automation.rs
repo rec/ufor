@@ -11,7 +11,7 @@ use crate::modulation::{Operation, Target, Unit};
 use crate::musical::header;
 use crate::number::round_binary_ratio;
 use crate::quantity;
-use crate::time::Timebase;
+use crate::time::{Timebase, deserialize_signed_tick};
 use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
 
@@ -332,6 +332,7 @@ impl ValueDefinition {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SegmentDefinition {
+    #[serde(deserialize_with = "deserialize_signed_tick")]
     duration: i64,
     to: ValueDefinition,
 }
@@ -343,6 +344,7 @@ struct CurveDefinition {
     unit: Unit,
     #[serde(default)]
     interpolation: Interpolation,
+    #[serde(deserialize_with = "deserialize_signed_tick")]
     at: i64,
     initial: ValueDefinition,
     #[serde(default)]

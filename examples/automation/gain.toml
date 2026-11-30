@@ -27,6 +27,6 @@ parameter = "gain"
 name = "fade"
 unit = "ratio"
 interpolation = "linear"
-at = 1000
+at = "1000 ticks"
 initial = 0.0
-segments = [{ duration = 2000, to = 1.0 }]
+segments = [{ duration = "2000 ticks", to = 1.0 }]
