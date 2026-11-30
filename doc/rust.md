@@ -269,6 +269,10 @@ names. Scale preparation permits up to 10,000 spellable positions and uses
 the document character limit for generated spellings. Zero intervals and
 partial note filters can be stored and edited. Naming or tuning lookup
 returns an error when the scale has no playable positions.
+`Scale::all_spellings` returns the complete prepared spelling table.
+`Scale::playable_spellings` visits the pairs selected by the note filter.
+Each pair contains the flat spelling followed by the sharp spelling, without
+an octave suffix.
 The [shared scale cases](../conformance/scale.json) cover negative notes,
 filtered scales and aliases.
 

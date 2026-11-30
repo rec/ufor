@@ -37,6 +37,18 @@ impl Scale {
         &self.note_numbers
     }
 
+    /// Return all flat and sharp spellings, in that order, without octave numbers.
+    pub fn all_spellings(&self) -> &[[String; 2]] {
+        &self.spellings
+    }
+
+    /// Return flat and sharp spellings for the playable positions, in note order.
+    pub fn playable_spellings(&self) -> impl ExactSizeIterator<Item = &[String; 2]> {
+        self.note_numbers
+            .iter()
+            .map(|&position| &self.spellings[position as usize])
+    }
+
     pub fn to_name(&self, note_number: i64, use_sharp: bool) -> Result<String, Error> {
         let (octave, position) = self.position(note_number)?;
         Ok(format!(
