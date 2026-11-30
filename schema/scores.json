@@ -3641,7 +3641,6 @@
           "title": "Tick"
         },
         "ordinal": {
-          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Ordinal",
           "type": "integer"
@@ -4572,7 +4571,6 @@
           "title": "Tick"
         },
         "ordinal": {
-          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Ordinal",
           "type": "integer"
@@ -7920,7 +7918,6 @@
           "title": "Tick"
         },
         "ordinal": {
-          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Ordinal",
           "type": "integer"
@@ -7997,7 +7994,6 @@
           "title": "Tick"
         },
         "ordinal": {
-          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Ordinal",
           "type": "integer"
@@ -8224,7 +8220,6 @@
           "title": "Tick"
         },
         "ordinal": {
-          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Ordinal",
           "type": "integer"
@@ -9065,7 +9060,6 @@
           "title": "Tick"
         },
         "ordinal": {
-          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Ordinal",
           "type": "integer"
@@ -9909,7 +9903,6 @@
           "title": "Tick"
         },
         "ordinal": {
-          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Ordinal",
           "type": "integer"
@@ -12815,7 +12808,6 @@
           "title": "Tick"
         },
         "ordinal": {
-          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Ordinal",
           "type": "integer"
@@ -16575,7 +16567,6 @@
           "title": "Tick"
         },
         "ordinal": {
-          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Ordinal",
           "type": "integer"
@@ -16845,7 +16836,6 @@
           "title": "Tick"
         },
         "ordinal": {
-          "maximum": 18446744073709551615,
           "minimum": 0,
           "title": "Ordinal",
           "type": "integer"

@@ -4,7 +4,7 @@ import base64
 import binascii
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 from reccy.configuration import units
 
 from .base import Identifier, Model, UnitInterval
@@ -13,10 +13,19 @@ from .number import MAX_INTEGER, MIN_INTEGER
 
 
 class Event(Model):
-    tick: Annotated[int, units.unit_validator('tick')] = Field(
-        strict=True, ge=MIN_INTEGER, le=MAX_INTEGER
-    )
-    ordinal: int = Field(strict=True, ge=0, le=2**64 - 1)
+    tick: Annotated[int, units.unit_validator('tick')] = Field(strict=True)
+    ordinal: int = Field(strict=True, ge=0)
+
+    @model_validator(mode='after')
+    def portable_coordinates(self, info: ValidationInfo) -> Self:
+        if info.context and info.context.get('portable'):
+            if not MIN_INTEGER <= self.tick <= MAX_INTEGER:
+                raise ValueError('portable event tick exceeds the signed 64-bit range')
+            if self.ordinal > 2**64 - 1:
+                raise ValueError(
+                    'portable event ordinal exceeds the unsigned 64-bit range'
+                )
+        return self
 
 
 class MidiEvent(Event):

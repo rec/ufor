@@ -152,10 +152,11 @@ streams = []
 A sequence has named `timebases` and a body containing `timebase`, `start`
 (default zero), `end`, and `events` (default empty). The half-open extent is
 explicit even when no events occur. Events are ordered by `(tick, ordinal)`,
-with unique ordinals across the sequence. Event ticks and extent endpoints are
-signed 64-bit integers, allowing pre-roll. Every event must fall inside the
-declared extent. Ordinals are unsigned 64-bit integers, within TOML's signed
-integer range when stored as TOML.
+with unique ordinals across the sequence. Portable event ticks and extent
+endpoints are signed 64-bit integers, allowing pre-roll. Every event must fall
+inside the declared extent. Portable ordinals are unsigned 64-bit integers,
+within TOML's signed integer range when stored as TOML. Python hosts can carry
+wider coordinates on standalone events until they reach a portable boundary.
 
 MIDI records contain raw byte integers. OSC records preserve `data_b64`, an
 `in`/`out` direction, and optionally a source time. An undecodable OSC payload
