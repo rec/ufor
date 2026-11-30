@@ -14816,6 +14816,25 @@
           "title": "Curve",
           "type": "number"
         },
+        "progress_table": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 128,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Progress Table"
+        },
         "duration_unit": {
           "$ref": "#/$defs/DurationUnit",
           "default": "seconds"

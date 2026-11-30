@@ -261,6 +261,29 @@ fn plan_frame_spans(
             constant_span(edge, frames, entry)
         })
     };
+    let make_span = |(first, end), boundary, duration: Rational, (entry, target), curve| {
+        let offset = elapsed.checked_sub(boundary)?;
+        let offset = if reverse {
+            offset.checked_sub(Rational::new(first, sample_rate)?)?
+        } else {
+            offset
+        };
+        let duration_frames = duration.checked_mul(rate)?.to_f64();
+        Ok::<_, Error>(FrameSpan {
+            first,
+            end,
+            entry,
+            delta: target - entry,
+            origin: offset.checked_div(duration)?.to_f64(),
+            duration_frames: if reverse {
+                -duration_frames
+            } else {
+                duration_frames
+            },
+            origin_frame: if reverse { first } else { 0 },
+            curve,
+        })
+    };
     let mut spans = vec![constant_span(0, frames, initial)];
     let mut boundary = Rational::from(0);
     let mut entry = initial;
@@ -292,27 +315,54 @@ fn plan_frame_spans(
             spans.push(constant_span(last, frames, entry));
         }
         if first < last {
-            let offset = elapsed.checked_sub(boundary)?;
-            let offset = if reverse {
-                offset.checked_sub(Rational::new(first, sample_rate)?)?
-            } else {
-                offset
-            };
-            let duration_frames = duration.checked_mul(rate)?.to_f64();
-            spans.push(FrameSpan {
-                first,
-                end: last,
-                entry,
-                delta: target - entry,
-                origin: offset.checked_div(duration)?.to_f64(),
-                duration_frames: if reverse {
-                    -duration_frames
+            if let Some(table) = segment.progress_table() {
+                if last - first == 1 {
+                    let frame = Rational::new(first, sample_rate)?;
+                    let coordinate = if reverse {
+                        elapsed.checked_sub(frame)?
+                    } else {
+                        elapsed.checked_add(frame)?
+                    };
+                    let progress = coordinate
+                        .checked_sub(boundary)?
+                        .checked_div(duration)?
+                        .to_f64();
+                    let value = blend(entry, target, segment_progress(progress, segment));
+                    spans.push(constant_span(first, last, value));
                 } else {
-                    duration_frames
-                },
-                origin_frame: if reverse { first } else { 0 },
-                curve: segment.curve(),
-            });
+                    let step = duration.checked_div(((table.len() - 1) as i64).into())?;
+                    let mut left = boundary;
+                    for values in table.windows(2) {
+                        let right = left.checked_add(step)?;
+                        let (first, last) = if reverse {
+                            (boundary_frame(right)?, boundary_frame(left)?)
+                        } else {
+                            (boundary_frame(left)?, boundary_frame(right)?)
+                        };
+                        if first < last {
+                            spans.push(make_span(
+                                (first, last),
+                                left,
+                                step,
+                                (
+                                    blend(entry, target, values[0]),
+                                    blend(entry, target, values[1]),
+                                ),
+                                0.0,
+                            )?);
+                        }
+                        left = right;
+                    }
+                }
+            } else {
+                spans.push(make_span(
+                    (first, last),
+                    boundary,
+                    duration,
+                    (entry, target),
+                    segment.curve(),
+                )?);
+            }
         }
         boundary = end;
         entry = target;
@@ -390,14 +440,8 @@ impl Curve {
             let duration = segment.duration();
             let end = segment.to().value();
             if elapsed < duration {
-                let progress =
-                    curve_progress(elapsed.checked_div(duration)?.to_f64(), segment.curve());
-                let delta = end - value;
-                return finite(if delta.is_finite() {
-                    value + delta * progress
-                } else {
-                    (1.0 - progress) * value + progress * end
-                });
+                let progress = segment_progress(elapsed.checked_div(duration)?.to_f64(), segment);
+                return finite(blend(value, end, progress));
             }
             elapsed = elapsed.checked_sub(duration)?;
             value = end;
@@ -419,6 +463,28 @@ pub fn curve_progress(progress: f64, curve: f64) -> f64 {
         (curve * (progress - 1.0)).exp() * (-curve * progress).exp_m1() / (-curve).exp_m1()
     } else {
         (curve * progress).exp_m1() / curve.exp_m1()
+    }
+}
+
+/// Observe a segment's normalized level progress at a position in `[0, 1]`.
+pub fn segment_progress(progress: f64, segment: &Segment) -> f64 {
+    let Some(table) = segment.progress_table() else {
+        return curve_progress(progress, segment.curve());
+    };
+    if progress == 0.0 || progress == 1.0 {
+        return progress;
+    }
+    let position = progress * (table.len() - 1) as f64;
+    let index = (position as usize).min(table.len() - 2);
+    blend(table[index], table[index + 1], position - index as f64)
+}
+
+fn blend(entry: f64, target: f64, progress: f64) -> f64 {
+    let delta = target - entry;
+    if delta.is_finite() {
+        entry + delta * progress
+    } else {
+        (1.0 - progress) * entry + progress * target
     }
 }
 

@@ -189,6 +189,7 @@ pub struct Segment {
     duration_unit: Clock,
     to: Endpoint,
     curve: f64,
+    progress_table: Option<Vec<f64>>,
 }
 impl Segment {
     pub fn new(
@@ -207,7 +208,28 @@ impl Segment {
             duration_unit,
             to,
             curve,
+            progress_table: None,
         })
+    }
+    /// Use an evenly spaced normalized table in place of linear progress.
+    pub fn with_progress_table(mut self, values: Vec<f64>) -> Result<Self, Error> {
+        if self.curve != 0.0 {
+            return Err(invalid(
+                "sampled progress cannot be combined with an exponential curve",
+            ));
+        }
+        if !(2..=128).contains(&values.len())
+            || values.first() != Some(&0.0)
+            || values.last() != Some(&1.0)
+            || values.iter().any(|v| !(0.0..=1.0).contains(v))
+            || values.windows(2).any(|v| v[0] > v[1])
+        {
+            return Err(invalid(
+                "sampled progress requires 2 to 128 monotone values from 0 to 1",
+            ));
+        }
+        self.progress_table = Some(values);
+        Ok(self)
     }
     pub fn duration(&self) -> Rational {
         self.duration
@@ -220,6 +242,9 @@ impl Segment {
     }
     pub fn curve(&self) -> f64 {
         self.curve
+    }
+    pub fn progress_table(&self) -> Option<&[f64]> {
+        self.progress_table.as_deref()
     }
 }
 
@@ -1087,8 +1112,8 @@ pub fn preparation_records(value: &Value, limits: PreparationLimits) -> Result<u
                 }
                 "segments" | "release" | "markers" | "stages" | "transitions" | "events"
                 | "event_connections" | "bindings" | "sources" | "routes" | "points"
-                | "parameters" | "equalizer" | "filters" | "operators" | "edges" | "processors"
-                | "kernels" | "connections"
+                | "progress_table" | "parameters" | "equalizer" | "filters" | "operators"
+                | "edges" | "processors" | "kernels" | "connections"
                     if child.is_array() =>
                 {
                     count = count

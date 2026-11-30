@@ -211,6 +211,7 @@ SEQUENCE_RECORDS = (
     'sources',
     'routes',
     'points',
+    'progress_table',
     'parameters',
     'equalizer',
     'filters',

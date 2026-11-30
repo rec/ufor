@@ -2,7 +2,7 @@
 
 from enum import StrEnum, auto
 from fractions import Fraction
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 import pydantic
 from pydantic import Field, StrictBool, field_serializer, model_validator
@@ -39,6 +39,12 @@ class Segment(envelfo_contract.Definition):
     duration: Duration = Field(ge=0)
     to: FiniteScalar | StrictBool
     curve: float = 0
+    progress_table: (
+        list[Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]]
+        | None
+    ) = Field(
+        default=None, min_length=2, max_length=128, exclude_if=lambda v: v is None
+    )
     duration_unit: DurationUnit = Field(default=DurationUnit.seconds, exclude=True)
 
     @model_validator(mode='before')
@@ -71,6 +77,24 @@ class Segment(envelfo_contract.Definition):
     def serialized_duration(self, value: Fraction) -> str:
         unit = 'beat' if self.duration_unit == DurationUnit.beats else 's'
         return f'{value} {unit}'
+
+    @model_validator(mode='after')
+    def normalized_progress(self) -> Self:
+        values = self.progress_table
+        if values is not None:
+            if self.curve != 0:
+                raise ValueError(
+                    'sampled progress cannot be combined with an exponential curve'
+                )
+            if (
+                values[0] != 0
+                or values[-1] != 1
+                or any(a > b for a, b in zip(values, values[1:], strict=False))
+            ):
+                raise ValueError(
+                    'sampled progress must increase monotonically from 0 to 1'
+                )
+        return self
 
 
 class IndefiniteSegment(envelfo_contract.Definition):

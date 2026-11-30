@@ -40,7 +40,7 @@ def curve_at(curve: Curve, at: Fraction) -> float:
     value = curve.initial
     for segment in curve.segments:
         if at < segment.duration:
-            progress = curve_progress(float(at / segment.duration), segment.curve)
+            progress = segment_progress(float(at / segment.duration), segment)
             delta = segment.to - value
             if isfinite(delta):
                 return value + delta * progress
@@ -59,3 +59,18 @@ def curve_progress(progress: float, curve: float) -> float:
     if curve > 0:
         return exp(curve * (progress - 1)) * expm1(-curve * progress) / expm1(-curve)
     return expm1(curve * progress) / expm1(curve)
+
+
+def segment_progress(progress: float, segment: Segment) -> float:
+    """Observe the normalized mapping from elapsed time to level progress."""
+    table = segment.progress_table
+    if table is None:
+        return curve_progress(progress, segment.curve)
+    if not 0 <= progress <= 1:
+        raise ValueError('segment progress must be in [0, 1]')
+    if progress in (0, 1):
+        return progress
+    position = progress * (len(table) - 1)
+    index = min(int(position), len(table) - 2)
+    start, end = table[index], table[index + 1]
+    return start + (position - index) * (end - start)
