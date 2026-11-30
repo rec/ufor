@@ -5,8 +5,9 @@ an integer, half-open interval in the sequence's native timebase, moves its star
 to `selection.start`, and repeats it `selection.repetitions` times. The source
 sequence remains unchanged. No audio, network packets, or operating-system key
 events are generated.
-Selection and note ownership are checked when the function is called. It returns
-an iterator that builds each `PlaybackIteration` on demand; hosts can stop
+Selection and note ownership are checked when the function is called. The
+destination start and the final exclusive end must fit in signed 64-bit ticks.
+The returned iterator builds each `PlaybackIteration` on demand. Hosts can stop
 consuming it without materializing all repetitions.
 
 A `SequenceSelection` has a unique clip `name`, an `interval` (`start`, `end`),
@@ -16,7 +17,8 @@ a destination `start` (default zero), a positive `repetitions` (default one), an
 ## Seeking and looping
 
 `state_at(sequence, tick)` reconstructs semantic state strictly before the tick.
-It returns active triggers and the most recent change for each scoped control.
+It returns active triggers, the most recent change for each scoped control,
+and the latest pressure value for each part and key.
 Trigger controls disappear on release. Initial values carried by a trigger remain
 in its `controls`; subsequent changes are in the state's control list. Unknown
 control values are not guessed. A release or trigger control must address an
@@ -27,13 +29,14 @@ Raw protocol events do not participate in this validation or reconstruction.
 Each returned `PlaybackIteration` contains native `timebase`, `start`, `end`,
 `name`, iteration number, and four ordered lists:
 
-1. `controls`: the complete instrument/part control snapshot at the selection
-   start. The host restores declared defaults for this clip's control context,
-   then applies this snapshot. It must not reset unrelated clips' controls.
-2. `events`: executable semantic triggers, releases, and control changes.
+1. `controls` holds the instrument and part control snapshot at the selection
+   start, including per-key pressure. The host restores declared defaults for
+   this clip's control context, then applies this snapshot. It must not reset
+   unrelated clips' controls.
+2. `events` carries executable triggers, releases, control changes, and key pressure.
    Retriggered notes precede their restored trigger controls and selected events.
    Retriggering restarts envelopes; it does not reconstruct an audio voice.
-3. `captured`: records other than Trigger, Release, and ControlChange within the selection.
+3. `captured` holds the remaining records within the selection.
    Their payloads and source ordinals are preserved, with ticks moved to the
    destination timeline. Keep the source sequence for original timestamps.
    These records are not another dispatch list. This currently includes

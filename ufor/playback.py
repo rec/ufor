@@ -15,6 +15,7 @@ from .events import (
     StoredEvent,
     Trigger,
 )
+from .number import MAX_INTEGER, MIN_INTEGER
 from .sequence import EventSequence
 from .time import TickRange
 
@@ -99,6 +100,9 @@ def plan_playback(
     left, right = selection.interval.start, selection.interval.end
     if not sequence.start <= left < right <= sequence.end:
         raise ValueError('selection must lie within the sequence extent')
+    end = selection.start + (right - left) * selection.repetitions
+    if selection.start < MIN_INTEGER or end > MAX_INTEGER:
+        raise ValueError('playback destination must fit in signed 64-bit ticks')
     # Validate ownership through the selected end, including the reconstruction prefix.
     state_at(sequence, right)
     initial = state_at(sequence, left)

@@ -188,6 +188,20 @@ def test_portable_loop_example() -> None:
     ] == case['expected']
 
 
+def test_shared_playback_destination_bounds() -> None:
+    case = loads(Path('conformance/sequence-playback.json').read_text())[
+        'destination_bounds'
+    ]
+    source = EventSequence.model_validate(case['sequence'])
+    selection = SequenceSelection.model_validate(case['selection'])
+    assert list(plan_playback(source, selection))[-1].end == case['final_end']
+    overflow = SequenceSelection.model_validate(
+        case['selection'] | {'repetitions': case['overflow_repetitions']}
+    )
+    with pytest.raises(ValueError, match='signed 64-bit ticks'):
+        plan_playback(source, overflow)
+
+
 @pytest.mark.parametrize('mode', ['retrigger_active', 'omit_active'])
 def test_shared_playback_preserves_control_order_and_capture(mode: str) -> None:
     case = loads(Path('conformance/sequence-playback.json').read_text())['mixed']
