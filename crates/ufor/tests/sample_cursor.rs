@@ -2,8 +2,56 @@ use ufor::codec::{Format, parse_sample_slice};
 use ufor::number::Rational;
 use ufor::samples::cursor::{Cursor, split_step};
 use ufor::samples::playback::{Direction, Playback};
+use ufor::samples::window::SourceWindow;
 
 const RATE: f64 = 48000.0;
+
+#[test]
+fn captured_window_clips_fractional_reads_and_survives_resume() {
+    let slice = parse_sample_slice(
+        r#"{"asset":"clip","name":"section","start_frame":2,"end_frame":12}"#,
+        Format::Json,
+    )
+    .unwrap();
+    let window = SourceWindow {
+        start_frame: 4,
+        end_frame: 7,
+    };
+    for (direction, first, last) in [(Direction::Forward, 4, 6), (Direction::Backward, 6, 4)] {
+        let base = Cursor::new(
+            &slice,
+            Playback {
+                direction,
+                ..Playback::default()
+            },
+            12,
+            RATE,
+            0,
+            0.0,
+        )
+        .unwrap();
+        let initial = base.with_source_window(window).unwrap();
+        assert_eq!(initial.state().index, first);
+        assert!(
+            base.with_source_window(SourceWindow {
+                start_frame: 1,
+                end_frame: 7
+            })
+            .is_none()
+        );
+        let mut cursor = initial;
+        cursor.advance(2.5 * RATE, 1).unwrap();
+        assert!(cursor.with_source_window(window).is_none());
+        let mut restored = initial.resume(*cursor.state(), 1).unwrap();
+        assert_eq!(
+            restored.read_plan(1).unwrap().sample(|index| index as f64),
+            last as f64
+        );
+        restored.advance(0.5 * RATE, 2).unwrap();
+        restored.settle(2);
+        assert!(restored.read_plan(2).is_none());
+    }
+}
 
 #[test]
 fn onset_offsets_follow_direction_and_exhaust_outside_the_slice() {
