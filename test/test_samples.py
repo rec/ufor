@@ -112,8 +112,32 @@ def test_slot_playback_matches_shared_delay_cases() -> None:
         )
     assert slot.end_fade_seconds == 0.125
     for variation, rate, frames in data['slot_delays']:
-        delay = Fraction(str(slot.start_delay_seconds)) + Fraction(variation)
+        delay = slot.start_delay_seconds + Fraction(variation)
         assert ceil(delay * rate) == frames
+
+
+def test_exact_slot_start_delays_match_shared_cases() -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/sample-playback.json').read_text()
+    )
+    portable = {'portable': True}
+    for authored, canonical, variation, rate, frames in data['exact_start_delays']:
+        for context in (None, portable):
+            slot = playback.SlotPlayback.model_validate(
+                {'start_delay_seconds': authored}, context=context
+            )
+            assert slot.start_delay_seconds == Fraction(canonical.removesuffix(' s'))
+            assert slot.model_dump(mode='json', exclude_unset=True) == {
+                'start_delay_seconds': canonical
+            }
+            assert (
+                ceil((slot.start_delay_seconds + Fraction(variation)) * rate) == frames
+            )
+    for invalid in data['invalid_start_delays']:
+        with pytest.raises(ValidationError):
+            playback.SlotPlayback.model_validate(
+                {'start_delay_seconds': invalid}, context=portable
+            )
 
 
 def test_slot_playback_end_fade_round_trips() -> None:

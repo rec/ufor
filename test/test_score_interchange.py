@@ -47,6 +47,18 @@ def test_sampler_budget_includes_inherited_slot_settings() -> None:
         parse_score(text, 'json', max_records=140)
 
 
+def test_sampler_writers_preserve_a_fractional_start_delay() -> None:
+    root = Path(__file__).resolve().parents[1]
+    score = json.loads((root / 'conformance/instrument.json').read_text())
+    score['body']['slots'][0]['playback']['start_delay_seconds'] = '1/15 s'
+    instrument = parse_score(json.dumps(score), 'json')
+
+    for format, writer in (('json', score_json), ('toml', score_toml)):
+        encoded = writer(instrument)
+        assert '"1/15 s"' in encoded
+        assert parse_score(encoded, format) == instrument
+
+
 def test_fm_score_budget_includes_default_operator_envelopes() -> None:
     root = Path(__file__).resolve().parents[1] / 'conformance'
     corpus = json.loads((root / 'fm-graph.json').read_text())

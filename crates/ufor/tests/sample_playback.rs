@@ -344,6 +344,34 @@ fn prepared_end_hold_requires_a_valid_slice_and_release() {
 }
 
 #[test]
+fn exact_slot_start_delays_match_shared_cases() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/sample-playback.json")).unwrap();
+    for row in data["exact_start_delays"].as_array().unwrap() {
+        let authored = json!({"start_delay_seconds": row[0]});
+        let canonical = json!({"start_delay_seconds": row[1]});
+        let variation = ufor::quantity::exact(row[2].as_str().unwrap(), "seconds").unwrap();
+        for input in [authored, canonical] {
+            let slot = codec::parse_slot_playback(&input.to_string(), Format::Json).unwrap();
+            let encoded = codec::slot_playback_text(&slot, Format::Json).unwrap();
+            let encoded: Value = serde_json::from_str(&encoded).unwrap();
+            assert_eq!(encoded["start_delay_seconds"], row[1]);
+            assert_eq!(
+                slot.resolve(Playback::default())
+                    .unwrap()
+                    .delay_frames(variation, row[3].as_i64().unwrap())
+                    .unwrap(),
+                row[4].as_i64().unwrap()
+            );
+        }
+    }
+    for delay in data["invalid_start_delays"].as_array().unwrap() {
+        let input = json!({"start_delay_seconds": delay});
+        assert!(codec::parse_slot_playback(&input.to_string(), Format::Json).is_err());
+    }
+}
+
+#[test]
 fn slot_playback_writes_exact_delays_and_preserves_inherited_overrides() {
     assert!(codec::parse_slot_playback("start_delay_seconds = nan", Format::Toml).is_err());
     let raw = r#"{"start_delay_seconds":"9007199254740993/9007199254740994 s","play_count":9223372036854775807}"#;
