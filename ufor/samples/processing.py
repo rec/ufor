@@ -244,6 +244,21 @@ class ResonantFilter(_ProcessingDeclaration):
     _quantity_fields = {'cutoff_hz': 'hz', 'minimum_hz': 'hz'}
     _numeric_fields = ('q', 'nyquist_ratio')
 
+    @pydantic.model_serializer(mode='wrap')
+    def authored_tolerance(
+        self,
+        handler: pydantic.SerializerFunctionWrapHandler,
+        info: pydantic.SerializationInfo,
+    ) -> dict[str, object]:
+        data = handler(self)
+        if (
+            info.context
+            and info.context.get('portable')
+            and envelfo_contract.omits_default_record(self, 'tolerance')
+        ):
+            data.pop('tolerance', None)
+        return data
+
     def cutoff_bounds(self, rate_hz: float) -> tuple[float, float]:
         if not isfinite(rate_hz) or rate_hz <= 0:
             raise ValueError('filter rate_hz must be positive and finite')
@@ -683,6 +698,7 @@ class SoundValidation(BindingValidation):
 class SoundSettings(ModulationSettings):
     processing: Processing = Processing()
     envelope: Envelope | None = None
+    _count_sound_records: ClassVar[bool] = True
 
     @model_validator(mode='wrap')
     @classmethod
@@ -694,8 +710,11 @@ class SoundSettings(ModulationSettings):
     ) -> Self:
         if not (info.context and info.context.get('portable')):
             return handler(value)
-        maximum = envelfo_contract.record_limit(info.context.get('max_records', 10000))
-        envelfo_contract.preparation_records(value, maximum)
+        if cls._count_sound_records:
+            maximum = envelfo_contract.record_limit(
+                info.context.get('max_records', 10000)
+            )
+            envelfo_contract.preparation_records(value, maximum)
         if isinstance(value, Model):
             data = envelfo_contract.definition_data(value)
             for name in ('processing', 'modulation', 'envelope'):
