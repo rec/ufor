@@ -87,9 +87,8 @@ cargo fmt --all
 
 ## Remaining qualification
 
-- Obtain hosted evidence from the existing release-only macOS, Windows and Linux
-  matrix, with Python 3.13, Rust 1.85 and stable. Local native results do not
-  establish those jobs have passed. Do not trigger workflows for every commit.
+- See [hosted qualification](rust-tuning.md#hosted-qualification) for the shared
+  release test results and outstanding hosted Clippy verification.
 - Keep the current locked Cargo tests, formatting, Clippy and repository Python
   verification gates passing as this native contract grows. Python source/data
   checks use the installed non-editable package.

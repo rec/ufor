@@ -132,9 +132,8 @@ platform/minimum-compiler evidence remains below.
 
 ### Remaining: hosted qualification
 
-Preserve Rust 1.85 and Python 3.13 compatibility and platform-neutral code for macOS, Windows
-and Linux. Hosted evidence comes from the existing release matrix; do not run
-release workflows for every commit or claim local checks qualify other systems.
+See [hosted qualification](rust-tuning.md#hosted-qualification) for the shared
+macOS, Windows and Linux test results and outstanding hosted Clippy verification.
 
 ## Shared conformance cases
 
