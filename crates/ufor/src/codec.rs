@@ -244,7 +244,12 @@ pub fn parse_control_clip(text: &str, format: Format) -> Result<ControlClip, Err
 pub fn parse_curve(text: &str, format: Format, limits: PreparationLimits) -> Result<Curve, Error> {
     let curve: Curve = serde_json::from_value(parse_value(text, format)?)
         .map_err(|error| Error::Invalid(error.to_string()))?;
-    if 1 + curve.segments().len() > limits.max_records() {
+    let knots: usize = curve
+        .segments()
+        .iter()
+        .map(|s| s.progress_table().map_or(0, <[f64]>::len))
+        .sum();
+    if 1 + curve.segments().len() + knots > limits.max_records() {
         return Err(Error::Limit("curve records"));
     }
     Ok(curve)

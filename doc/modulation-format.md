@@ -30,6 +30,13 @@ reduced fraction string, or an integer string when the denominator is one.
 Envelope segment duration strings additionally require an explicit `s` or `beat`
 unit, such as `"1/3 s"`; they serialize with that unit. An indefinite segment is
 `{}` in TOML or `{"duration": null}` in JSON and holds until `advance`.
+Finite segments can declare `progress_table` with 2 to 128 evenly spaced
+normalized samples. Values must be finite and nondecreasing, with exact 0
+and 1 endpoints. Between knots, progress is linearly interpolated. The
+result scales the difference between the stage's entry level and target.
+Release stages can use the same table with the level captured at the event.
+An omitted table retains the numeric exponential `curve`. Sampled progress
+requires `curve = 0`. The preparation budget counts each knot.
 Bare rational text is distinct from the frequency-expression language; it does
 not accept exponentiation. Unit-bearing authoring values additionally support
 the quantity expressions described in [units](units.md).

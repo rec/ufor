@@ -152,6 +152,8 @@ pub(super) struct SegmentWire {
     to: Endpoint,
     #[serde(default)]
     curve: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    progress_table: Option<Vec<f64>>,
     #[serde(default, skip_serializing_if = "Authored::absent")]
     duration_unit: Authored<Clock>,
 }
@@ -254,7 +256,11 @@ impl SegmentWire {
                 (n, unit)
             }
         };
-        Segment::new(duration, inferred, self.to, self.curve)
+        let segment = Segment::new(duration, inferred, self.to, self.curve)?;
+        match self.progress_table {
+            Some(values) => segment.with_progress_table(values),
+            None => Ok(segment),
+        }
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -826,6 +832,7 @@ fn part(value: &EnvelopeSegment) -> PartWire {
             )),
             to: v.to,
             curve: v.curve,
+            progress_table: v.progress_table.clone(),
             duration_unit: Authored(None),
         }),
         EnvelopeSegment::Approach(v) => PartWire::Approach(ApproachWire {

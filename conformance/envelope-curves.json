@@ -43,6 +43,23 @@
       ]
     },
     {
+      "name": "sampled-normalized-progress",
+      "curve": {
+        "initial": 0.75,
+        "segments": [
+          {"duration": "3/8 s", "to": 0.25, "progress_table": [0, 0.125, 0.875, 1]}
+        ]
+      },
+      "queries": [
+        {"at": "0", "value": 0.75},
+        {"at": "1/16", "value": 0.71875},
+        {"at": "1/8", "value": 0.6875},
+        {"at": "3/16", "value": 0.5},
+        {"at": "1/4", "value": 0.3125},
+        {"at": "3/8", "value": 0.25}
+      ]
+    },
+    {
       "name": "negative-exponential-and-gate-endpoint",
       "curve": {
         "segments": [{"duration": "1 beat", "to": true, "curve": -2.0}]

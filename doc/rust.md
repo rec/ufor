@@ -292,11 +292,16 @@ the source interval needed to reconstruct the curve for a render window.
 used by authored envelope segments. Positive and negative coefficients use
 stable exponential forms, with exact endpoints and linear interpolation when
 the coefficient is zero.
+`envelope::segment_progress` also evaluates sampled normalized progress.
+Frame preparation lowers each sampled segment into linear spans between its
+knots, using the existing exact event coordinates and half-open frame
+boundaries in either direction. A release uses the caller's captured entry
+level. Knot times must fit the checked rational coordinate domain.
 `codec::parse_curve` and `codec::curve_text` read and write standalone
 `envelope::Curve` bodies. `Curve::at` takes a nonnegative rational distance from
 activation. It uses the durations' magnitudes, leaving clock conversion to the
 caller. The evaluator checks the signed 64-bit rational domain and finite
-scalar result. The budget counts the curve and its segments. The
+scalar result. The budget counts the curve, its segments, and sampled knots. The
 [shared curve cases](../conformance/envelope-curves.json) cover jumps, wrapping,
 final hold and signed exponential interpolation.
 

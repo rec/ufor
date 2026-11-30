@@ -2,9 +2,10 @@ use serde::Deserialize;
 use serde_json::Value;
 use ufor::codec::{Format, curve_text, parse_curve, parse_generator};
 use ufor::control::tempo::TempoMap;
-use ufor::envelfo::{Body, PreparationLimits};
+use ufor::envelfo::{Body, Clock, Endpoint, EnvelopeSegment, PreparationLimits, Segment};
 use ufor::envelope::{
-    FrameAnchor, ResolvedPhase, curve_progress, frame_spans, modulation_frame_spans,
+    FrameAnchor, FrameSpan, ResolvedPhase, curve_progress, frame_spans, modulation_frame_spans,
+    segment_progress,
 };
 use ufor::number::Rational;
 use ufor::quantity::exact;
@@ -243,4 +244,171 @@ fn beat_samples_respect_subframe_clock_changes_and_exact_segment_boundaries() {
         phase.beat_samples(paused, &tempo, 1, 3, 4).unwrap(),
         [0.75; 3]
     );
+}
+
+#[test]
+fn sampled_segments_prepare_forward_reverse_and_partitioned_spans() {
+    let generator = parse_generator(
+        r#"{"kind":"envelope","segments":[{"duration":"3/8 s","to":0.25,"progress_table":[0,0.125,0.875,1]}],"release":[{"duration":"1/4 s","to":0,"progress_table":[0,0.25,1]}]}"#,
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let Body::Envelope(envelope) = generator.body() else {
+        panic!("expected Envelope");
+    };
+    let forward = [0.734375, 0.703125, 0.59375, 0.40625, 0.296875, 0.265625];
+    for (anchor, speed, samples, held_end) in [
+        (Rational::new(1, 32).unwrap(), 1, forward, 0.25),
+        (
+            Rational::new(11, 32).unwrap(),
+            -1,
+            {
+                let mut samples = forward;
+                samples.reverse();
+                samples
+            },
+            0.75,
+        ),
+    ] {
+        let expected = [samples.as_slice(), &[held_end]].concat();
+        let block =
+            modulation_frame_spans(0.75, envelope.segments(), anchor, speed.into(), 7, 16).unwrap();
+        assert_eq!(observe(&block, 7), expected);
+        let partitioned: Vec<_> = (0..7)
+            .map(|frame| {
+                let elapsed = anchor
+                    .checked_add(Rational::new(frame * speed, 16).unwrap())
+                    .unwrap();
+                let block =
+                    modulation_frame_spans(0.75, envelope.segments(), elapsed, speed.into(), 1, 16)
+                        .unwrap();
+                observe(&block, 1)[0]
+            })
+            .collect();
+        assert_eq!(partitioned, expected);
+    }
+    let captured = observe(
+        &modulation_frame_spans(
+            0.75,
+            envelope.segments(),
+            Rational::new(3, 16).unwrap(),
+            1.into(),
+            1,
+            16,
+        )
+        .unwrap(),
+        1,
+    )[0];
+    let release = frame_spans(
+        captured,
+        envelope.release(),
+        0.into(),
+        1.into(),
+        6,
+        16,
+        true,
+    )
+    .unwrap();
+    assert_eq!(observe(&release, 6), [0.5, 0.4375, 0.375, 0.1875, 0.0, 0.0]);
+}
+
+#[test]
+fn sampled_segments_validate_knots_and_account_for_preparation_records() {
+    for (table, curve) in [
+        (serde_json::json!([0]), 0),
+        (serde_json::json!([0.1, 1]), 0),
+        (serde_json::json!([0, 0.9]), 0),
+        (serde_json::json!([0, 0.6, 0.5, 1]), 0),
+        (serde_json::json!([0, true, 1]), 0),
+        (serde_json::json!([0, 1]), 2),
+    ] {
+        let curve = serde_json::json!({
+            "segments": [{"duration":"1 s","to":1,"curve":curve,"progress_table":table}]
+        });
+        assert!(
+            parse_curve(
+                &curve.to_string(),
+                Format::Json,
+                PreparationLimits::default()
+            )
+            .is_err()
+        );
+    }
+    let knots: Vec<_> = (0..128).map(|k| f64::from(k) / 127.0).collect();
+    let curve = serde_json::json!({
+        "segments": [{"duration":"1 s","to":1,"progress_table":knots}]
+    });
+    let encoded = curve.to_string();
+    let accepted = PreparationLimits::new(130).unwrap();
+    let rejected = PreparationLimits::new(129).unwrap();
+    let curve = parse_curve(&encoded, Format::Json, accepted).unwrap();
+    assert_eq!(segment_progress(0.0, &curve.segments()[0]), 0.0);
+    assert_eq!(segment_progress(1.0, &curve.segments()[0]), 1.0);
+    assert!(parse_curve(&encoded, Format::Json, rejected).is_err());
+    let envelope = format!(r#"{{"kind":"envelope",{}"#, &encoded[1..]);
+    assert!(parse_generator(&envelope, Format::Json, accepted).is_ok());
+    assert!(parse_generator(&envelope, Format::Json, rejected).is_err());
+    let legacy = parse_curve(
+        r#"{"segments":[{"duration":"1 s","to":1,"curve":2}]}"#,
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    assert!(
+        !curve_text(&legacy, Format::Json)
+            .unwrap()
+            .contains("progress_table")
+    );
+}
+
+#[test]
+fn full_sampled_power_tables_match_scalar_observations() {
+    for reflected in [false, true] {
+        let knots: Vec<_> = (0..128)
+            .map(|i| {
+                let x = f64::from(i) / 127.0;
+                if reflected {
+                    1.0 - (1.0 - x).powi(17)
+                } else {
+                    x.powi(17)
+                }
+            })
+            .collect();
+        let segment = Segment::new(
+            Rational::new(1, 8).unwrap(),
+            Clock::Seconds,
+            Endpoint::Number(1.0),
+            0.0,
+        )
+        .unwrap()
+        .with_progress_table(knots)
+        .unwrap();
+        let spans = modulation_frame_spans(
+            0.0,
+            &[EnvelopeSegment::Definite(segment.clone())],
+            0.into(),
+            1.into(),
+            6001,
+            48_000,
+        )
+        .unwrap();
+        for (frame, actual) in observe(&spans, 6001).into_iter().enumerate() {
+            let expected = segment_progress(frame as f64 / 6000.0, &segment);
+            assert!((expected - actual).abs() < 2e-14, "frame {frame}");
+        }
+    }
+}
+
+fn observe(spans: &[FrameSpan], frames: i64) -> Vec<f64> {
+    (0..frames)
+        .map(|frame| {
+            let span = spans
+                .iter()
+                .rfind(|s| s.first <= frame && frame < s.end)
+                .unwrap();
+            let progress = span.origin + (frame - span.origin_frame) as f64 / span.duration_frames;
+            span.entry + span.delta * curve_progress(progress, span.curve)
+        })
+        .collect()
 }
