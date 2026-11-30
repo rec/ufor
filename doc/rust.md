@@ -598,6 +598,7 @@ declare a denominator of one for that preparation profile.
 
 `codec::parse_timebase` reads a named physical timebase. Rates have positive
 signed-64-bit integer components and retain their declared denominator.
+The numerator also accepts the portable exact Hz syntax, such as `48 kHz`.
 Python and Rust `convert_tick` functions convert absolute signed 64-bit
 coordinates exactly and round once with ties to even. Negative coordinates
 are supported. A rounded result outside the signed 64-bit domain returns an

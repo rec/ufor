@@ -6,12 +6,14 @@ from pydantic import ValidationError
 
 from ufor.time import Rate, TickRange, Timebase, convert_tick
 
+CASES = json.loads(
+    (Path(__file__).parents[1] / 'conformance/physical-time.json').read_text()
+)
+
 
 @pytest.mark.parametrize(
     ('tick', 'source_rate', 'destination_rate', 'expected'),
-    json.loads(
-        (Path(__file__).parents[1] / 'conformance/physical-time.json').read_text()
-    ),
+    CASES['conversions'],
 )
 def test_positions_convert_once_with_even_ties(
     tick: int, source_rate: list[int], destination_rate: list[int], expected: int | None
@@ -28,6 +30,21 @@ def test_positions_convert_once_with_even_ties(
             convert_tick(tick, source, destination)
     else:
         assert convert_tick(tick, source, destination) == expected
+
+
+@pytest.mark.parametrize(('text', 'denominator', 'expected'), CASES['rate_spellings'])
+def test_authored_rate_spelling_resolves_to_integer_hertz(
+    text: str, denominator: int, expected: int | None
+) -> None:
+    definition = {'numerator': text, 'denominator': denominator}
+    if expected is None:
+        with pytest.raises(ValidationError):
+            Rate.model_validate(definition)
+    else:
+        assert Rate.model_validate(definition).model_dump(mode='json') == {
+            'numerator': expected,
+            'denominator': denominator,
+        }
 
 
 @pytest.mark.parametrize('field', ['numerator', 'denominator'])

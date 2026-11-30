@@ -199,7 +199,7 @@ impl PpqnClock {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RateDefinition {
-    numerator: i64,
+    numerator: quantity::ExactInput,
     #[serde(default = "one")]
     denominator: i64,
 }
@@ -208,7 +208,13 @@ impl TryFrom<RateDefinition> for Rate {
     type Error = Error;
 
     fn try_from(value: RateDefinition) -> Result<Self, Error> {
-        Self::new(value.numerator, value.denominator)
+        let numerator = value.numerator.resolve("hz")?;
+        if numerator.denominator() != 1 {
+            return Err(Error::Invalid(
+                "Timebase rate numerator must be an exact integer in hertz".into(),
+            ));
+        }
+        Self::new(numerator.numerator(), value.denominator)
     }
 }
 

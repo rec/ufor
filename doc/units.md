@@ -15,10 +15,11 @@ expressions that produce an inexact magnitude cannot populate exact-time fields.
 Boolean quantities, nonfinite numbers, incompatible dimensions, and fractional
 integer counts are rejected.
 
-The native [Rust tuning library](rust.md) supports a finite shared subset of
-frequency and musical-interval units, including `1 kHz / 3`, with dimension
-checks. General Pint facilities remain Python authoring conveniences; the Rust
-adapter does not implement units for other domains.
+The native [Rust library](rust.md) uses a bounded set of units for its portable
+definitions. Its frequency parser checks dimensions and accepts expressions such
+as `1 kHz / 3`. Physical timebase rate numerators must resolve to an exact
+integer in hertz, and both libraries serialize them as integers. General Pint
+syntax is available in Python authoring.
 
 | Quantity | Canonical unit | Examples |
 | --- | --- | --- |

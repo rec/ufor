@@ -1,8 +1,11 @@
+use serde_json::{Value, json};
 use ufor::codec::{Format, parse_timebase};
 use ufor::error::Error;
 use ufor::identifier::Identifier;
 use ufor::number::Rational;
 use ufor::time::{PpqnClock, Rate, Timebase, convert_tick, duration_frames};
+
+const CASES: &str = include_str!("../../../conformance/physical-time.json");
 
 #[test]
 fn frame_durations_preserve_fractional_holds_and_check_range() {
@@ -23,8 +26,8 @@ fn frame_durations_preserve_fractional_holds_and_check_range() {
 #[test]
 fn tick_conversion_matches_exact_shared_vectors() {
     type Conversion = (i64, [i64; 2], [i64; 2], Option<i64>);
-    let vectors: Vec<Conversion> =
-        serde_json::from_str(include_str!("../../../conformance/physical-time.json")).unwrap();
+    let cases: Value = serde_json::from_str(CASES).unwrap();
+    let vectors: Vec<Conversion> = serde_json::from_value(cases["conversions"].clone()).unwrap();
     for (tick, [n, d], [other_n, other_d], expected) in vectors {
         let source = timebase("source", n, d);
         let destination = timebase("destination", other_n, other_d);
@@ -37,6 +40,28 @@ fn tick_conversion_matches_exact_shared_vectors() {
     let slow = timebase("slow", 1, i64::MAX);
     let fast = timebase("fast", i64::MAX, 1);
     assert!(convert_tick(i64::MAX, &slow, &fast).is_err());
+}
+
+#[test]
+fn authored_rate_spelling_resolves_to_integer_hertz() {
+    let cases: Value = serde_json::from_str(CASES).unwrap();
+    for entry in cases["rate_spellings"].as_array().unwrap() {
+        let source = json!({"name": "audio", "rate": {
+            "numerator": entry[0], "denominator": entry[1]
+        }});
+        let rate = parse_timebase(&source.to_string(), Format::Json);
+        if entry[2].is_null() {
+            assert!(rate.is_err(), "{source}");
+        } else {
+            let timebase = rate.unwrap();
+            assert_eq!(
+                serde_json::to_value(timebase.rate()).unwrap(),
+                json!({
+                    "numerator": entry[2], "denominator": entry[1]
+                })
+            );
+        }
+    }
 }
 
 #[test]
