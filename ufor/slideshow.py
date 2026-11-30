@@ -4,7 +4,7 @@ from enum import StrEnum, auto
 from fnmatch import fnmatchcase
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, model_validator
 from reccy.configuration import units
 
 from .assets import Asset
@@ -246,6 +246,23 @@ class SlideshowScore(Score):
     kind: Literal['slideshow'] = 'slideshow'
     timebase: Timebase
     body: Slideshow
+
+    @model_validator(mode='after')
+    def preparation_records(self, info: ValidationInfo) -> Self:
+        body = self.body
+        count = (
+            3
+            + len(body.assets)
+            + len(body.items)
+            + len(body.transitions)
+            + int(body.accompaniment is not None)
+            + sum(1 + len(s.include) + len(s.exclude) for s in body.selections)
+            + sum(1 + len(t.captions) for t in body.captions)
+        )
+        if body.run is not None:
+            count += 1 + len(body.run.events)
+        self._check_preparation_records(count, info)
+        return self
 
 
 def resolve_selection(

@@ -3,7 +3,7 @@
 from enum import StrEnum, auto
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, model_validator
 from reccy.configuration import units
 
 from .assets import Asset
@@ -261,7 +261,26 @@ class RecordingScore(InterfaceScore):
     body: Recording
 
     @model_validator(mode='after')
-    def references(self) -> Self:
+    def references(self, info: ValidationInfo) -> Self:
+        count = (
+            1
+            + len(self.assets)
+            + len(self.timebases)
+            + len(self.outputs)
+            + len(self.body.clock_observations)
+            + len(self.body.musician_assignments)
+            + len(self.body.unfinished_files)
+            + len(self.body.continued_at)
+        )
+        for stream in self.body.streams:
+            count += 1 + len(stream.fragments)
+            if isinstance(stream, AudioStream):
+                count += (
+                    len(stream.unmapped_fragments)
+                    + len(stream.gaps)
+                    + len(stream.discontinuities)
+                )
+        self._check_preparation_records(count, info)
         unique([a.name for a in self.assets], 'asset IDs')
         if self.body.state == 'sealed' and any(a.content is None for a in self.assets):
             raise ValueError('sealed recordings require finite assets')

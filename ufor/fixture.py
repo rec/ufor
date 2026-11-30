@@ -3,7 +3,7 @@
 from enum import StrEnum, auto
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, model_validator
 from reccy.configuration import units
 
 from .base import Identifier, Model, UnitScalar, unique
@@ -278,6 +278,23 @@ class FixtureScore(Score):
     kind: Literal['fixture'] = 'fixture'
     timebase: Timebase
     body: FixtureShow
+
+    @model_validator(mode='after')
+    def preparation_records(self, info: ValidationInfo) -> Self:
+        body = self.body
+        # Score, timebase, show and profile records precede their collections.
+        count = (
+            4
+            + len(body.fixtures)
+            + len(body.cues)
+            + len(body.compositors)
+            + sum(1 + len(p.choices) for p in body.profile.parameters)
+            + sum(1 + len(c.values) for c in body.profile.channels)
+        )
+        if body.raw_dmx is not None:
+            count += 1 + len(body.raw_dmx.frames)
+        self._check_preparation_records(count, info)
+        return self
 
 
 def patch_fixtures(
