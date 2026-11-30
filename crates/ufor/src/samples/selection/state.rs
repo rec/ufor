@@ -126,6 +126,15 @@ impl<'a> SelectionState<'a> {
             .insert(key, value);
     }
 
+    pub(in crate::samples) fn key_pressure(&self, part: &Identifier, key: i64) -> f64 {
+        self.state
+            .key_pressures
+            .get(part)
+            .and_then(|pressures| pressures.get(&key))
+            .copied()
+            .unwrap_or_default()
+    }
+
     /// Match slots and advance take choice using the source event's identity and coordinates.
     pub fn select(
         &mut self,
@@ -202,10 +211,7 @@ impl<'a> SelectionState<'a> {
                 .copied()
                 .unwrap_or_default(),
             random_value: draw.random_range_value(),
-            key_pressure: key
-                .and_then(|key| self.state.key_pressures.get(part)?.get(&key))
-                .copied()
-                .unwrap_or_default(),
+            key_pressure: key.map_or(0.0, |key| self.key_pressure(part, key)),
         };
         let eligible = self.slots.eligibility().matching_slots(&context)?;
         let names: Vec<_> = eligible.into_iter().cloned().collect();

@@ -13561,6 +13561,18 @@
           },
           "title": "Controls",
           "type": "object"
+        },
+        "key_pressure_control": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key Pressure Control"
         }
       },
       "title": "SampleSettings",

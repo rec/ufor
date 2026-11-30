@@ -42,6 +42,7 @@ pub struct PreparedSlots {
     pub(super) voice_pools: BTreeMap<Identifier, VoicePolicy>,
     pub(super) note_voice_pools: Vec<NoteVoicePool>,
     pub(super) sustain: Option<Sustain>,
+    pub(super) key_pressure_control: Option<Identifier>,
     pub(super) processing: Processing,
     pub(super) logical_release_at_note_off: bool,
     pub(super) physical_release_without_attack: bool,
@@ -104,6 +105,13 @@ impl PreparedSlots {
             "voice pool",
         )?;
         let controls = &authored_settings.controls;
+        if let Some(name) = &authored_settings.key_pressure_control
+            && controls.get(name) != Some(&ControlDeclaration::default())
+        {
+            return Err(invalid(
+                "key pressure requires a unipolar control with zero default",
+            ));
+        }
         let common_layer: Layer = instrument
             .settings
             .map(|raw| decode(raw.get()))
@@ -328,6 +336,7 @@ impl PreparedSlots {
                 .map(|pool| (pool.name, pool.policy))
                 .collect(),
             sustain: authored_settings.sustain,
+            key_pressure_control: authored_settings.key_pressure_control,
             note_voice_pools: instrument.note_voice_pools,
             processing: common.processing().clone(),
             logical_release_at_note_off: instrument.logical_release_at_note_off,
@@ -439,6 +448,7 @@ struct InstrumentSettings {
     controls: BTreeMap<Identifier, ControlDeclaration>,
     articulations: Option<Articulations>,
     sustain: Option<Sustain>,
+    key_pressure_control: Option<Identifier>,
     voice_policy: Option<VoicePolicy>,
 }
 

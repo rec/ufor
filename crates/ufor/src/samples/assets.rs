@@ -432,15 +432,21 @@ impl SampleScoreWire<Box<RawValue>> {
             serde_json::from_str(self.body.get()).map_err(|error| invalid(error.to_string()))?;
         let inventory = self.inventory(&body, limits)?;
         let slots = PreparedSlots::decode(self.body.get(), limits)?;
-        if slots.eligibility().requires_key_pressure_input()
-            && !self.inputs[0]
-                .stream
-                .kinds
-                .contains(&EventKind::KeyPressure)
+        if !self.inputs[0]
+            .stream
+            .kinds
+            .contains(&EventKind::KeyPressure)
         {
-            return Err(invalid(
-                "key pressure conditions require a key_pressure input",
-            ));
+            if slots.eligibility().requires_key_pressure_input() {
+                return Err(invalid(
+                    "key pressure conditions require a key_pressure input",
+                ));
+            }
+            if slots.key_pressure_control.is_some() {
+                return Err(invalid(
+                    "key pressure control requires a key_pressure input",
+                ));
+            }
         }
         self.validate_spatial_routes(&body, &slots)?;
         Ok(SampleInstrumentScore {

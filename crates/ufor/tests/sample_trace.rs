@@ -135,6 +135,34 @@ fn key_pressure_is_local_to_part_and_key_and_captured_at_note_off() {
 }
 
 #[test]
+fn live_key_pressure_seeds_only_matching_trigger_contexts() {
+    let mut case: Value =
+        serde_json::from_str(include_str!("../../../conformance/key-pressure.json")).unwrap();
+    case["instrument"]["settings"]["key_pressure_control"] = json!("pressure");
+    case["instrument"]["settings"]["controls"]["pressure"] = json!({});
+    let result = run(&case);
+    let actions = result["actions"].as_array().unwrap();
+    let initial: Vec<_> = actions
+        .iter()
+        .filter(|a| a["kind"] == "trigger_context")
+        .map(|a| json!([a["key"], a["controls"]["pressure"]]))
+        .collect();
+    assert_eq!(json!(initial), json!([[60, 0.5], [61, 0.0], [60, 0.0]]));
+    let updates: Vec<_> = actions
+        .iter()
+        .filter(|a| a["kind"] == "key_pressure")
+        .map(|a| json!([a["tick"], a["part"], a["key"], a["control"], a["value"]]))
+        .collect();
+    assert_eq!(
+        json!(updates),
+        json!([
+            [0, "main", 60, "pressure", 0.5],
+            [2, "main", 60, "pressure", 0.0]
+        ])
+    );
+}
+
+#[test]
 fn physical_release_can_start_without_an_attack_voice() {
     let mut case: Value = serde_json::from_str(include_str!(
         "../../../conformance/physical-release-without-attack.json"
