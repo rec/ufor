@@ -70,19 +70,6 @@ class _SamplerLayer(SoundSettings):
             _check_layer_records(self, maximum)
         return self
 
-    @model_serializer(mode='wrap')
-    def authored_settings(
-        self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
-    ) -> dict[str, object]:
-        data = handler(self)
-        if (
-            info.context
-            and info.context.get('portable')
-            and envelfo_contract.omits_default_record(self, 'processing')
-        ):
-            data.pop('processing', None)
-        return data
-
 
 class SampleSettings(_SamplerLayer):
     envelope: Envelope = Envelope(

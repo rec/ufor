@@ -700,6 +700,19 @@ class SoundSettings(ModulationSettings):
     envelope: Envelope | None = None
     _count_sound_records: ClassVar[bool] = True
 
+    @pydantic.model_serializer(mode='wrap')
+    def authored_settings(
+        self,
+        handler: pydantic.SerializerFunctionWrapHandler,
+        info: pydantic.SerializationInfo,
+    ) -> dict[str, object]:
+        data = handler(self)
+        if info.context and info.context.get('portable'):
+            for name in ('processing', 'modulation'):
+                if envelfo_contract.omits_default_record(self, name):
+                    data.pop(name, None)
+        return data
+
     @model_validator(mode='wrap')
     @classmethod
     def portable_sound_settings(

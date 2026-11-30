@@ -1,7 +1,7 @@
 //! Shared synth-family voice metadata and mapped event selection.
 
 use crate::control::Scope;
-use crate::envelfo::{self, Body, PreparationLimits};
+use crate::envelfo::{Body, PreparationLimits};
 use crate::error::Error;
 use crate::fm::Fm;
 use crate::identifier::Identifier;
@@ -370,9 +370,9 @@ impl SynthVoices {
                             "FM uses operator envelopes, not a second amplitude envelope",
                         ));
                     }
-                    let count = envelfo::preparation_records(&fm, remaining)?;
                     let fm =
                         Fm::decode(fm, remaining).map_err(|error| invalid(error.to_string()))?;
+                    let count = fm.records();
                     (VoiceSource::Fm { fm }, count)
                 }
                 (None, None, None, Some((patch, performance))) if sync.is_none() => {

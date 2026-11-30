@@ -47,6 +47,37 @@ def test_sampler_budget_includes_inherited_slot_settings() -> None:
         parse_score(text, 'json', max_records=140)
 
 
+def test_fm_score_budget_includes_default_operator_envelopes() -> None:
+    root = Path(__file__).resolve().parents[1] / 'conformance'
+    corpus = json.loads((root / 'fm-graph.json').read_text())
+    score = json.loads((root / 'synth-instrument.json').read_text())
+    voice = score['body']['voices'][0]
+    del voice['oscillator']
+    voice.update(corpus['voice_settings'], fm=corpus['graph'])
+    text = json.dumps(score)
+    maximum = corpus['score_records']
+
+    prepared = parse_score(text, 'json', max_records=maximum)
+    with pytest.raises(ValueError, match='exceeds .* records'):
+        parse_score(text, 'json', max_records=maximum - 1)
+    for format, writer in (('json', score_json), ('toml', score_toml)):
+        encoded = writer(prepared, max_records=maximum)
+        assert parse_score(encoded, format, max_records=maximum) == prepared
+        with pytest.raises(ValueError, match='exceeds .* records'):
+            writer(prepared, max_records=maximum - 1)
+
+
+def test_tx81z_score_budget_includes_shared_output_and_lfo_routing() -> None:
+    root = Path(__file__).resolve().parents[1] / 'conformance'
+    text = (root / 'tx81z-lfo.json').read_text()
+    score = parse_score(text, 'json', max_records=19)
+    assert (
+        parse_score(score_toml(score, max_records=19), 'toml', max_records=19) == score
+    )
+    with pytest.raises(ValueError, match='exceeds 18 records'):
+        parse_score(text, 'json', max_records=18)
+
+
 @pytest.mark.parametrize('filter_enabled', [False, True])
 def test_sampler_writers_preserve_omitted_processing_records(
     filter_enabled: bool,

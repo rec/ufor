@@ -21,6 +21,8 @@ pub struct Fm {
     carrier_level: f64,
     #[serde(skip)]
     topology: FmTopology,
+    #[serde(skip)]
+    records: usize,
 }
 
 /// Validated operator and edge addresses for rendering an FM graph.
@@ -99,6 +101,10 @@ impl FmTopology {
 }
 
 impl Fm {
+    pub(crate) fn records(&self) -> usize {
+        self.records
+    }
+
     pub fn operators(&self) -> &[Operator] {
         &self.operators
     }
@@ -260,7 +266,7 @@ impl Definition {
         if !(2..=6).contains(&self.operators.len()) {
             return Err(invalid("FM requires two to six operators"));
         }
-        envelfo::preparation_records(
+        let records = envelfo::preparation_records(
             &serde_json::to_value(&self).map_err(|error| invalid(&error.to_string()))?,
             limits,
         )?;
@@ -316,6 +322,7 @@ impl Definition {
             edges: self.edges,
             carrier: self.carrier,
             carrier_level: self.carrier_level,
+            records,
             topology: FmTopology {
                 order,
                 carrier_index,
@@ -338,12 +345,8 @@ struct OperatorDefinition {
     phase_cycles: Scalar,
     #[serde(default)]
     waveform: Waveform,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present_envelope"
-    )]
-    envelope: Option<Value>,
+    #[serde(default = "default_operator_envelope")]
+    envelope: Value,
 }
 
 impl OperatorDefinition {
@@ -355,12 +358,7 @@ impl OperatorDefinition {
         if !(0.0..1.0).contains(&phase_cycles) {
             return Err(invalid("FM operator phase must be in [0, 1)"));
         }
-        let envelope = RootWire::envelope(self.envelope.unwrap_or_else(|| {
-            json!({
-                "segments": [{"duration": 0, "to": 1}],
-                "release": [{"duration": 0, "to": 0}],
-            })
-        }))?;
+        let envelope = RootWire::envelope(self.envelope)?;
         if !matches!(envelope.body(), Body::Envelope(body) if body.polarity() == Polarity::Unipolar)
         {
             return Err(invalid("FM operator amplitude Envelopes must be unipolar"));
@@ -400,8 +398,11 @@ impl Scalar {
     }
 }
 
-fn present_envelope<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
-    Value::deserialize(d).map(Some)
+fn default_operator_envelope() -> Value {
+    json!({
+        "segments": [{"duration": 0, "to": 1}],
+        "release": [{"duration": 0, "to": 0}],
+    })
 }
 
 fn one() -> f64 {

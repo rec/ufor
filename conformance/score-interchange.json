@@ -15,6 +15,6 @@
   "scale": {"path": "conformance/score-scale.toml"},
   "sequence": {"path": "conformance/composition/sequences/piano.toml", "records": 5},
   "slideshow": {"path": "conformance/slideshow.json", "records": 21},
-  "synth_instrument": {"path": "conformance/synth-instrument.json"},
+  "synth_instrument": {"path": "conformance/synth-instrument.json", "records": 17},
   "tuning": {"path": "conformance/library/scores/tuning.toml"}
 }
