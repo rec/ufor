@@ -3,7 +3,9 @@
 use super::{Binding, EnvelfoEventConnection, invalid};
 use crate::control::{Polarity, Scope};
 use crate::envelfo::wire::{Ordered, RootWire};
-use crate::envelfo::{self, Body, Clock, EnvelopeSegment, Generator, PreparationLimits};
+use crate::envelfo::{
+    self, Body, Clock, EnvelopeSegment, Generator, PositionDriver, PreparationLimits, Rate,
+};
 use crate::error::Error;
 use crate::identifier::Identifier;
 use crate::modulation::{Modulation, ModulationDefinition, Operation, Parameter, Target, Unit};
@@ -571,18 +573,42 @@ impl SoundSettings {
         let generator = if name == "envelope" {
             self.envelope.as_ref()
         } else {
-            name.strip_prefix("envelfo-").and_then(|name| {
-                self.envelfos
-                    .0
-                    .iter()
-                    .find(|(id, _)| id.as_str() == name)
-                    .map(|(_, value)| value)
-            })
+            self.named_generator(name)
         }
         .ok_or_else(|| unknown(target))?;
-        let scope = generator.settings().scope();
+        let settings = generator.settings();
+        let scope = settings.scope();
         let body = match generator.body() {
             Body::Reference(_) => return Ok(TargetResolution::UnresolvedGenerator { scope }),
+            Body::Lfo(lfo) if target.lfo_name().is_some() => {
+                let Rate::Literal(rate) = lfo.rate() else {
+                    return Err(invalid("LFO parameter targets require a materialized rate"));
+                };
+                if scope != Scope::Voice
+                    || settings.clock() != Clock::Seconds
+                    || settings.position_driver() != PositionDriver::Elapsed
+                {
+                    return Err(invalid(
+                        "LFO targets require a voice LFO on a seconds clock with elapsed position",
+                    ));
+                }
+                if !lfo.markers().is_empty() {
+                    return Err(invalid(
+                        "LFOs targeted by rate or depth modulation cannot have markers",
+                    ));
+                }
+                let (unit, default_value) = match field {
+                    "rate" => (Unit::Hz, rate.to_f64()),
+                    _ => (Unit::Ratio, lfo.depth()),
+                };
+                return Ok(TargetResolution::Resolved(ResolvedTarget {
+                    unit,
+                    default_value,
+                    duration: None,
+                    scope: Some(scope),
+                    minimum: TargetMinimum::Nonnegative,
+                }));
+            }
             Body::Envelope(body) => body,
             _ => return Err(unknown(target)),
         };
@@ -621,6 +647,14 @@ impl SoundSettings {
             scope: Some(scope),
             minimum: TargetMinimum::Unrestricted,
         }))
+    }
+
+    fn named_generator(&self, target_name: &str) -> Option<&Generator> {
+        let name = target_name.strip_prefix("envelfo-")?;
+        self.envelfos
+            .0
+            .iter()
+            .find_map(|(id, value)| (id.as_str() == name).then_some(value))
     }
 
     /// Resolve engine-owned addresses before falling back to shared settings.
@@ -685,12 +719,47 @@ impl SoundSettings {
                     outstanding.push(target.clone());
                 }
             }
+            if target.lfo_name().is_some() {
+                let expected = if target.parameter().as_str() == "rate" {
+                    Unit::Hz
+                } else {
+                    Unit::Ratio
+                };
+                if parameter.unit() != expected {
+                    return Err(invalid("LFO rate uses Hz and depth uses a ratio"));
+                }
+                if parameter.scope() != Scope::Voice || parameter.minimum() < 0.0 {
+                    return Err(invalid(
+                        "LFO parameters require voice scope and nonnegative bounds",
+                    ));
+                }
+                if target.parameter().as_str() == "depth" {
+                    let maximum = match self
+                        .named_generator(target.name().as_str())
+                        .map(Generator::body)
+                    {
+                        Some(Body::Lfo(lfo)) => 1.0 - lfo.center().abs(),
+                        _ => 1.0,
+                    };
+                    if parameter.maximum() > maximum {
+                        return Err(invalid("LFO depth exceeds the range about the center"));
+                    }
+                }
+            }
         }
         let event_sources: BTreeSet<_> = self
             .bindings
             .iter()
             .filter_map(|b| match b {
                 Binding::Event(b) => Some(b.name()),
+                _ => None,
+            })
+            .collect();
+        let control_sources: BTreeSet<_> = self
+            .bindings
+            .iter()
+            .filter_map(|b| match b {
+                Binding::Control(b) => Some(b.name()),
                 _ => None,
             })
             .collect();
@@ -701,7 +770,15 @@ impl SoundSettings {
                 return Err(invalid("sound processing multipliers must be nonnegative"));
             }
             let name = route.target().name().as_str();
-            if (name == "envelope" || name.starts_with("envelfo-"))
+            if route.target().lfo_name().is_some() {
+                if !event_sources.contains(route.source())
+                    && !control_sources.contains(route.source())
+                {
+                    return Err(invalid(
+                        "LFO parameters require control, key or velocity bindings",
+                    ));
+                }
+            } else if (name == "envelope" || name.starts_with("envelfo-"))
                 && !event_sources.contains(route.source())
             {
                 return Err(invalid(

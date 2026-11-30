@@ -556,13 +556,30 @@ Structured target names and parameters are:
 | `processing` | `volume_db`, `tuning_cents`, `pan`, `stereo_balance` | db, cents, normalized, normalized |
 | `eq-ID` | `frequency_hz`, `gain_db`, `resonance` | hz, db, ratio |
 | `filter-ID` | `cutoff_hz`, `q` | hz, ratio |
-| `envelope` or `env-ID` | `on-N-duration`, `release-N-duration` | seconds or beats from the envelope clock |
+| `envelope` or `envelfo-ID` | `on-N-duration`, `release-N-duration` | seconds or beats from the envelope clock |
+| `envelfo-ID` | `rate`, `depth` | hz, ratio |
 
 N is a zero-based segment index. The declaration's unit and default must match
 the actual bound setting. Envelope parameter scope matches its generator;
 duration inputs are latched from key or velocity. Arbitrary recursive generator
 modulation is not introduced. Generic routes retain explicit finite domains,
 add/multiply operations, mapping knots, and runtime result checks.
+
+Rate and depth target named voice LFOs on a seconds clock with elapsed position.
+Use the authored rate and depth as the defaults. Rate may be zero, and the depth
+domain is `0` through `1 - abs(center)`. Control bindings can update either
+parameter during playback. Key and velocity bindings supply values at voice
+start. Sources that read generator outputs cannot drive these targets.
+An LFO targeted by rate or depth modulation cannot declare markers or receive
+authored LFO commands. Other named LFOs may still use markers and commands.
+
+At output frame `n`, apply eligible input actions in the existing event order,
+then evaluate the routed depth and rate for that frame. Sample the waveform at
+the phase already reached at `n`, scaling its contribution around the authored
+center by the new depth. Advance phase using the new rate over the interval from
+`n` to `n + 1`. A zero rate holds phase while activation age, delay and fade
+continue to follow elapsed time. Use the same control history across render
+partitions and snapshot continuation.
 
 ## Processing and channels
 

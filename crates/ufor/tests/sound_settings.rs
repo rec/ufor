@@ -217,6 +217,23 @@ fn shared_sound_settings_cases() {
         let input = &case["input"];
         let limits = PreparationLimits::default();
         let settings = parse(input, 10000).unwrap_or_else(|e| panic!("{}: {e}", case["id"]));
+        if let Some(commands) = case["sample_commands"].as_array() {
+            let mut score: Value =
+                serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
+            let layer = score["body"]["settings"].as_object_mut().unwrap();
+            layer.extend(input.as_object().unwrap().clone());
+            let controls = layer.get_mut("controls").unwrap().as_object_mut().unwrap();
+            for name in case["unresolved_controls"].as_array().unwrap() {
+                controls.insert(name.as_str().unwrap().to_owned(), json!({}));
+            }
+            let slots = codec::parse_sample_slots(&score["body"].to_string(), Format::Json, limits)
+                .unwrap();
+            for command in commands {
+                let event = serde_json::from_value(command["input"].clone()).unwrap();
+                let trace = ufor::samples::trace::prepare(&slots, &[event], 0);
+                assert_eq!(trace.is_ok(), command["accepted"].as_bool().unwrap());
+            }
+        }
         if let Some(count) = case["records"].as_u64() {
             assert!(parse(input, count as usize).is_ok(), "{}", case["id"]);
             assert!(parse(input, count as usize - 1).is_err(), "{}", case["id"]);

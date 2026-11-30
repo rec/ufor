@@ -1,5 +1,6 @@
 """Portable sample instrument selection and document references."""
 
+from itertools import chain
 from math import sqrt
 from typing import Annotated, ClassVar, Literal, Self
 
@@ -18,7 +19,7 @@ from .. import base, control, envelfo_contract
 from ..assets import Asset, AudioDescription, is_finite_audio_source
 from ..base import Identifier, Model, Text, unique
 from ..envelfo import Envelope
-from ..events import ControlChange, PerformanceEvent, Trigger
+from ..events import ControlChange, LFOChange, PerformanceEvent, Trigger
 from ..interface import (
     AudioBinding,
     EventType,
@@ -526,12 +527,26 @@ class SampleInstrument(Model):
         return self
 
     def validate_event(self, event: PerformanceEvent) -> None:
-        """Check declared control domains; lifecycle ownership belongs to the player."""
+        """Check event payloads against the sampler's prepared target domains."""
         if isinstance(event, Trigger):
             for name, value in event.controls.items():
                 self.settings.require_control(name).validate_value(value)
         elif isinstance(event, ControlChange):
             self.settings.require_control(event.control).validate_value(event.value)
+        elif isinstance(event, LFOChange):
+            target = f'envelfo-{event.name}'
+            groups = {g.name: g for g in self.groups}
+            if any(
+                p.target.name == target and p.target.is_lfo_parameter()
+                for settings in chain(
+                    (self.settings,),
+                    (effective_settings(s, groups.get(s.group)) for s in self.slots),
+                )
+                for p in settings.modulation.parameters
+            ):
+                raise ValueError(
+                    'LFO commands cannot address a rate- or depth-modulated LFO'
+                )
 
 
 class AudioAsset(Asset):
