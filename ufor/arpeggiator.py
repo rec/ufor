@@ -11,6 +11,7 @@ from reccy.configuration import units
 
 from .base import Identifier, Model
 from .control import Rational
+from .number import MAX_INTEGER, MIN_INTEGER
 from .scale import Scale
 from .score import Score
 from .selector import parse_selector
@@ -423,14 +424,16 @@ class Arpeggiator(Model):
     register_limits: PitchRegister | None = None
     scale: ScaleTransform | None = None
     tuning: Tuning | None = None
-    bend_range: float | None = Field(default=None, gt=0)
+    bend_range: float | None = Field(
+        default=None, strict=True, gt=0, allow_inf_nan=False
+    )
     inversion: int = Field(default=0, strict=True, ge=-(2**63), le=2**63 - 1)
     voicing: (
         list[Annotated[int, Field(strict=True, ge=-(2**63), le=2**63 - 1)]] | None
     ) = Field(default=None, min_length=1)
     retrigger: Literal['on_empty', 'bank_edit'] = 'on_empty'
     expression: Expression = Expression()
-    seed: int | None = Field(default=None, strict=True)
+    seed: int | None = Field(default=None, strict=True, ge=MIN_INTEGER, le=MAX_INTEGER)
 
     @model_validator(mode='after')
     def seeded_probability(self) -> Self:

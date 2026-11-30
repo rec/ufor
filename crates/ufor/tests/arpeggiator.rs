@@ -46,6 +46,18 @@ fn shared_arpeggiator_profiles_round_trip() {
 }
 
 #[test]
+fn arpeggiator_seed_fits_in_signed_64_bits() {
+    for seed in [i64::MIN, i64::MAX] {
+        let score = read(json!({"rhythm":{"kind":"source"},"seed":seed})).unwrap();
+        let Score::Arpeggiator(profile) = score else {
+            panic!("expected an arpeggiator");
+        };
+        assert_eq!(profile.body().seed, Some(seed));
+    }
+    assert!(read(json!({"rhythm":{"kind":"source"},"seed":i64::MAX as u64 + 1})).is_err());
+}
+
+#[test]
 fn grammar_expands_simultaneously_and_preserves_lane_and_timing_values() {
     let score = read(json!({
         "rhythm": {"kind":"grid","step":"1/4 beats","swing":"2/3"},
