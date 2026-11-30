@@ -27,10 +27,8 @@ dependency commit. It activates the already locked `indexmap` package (Rust
 1.85) without changing versions. Ordered-document cases check the parser and
 writer together. No implementation decisions are currently pending.
 
-**Keep enge unchanged.** Do not change its source, dependencies, lockfiles,
-interfaces, plans, fixtures, preparation arrays or runtime. Treat current enge
-and enveLFO sources as read-only evidence. Consumer integration is later work.
-Stop and identify any dependency on changes to either project before proceeding.
+The definition milestone was implemented in uFor. The subsequent consumer
+work is documented in enge's [integration record](https://github.com/rec/enge/blob/main/doc/rust-ufor-integration.md).
 
 | Project | Responsibility |
 |---|---|
@@ -134,8 +132,7 @@ platform/minimum-compiler evidence remains below.
 
 ### Remaining: hosted qualification
 
-Preserve Rust
-1.85 and Python 3.13 compatibility, and platform-neutral code for macOS, Windows
+Preserve Rust 1.85 and Python 3.13 compatibility and platform-neutral code for macOS, Windows
 and Linux. Hosted evidence comes from the existing release matrix; do not run
 release workflows for every commit or claim local checks qualify other systems.
 
@@ -201,9 +198,9 @@ recommendations are approved; they do not reopen that policy.
 6. **Binding API and external context.** Recommend a separate generator-aware API
    using real definitions, preserving the existing local API and returning typed
    unresolved external facts. Fix the exact signature and result shape during
-   inventory. Do not add an execution adapter or depend on `envelfo-core` in this
-   milestone; later adaptation belongs with the consumer. Full target/follower
-   validation needs the corresponding instrument/effect definitions later.
+   inventory. The definition milestone stayed in uFor. The subsequent
+   [SoundSettings implementation](../doc/rust-sound-settings.md) added target
+   and follower validation using the instrument and effect definitions.
 7. **Limits and ordering.** Use a configurable preparation budget, default 10,000,
    counting generators, segments, markers, stages, transitions, Patch nodes,
    input references, output entries, connections, parameters and supplied binding
@@ -245,15 +242,6 @@ Approved implementation details:
 Ask immediately if implementation reveals another behavior, data-shape or
 ownership decision. Record approvals here and in the shared cases before coding
 the affected behavior.
-
-## Deferred work
-
-No enge or enveLFO changes, additional dependencies beyond the approved TOML
-order-preservation feature, runtime adapters, native host
-integration, generator execution, random streams, snapshots, state/event replay,
-control smoothing runtime, TempoMap/transport execution, audio generation,
-Python/Rust bindings, device access or WebAssembly are included. Runtime
-allocation/performance claims require separate consumer qualification.
 
 ## Additional work beyond the prompt
 

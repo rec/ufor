@@ -10,10 +10,8 @@ The implementation is complete locally. See [the API and contract guide](../doc/
 `conformance/modulation.json`, `test/test_modulation_conformance.py` and
 `crates/ufor/tests/modulation.rs`. Hosted qualification remains below.
 
-This scalar milestone made no changes to enge code, manifests, lockfiles,
-plans, fixtures, native interfaces, array layouts or control runtimes. Subsequent
-generator integration is underway there; modulation integration remains a
-separate consumer task.
+Enge now uses shared target resolution, prepared modulation routes, and the
+Rust calculation kernels. See its [integration record](https://github.com/rec/enge/blob/main/doc/rust-ufor-integration.md).
 
 Ownership remains:
 
@@ -96,28 +94,12 @@ cargo fmt --all
   verification gates passing as this native contract grows. Python source/data
   checks use the installed non-editable package.
 
-## Explicitly deferred contextual work
+## Subsequent implementation
 
-The subsequent [generator milestone](rust-envelfo.md) implements generator
-definitions, Patch output resolution, releasing-envelope checks and known event
-ports/cues in its separate generator-aware binding API. These are no longer
-remaining shared-library work. Enge's completed adoption is documented in
-[its integration record](https://github.com/rec/enge/blob/main/doc/rust-ufor-integration.md).
-
-Full `ModulationSettings`, processor capabilities and validation against actual
-instrument/processor target settings remain deferred. Local success and binding
-leaf parsing do not establish those facts. Future validation must use their real
-definitions; do not invent opaque payloads, stub generators or fabricated metadata
-schemas to bypass the cutline.
-
-`ControlState`, smoothing execution, `control_at`, `control_event`, `TempoMap`,
-transport handling, audio generation, new schedulers, Python/Rust bindings,
-WebAssembly, device access and an independent enge executable remain outside
-this milestone. No native host integration or runtime performance guarantee is
-implied by passing the uFor scalar corpus.
-
-For any later change affecting musical behavior, validation, data shape or
-ownership, ask immediately and record the decision with its shared cases.
+The [generator milestone](rust-envelfo.md) and
+[SoundSettings implementation](../doc/rust-sound-settings.md) cover generator,
+follower, event, and target validation. The [Rust API guide](../doc/rust.md)
+documents shared control smoothing and tempo-map preparation.
 
 ## Additional work beyond the prompt
 
