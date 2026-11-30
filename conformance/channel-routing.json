@@ -7,6 +7,32 @@
     ["sfizz", false, 1, [0, 1.4125375446227544]],
     ["sfizz", true, 0, [0.9976311574844398, 0.9976311574844398]]
   ],
+  "mono_pan_pair": {
+    "outputs": ["main-left", "main-right", "aux-left", "aux-right"],
+    "routes": [
+      {"input": "mono", "output": "aux-left", "gain": 0.7071067811865476},
+      {"input": "mono", "output": "aux-right", "gain": 0.7071067811865476}
+    ],
+    "cases": [
+      {"common_pan": 0, "slot_pan": 1, "matrix": [[0, 0, 0, 1.4125375446227544]]},
+      {"common_pan": 0.25, "slot_pan": -0.25, "matrix": [[0, 0, 0.998814876483345, 0.998814876483345]]},
+      {"common_pan": 0, "slot_pan": 0, "matrix": [[0, 0, 0.7071067811865476, 0.7071067811865476]]}
+    ],
+    "rejected_routes": [
+      [
+        {"input": "mono", "output": "main-right", "gain": 0.7071067811865476},
+        {"input": "mono", "output": "aux-left", "gain": 0.7071067811865476}
+      ],
+      [
+        {"input": "mono", "output": "aux-right", "gain": 0.7071067811865476},
+        {"input": "mono", "output": "aux-left", "gain": 0.7071067811865476}
+      ],
+      [
+        {"input": "mono", "output": "aux-left", "gain": 0.5},
+        {"input": "mono", "output": "aux-right", "gain": 0.7071067811865476}
+      ]
+    ]
+  },
   "matrices": [
     {
       "inputs": ["mono"], "outputs": ["left", "right"],

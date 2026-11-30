@@ -3,7 +3,10 @@
 use super::{
     playback::{Slice, SlotPlayback},
     processing::{BiquadCoefficients, Processing},
-    routing::{ChannelRoute, PanLaw, check_layout, sampler_matrix},
+    routing::{
+        ChannelRoute, PanLaw, SpatialTarget, check_layout, mono_pan_pair_start, pan_gains,
+        sampler_matrix,
+    },
     slots::{Kind, PreparedSlots},
 };
 use crate::{
@@ -317,16 +320,33 @@ impl SampleInstrumentScore {
                 let processing = &slot.processing;
                 let mut equalizer = static_equalizer(processing, rate)?;
                 equalizer.extend(common_eq.iter().copied());
-                let routes = sampler_matrix(
+                let authored = slot
+                    .channels
+                    .as_deref()
+                    .map_err(|error| invalid(error.clone()))?;
+                let pan = common.pan() + processing.pan();
+                let mut routes = sampler_matrix(
                     inputs[&slot.asset],
                     outputs,
-                    slot.channels
-                        .as_deref()
-                        .map_err(|error| invalid(error.clone()))?,
+                    authored,
                     self.pan_law,
-                    common.pan() + processing.pan(),
+                    pan,
                     common.stereo_balance() + processing.stereo_balance(),
                 )?;
+                if outputs != &["left", "right"]
+                    && self
+                        .slots
+                        .spatial_targets(name)
+                        .any(|axis| axis == SpatialTarget::Pan)
+                {
+                    let start = mono_pan_pair_start(outputs, authored)
+                        .expect("prepared mono pan has a canonical pair");
+                    routes[0][start..start + 2].copy_from_slice(&pan_gains(
+                        pan,
+                        self.pan_law,
+                        false,
+                    )?);
+                }
                 Ok((name.clone(), SlotMix { routes, equalizer }))
             })
             .collect()

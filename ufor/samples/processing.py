@@ -2,7 +2,7 @@
 
 from enum import StrEnum, auto
 from fractions import Fraction
-from math import cos, fsum, isfinite, log, pi, sin, sinh
+from math import cos, fsum, isfinite, log, pi, sin, sinh, sqrt
 from typing import Annotated, ClassVar, Literal, Self
 
 import pydantic
@@ -347,6 +347,25 @@ class ChannelRoute(Model):
     input: str = Field(min_length=1)
     output: str = Field(min_length=1)
     gain: FiniteScalar
+
+
+def mono_pan_pair_start(outputs: list[str], routes: list[ChannelRoute]) -> int | None:
+    """Find the first output column of a canonical mono pan pair."""
+    if (
+        len(outputs) % 2
+        or len(routes) != 2
+        or any(r.input != 'mono' or r.gain != sqrt(0.5) for r in routes)
+    ):
+        return None
+    left, right = routes
+    return next(
+        (
+            i
+            for i in range(0, len(outputs), 2)
+            if outputs[i] == left.output and outputs[i + 1] == right.output
+        ),
+        None,
+    )
 
 
 def portable_smoothing(value: object, info: pydantic.ValidationInfo) -> object:

@@ -339,6 +339,47 @@ fn versioned_sampler_requires_canonical_routing_for_active_spatial_axes() {
 }
 
 #[test]
+fn sampler_mono_pan_applies_only_to_the_declared_pair() {
+    let vectors: Value =
+        serde_json::from_str(include_str!("../../../conformance/channel-routing.json")).unwrap();
+    let pair = &vectors["mono_pan_pair"];
+    let mut score: Value =
+        serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
+    score["outputs"][0]["stream"]["channels"] = pair["outputs"].clone();
+    score["body"]["pan_law"] = json!("sfizz");
+    score["body"]["slots"][0]["channels"] = pair["routes"].clone();
+    let limits = PreparationLimits::default();
+    for case in pair["cases"].as_array().unwrap() {
+        score["body"]["settings"]["processing"]["pan"] = case["common_pan"].clone();
+        score["body"]["slots"][0]["processing"]["pan"] = case["slot_pan"].clone();
+        let Score::Instrument(prepared) =
+            parse_score(&score.to_string(), Format::Json, limits).unwrap()
+        else {
+            panic!("expected sampler score");
+        };
+        let mixes = prepared.prepare_slot_mixes().unwrap();
+        let expected: [[f64; 4]; 1] = serde_json::from_value(case["matrix"].clone()).unwrap();
+        let matrix = &mixes.values().next().unwrap().routes;
+        assert_eq!(matrix.len(), 1);
+        assert_eq!(matrix[0].len(), 4);
+        for (actual, expected) in matrix[0].iter().zip(expected[0]) {
+            assert!((actual - expected).abs() < 1e-14, "{actual} != {expected}");
+        }
+    }
+    score["body"]["slots"][0]["processing"]["pan"] = json!(1);
+    for routes in pair["rejected_routes"].as_array().unwrap() {
+        score["body"]["slots"][0]["channels"] = routes.clone();
+        let error = parse_score(&score.to_string(), Format::Json, limits).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("pan requires the canonical channel map"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn sampler_static_mix_uses_inherited_processing_and_output_rate() {
     let mut value: Value =
         serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
