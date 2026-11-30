@@ -382,6 +382,11 @@ compressor bands, and mixer inputs. Use `Processor::validate_parameters` to
 check combined base-delay and depth ranges. Matrix and convolution declarations
 have no modulation targets.
 
+`effects::granular` defines the per-frame launch scheduler, periodic Hann
+window, latched overlap gain, and deterministic jitter. These functions work
+on scalar values and require no grain buffers. Rust and Python use the same
+[granular conformance cases](../conformance/effects.json).
+
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,
 and event connections. It checks processor parameter domains and their coupled
