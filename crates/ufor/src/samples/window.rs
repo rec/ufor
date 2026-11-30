@@ -1,0 +1,124 @@
+//! Source-frame boundaries captured before an audio voice starts.
+
+use super::controls::ControlDeclaration;
+use super::playback::{Direction, Slice};
+use crate::{control::Polarity, error::Error, identifier::Identifier};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Absolute half-open interval in physical source frames.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct SourceWindow {
+    pub start_frame: i64,
+    pub end_frame: i64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SourceWindowControls {
+    #[serde(default)]
+    offset_frames: i64,
+    #[serde(default)]
+    offset_depths: BTreeMap<Identifier, i64>,
+    #[serde(default)]
+    end_depths: BTreeMap<Identifier, i64>,
+}
+
+#[derive(Debug)]
+pub(super) struct PreparedSourceWindow {
+    declaration: SourceWindowControls,
+    slice: SourceWindow,
+    direction: Direction,
+}
+
+impl SourceWindowControls {
+    pub(super) fn prepare(
+        &self,
+        slice: &Slice,
+        direction: Direction,
+        controls: &BTreeMap<Identifier, ControlDeclaration>,
+    ) -> Result<PreparedSourceWindow, Error> {
+        if self.offset_frames < 0 {
+            return Err(Error::Invalid(
+                "Source window offset must be nonnegative".into(),
+            ));
+        }
+        for (name, depth) in self.offset_depths.iter().chain(&self.end_depths) {
+            if !controls.contains_key(name) {
+                return Err(Error::Invalid(format!(
+                    "Unknown source window control: {}",
+                    name.as_str()
+                )));
+            }
+            if depth.unsigned_abs() > 1 << 53 {
+                return Err(Error::Invalid(
+                    "Source window depth exceeds 2^53 frames".into(),
+                ));
+            }
+        }
+        let latest_start = i128::from(self.offset_frames)
+            + self
+                .offset_depths
+                .values()
+                .map(|d| i128::from((*d).max(0)))
+                .sum::<i128>();
+        let earliest_end = i128::from(slice.end_frame() - slice.start_frame())
+            + self
+                .end_depths
+                .values()
+                .map(|d| i128::from((*d).min(0)))
+                .sum::<i128>();
+        if latest_start >= earliest_end {
+            return Err(Error::Invalid(
+                "Source window controls can produce an empty interval".into(),
+            ));
+        }
+        Ok(PreparedSourceWindow {
+            declaration: self.clone(),
+            slice: SourceWindow {
+                start_frame: slice.start_frame(),
+                end_frame: slice.end_frame(),
+            },
+            direction,
+        })
+    }
+}
+
+impl PreparedSourceWindow {
+    pub(super) fn capture(
+        &self,
+        declarations: &BTreeMap<Identifier, ControlDeclaration>,
+        values: &BTreeMap<Identifier, f64>,
+    ) -> SourceWindow {
+        let contribution = |depths: &BTreeMap<Identifier, i64>| -> i128 {
+            depths
+                .iter()
+                .map(|(name, depth)| {
+                    let value = values[name];
+                    let normalized = if declarations[name].polarity() == Polarity::Bipolar {
+                        (value + 1.0) / 2.0
+                    } else {
+                        value
+                    };
+                    i128::from((*depth as f64 * normalized) as i64)
+                })
+                .sum()
+        };
+        let extent = i128::from(self.slice.end_frame - self.slice.start_frame);
+        let start = (i128::from(self.declaration.offset_frames)
+            + contribution(&self.declaration.offset_depths))
+        .max(0) as i64;
+        let end = (extent + contribution(&self.declaration.end_depths)).min(extent) as i64;
+        if self.direction == Direction::Backward {
+            SourceWindow {
+                start_frame: self.slice.end_frame - end,
+                end_frame: self.slice.end_frame - start,
+            }
+        } else {
+            SourceWindow {
+                start_frame: self.slice.start_frame + start,
+                end_frame: self.slice.start_frame + end,
+            }
+        }
+    }
+}

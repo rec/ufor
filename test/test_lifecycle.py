@@ -44,6 +44,43 @@ def test_sample_trace_carries_the_captured_choke_release_override() -> None:
         SampleInstrument.model_validate(case['instrument'])
 
 
+def test_sample_trace_freezes_each_note_source_window() -> None:
+    fixture = Path(__file__).parents[1] / 'conformance/sample-source-window.json'
+    case = json.loads(fixture.read_text())
+    instrument = SampleInstrument.model_validate(case['instrument'])
+    assert 'source_window' not in instrument.slots[-1].model_dump()
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    prepared = trace.prepare(instrument, events, seed=0)
+    first = trace.prepare(instrument, events[:4], seed=0)
+    assert first.actions == [a for a in prepared.actions if a.tick < 512]
+    standalone = trace.SampleTrace.model_validate_json(
+        prepared.model_copy(update={'snapshots': []}).model_dump_json()
+    )
+    starts = [
+        a.model_dump(mode='json')
+        for a in standalone.actions
+        if isinstance(a, trace.VoiceStart)
+    ]
+    assert [[a['tick'], a['template'], a.get('window')] for a in starts] == case[
+        'windows'
+    ]
+    assert all(a['start_frame'] == 100 for a in starts)
+    assert all('window' not in a for a in starts if a['template'] == 'fixed')
+
+    for controls, message in [
+        ({'end_depths': {'unbound': -1}}, 'Unknown source window control'),
+        ({'end_depths': {'end': -4000}}, 'can produce an empty interval'),
+    ]:
+        case = json.loads(fixture.read_text())
+        case['instrument']['slots'][0]['source_window'].update(controls)
+        with pytest.raises(ValueError, match=message):
+            SampleInstrument.model_validate(case['instrument'])
+    case = json.loads(fixture.read_text())
+    case['instrument']['slices'][0]['loop'] = {'start_frame': 1500, 'end_frame': 2000}
+    with pytest.raises(ValueError, match='require directional unlooped'):
+        SampleInstrument.model_validate(case['instrument'])
+
+
 def test_synth_mapping_matches_shared_cases() -> None:
     data = json.loads(
         (Path(__file__).parents[1] / 'conformance/voice-eligibility.json').read_text()

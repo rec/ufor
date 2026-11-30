@@ -73,6 +73,11 @@ physically held keys independently of sustain; it does not release or stop
 already-playing one-shot or sustained voices. Unknown
 releases remain diagnostics, and repeated releases emit no second observation.
 
+A file slot with `source_window` also emits an absolute half-open `window` on
+each `voice_start`. Renderers use that interval for the voice's file traversal
+and keep it through delay and playback. It is fully resolved in the action and
+can be read without a selection snapshot.
+
 Sample instruments can declare `note_voice_pools` with named note-on slot
 members. Each pool sets a per-key voice target within each part. Admission
 first accounts for explicit chokes, then counts the incoming layers and the

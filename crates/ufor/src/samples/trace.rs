@@ -7,6 +7,7 @@ use super::selection::state::{SelectionSnapshot, SelectionState};
 use super::slots::PreparedSlots;
 use super::source::{GeneratedSource, PreparedSource};
 use super::variation::{DrawEvent, ResolvedVariation};
+use super::window::SourceWindow;
 use crate::control::schedule::{EventCoordinate, schedule_coordinates};
 use crate::error::Error;
 use crate::events::{
@@ -126,6 +127,8 @@ pub enum VoiceSource<'a> {
         slice: &'a Identifier,
         start_frame: i64,
         alignment_frames: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        window: Option<SourceWindow>,
     },
     Generated {
         source: GeneratedSource,
@@ -482,6 +485,7 @@ impl<'a> State<'a> {
                 );
             }
         }
+        let mut window_values = None;
         for name in selected {
             let slot = &self.slots.trace_slots[name];
             let (pitch, velocity) = slot
@@ -518,6 +522,11 @@ impl<'a> State<'a> {
                         .checked_add(*alignment_frames)
                         .ok_or(Error::ArithmeticRange)?,
                     alignment_frames: *alignment_frames,
+                    window: slot.source_window.as_ref().map(|window| {
+                        let values = window_values
+                            .get_or_insert_with(|| self.selection.controls_at(event, onset.part));
+                        window.capture(self.slots.controls(), values)
+                    }),
                 },
                 PreparedSource::Generated(source) => VoiceSource::Generated { source: *source },
             };
