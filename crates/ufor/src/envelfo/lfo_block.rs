@@ -123,6 +123,15 @@ pub fn sample_exact(
     Ok(output)
 }
 
+/// Sample the raw waveform at the authored phase plus `rate * position`.
+///
+/// The caller supplies the rate in turns per unit of the position. The
+/// product is reduced modulo one before converting to the waveform.
+pub fn shape_at_position(lfo: &Lfo, position: Rational, rate: Rational) -> Result<f64, Error> {
+    let phase = wrapped_sum(lfo.phase(), wrapped_product(rate, position)?)?;
+    oscillator::shape_value(lfo.shape(), phase, lfo.duty_cycle())
+}
+
 /// Sample a fixed-period transport LFO with voice-local Hz fallback.
 ///
 /// `onset` is the voice's absolute activation time in seconds. While the host
@@ -167,25 +176,21 @@ pub fn sample_transport_exact(
             point += 1;
         }
         let current = points[point];
-        let shift = if current.beats_per_frame == 0.into() {
+        let (position, phase_rate) = if current.beats_per_frame == 0.into() {
             let stopped = stopped_frames
                 .checked_add(frame.checked_sub(current.frame.max(onset_frame))?)?
                 .checked_div(rate.into())?;
-            wrapped_product(stopped_rate, stopped)?
+            (stopped, stopped_rate)
         } else {
             let beat = current.transport_beat.checked_add(
                 frame
                     .checked_sub(current.frame)?
                     .checked_mul(current.beats_per_frame)?,
             )?;
-            wrapped_product(*beat_rate, beat)?
+            (beat, *beat_rate)
         };
-        let phase = wrapped_sum(lfo.phase(), shift)?;
-        *sample = [
-            lfo.center()
-                + lfo.depth() * oscillator::shape_value(lfo.shape(), phase, lfo.duty_cycle())?,
-            1.0,
-        ];
+        let wave = shape_at_position(lfo, position, phase_rate)?;
+        *sample = [lfo.center() + lfo.depth() * wave, 1.0];
     }
     Ok(output)
 }
