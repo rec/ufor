@@ -2,7 +2,7 @@
 
 from enum import StrEnum, auto
 from fractions import Fraction
-from math import exp, expm1
+from math import exp, expm1, isfinite
 from typing import Self
 
 from pydantic import Field, model_validator
@@ -21,7 +21,7 @@ class Retrigger(StrEnum):
 class Curve(Model):
     """An autonomous scalar envelope, including unbounded gains and repetition."""
 
-    initial: float = 0
+    initial: float = Field(default=0, allow_inf_nan=False)
     segments: list[Segment] = Field(min_length=1)
     repeat: bool = False
 
@@ -40,9 +40,11 @@ def curve_at(curve: Curve, at: Fraction) -> float:
     value = curve.initial
     for segment in curve.segments:
         if at < segment.duration:
-            return value + (segment.to - value) * curve_progress(
-                float(at / segment.duration), segment.curve
-            )
+            progress = curve_progress(float(at / segment.duration), segment.curve)
+            delta = segment.to - value
+            if isfinite(delta):
+                return value + delta * progress
+            return (1 - progress) * value + progress * segment.to
         at -= segment.duration
         value = segment.to
     return value
