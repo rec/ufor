@@ -524,7 +524,11 @@ class SampleInstrument(Model):
                 slot_bounds = spatial_bounds(effective, target)
                 low = instrument_bounds[0] + slot_bounds[0]
                 high = instrument_bounds[1] + slot_bounds[1]
-                if low < -1 or high > 1:
+                if not isfinite(low) or not isfinite(high):
+                    raise ValueError(
+                        f'Slot {slot.name}: combined {target} must be finite'
+                    )
+                if self.pan_law == PanLaw.native and (low < -1 or high > 1):
                     raise ValueError(
                         f'Slot {slot.name}: combined {target} range [{low}, {high}] '
                         'exceeds [-1, 1]'

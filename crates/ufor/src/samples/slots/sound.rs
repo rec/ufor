@@ -8,7 +8,7 @@ use crate::identifier::Identifier;
 use crate::samples::controls::ControlDeclaration;
 use crate::samples::inheritance::ResolvedSlotSettings;
 use crate::samples::processing::{Binding, EventKind, SoundSettings, SoundWire};
-use crate::samples::routing::validate_sampler_spatial;
+use crate::samples::routing::PanLaw;
 use std::collections::BTreeMap;
 
 pub(super) fn decode(
@@ -41,6 +41,7 @@ pub(super) fn validate_layers(
     common: &SoundSettings,
     effective: &SoundSettings,
     slot: &Slot,
+    pan_law: PanLaw,
 ) -> Result<(), Error> {
     let common_processing = common.processing();
     let slot_processing = effective.processing();
@@ -89,5 +90,5 @@ pub(super) fn validate_layers(
             }
         }
     }
-    validate_sampler_spatial(common, effective)
+    pan_law.validate_sampler_spatial(common, effective)
 }

@@ -1,4 +1,4 @@
-//! Portable channel routes and static sampler pan laws.
+//! Portable channel routes and sampler pan laws.
 
 use super::processing::{Binding, SoundSettings};
 use crate::{envelfo::Body, error::Error, modulation::Operation, quantity};
@@ -12,6 +12,28 @@ pub enum PanLaw {
     #[default]
     Native,
     Sfizz,
+}
+
+impl PanLaw {
+    pub(crate) fn validate_sampler_spatial(
+        self,
+        instrument: &SoundSettings,
+        slot: &SoundSettings,
+    ) -> Result<(), Error> {
+        for target in [SpatialTarget::Pan, SpatialTarget::StereoBalance] {
+            let (instrument_low, instrument_high) = spatial_bounds(instrument, target)?;
+            let (slot_low, slot_high) = spatial_bounds(slot, target)?;
+            let low = quantity::finite(instrument_low + slot_low)?;
+            let high = quantity::finite(instrument_high + slot_high)?;
+            if self == Self::Native && (low < -1.0 || high > 1.0) {
+                return Err(invalid(format!(
+                    "combined {} range [{low}, {high}] exceeds [-1, 1]",
+                    target.parameter()
+                )));
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -157,24 +179,12 @@ pub fn spatial_bounds(
     Ok((low, high))
 }
 
-/// Validate the composed instrument and effective slot ranges for both axes.
+/// Validate the composed native-law positions for both axes.
 pub fn validate_sampler_spatial(
     instrument: &SoundSettings,
     slot: &SoundSettings,
 ) -> Result<(), Error> {
-    for target in [SpatialTarget::Pan, SpatialTarget::StereoBalance] {
-        let (instrument_low, instrument_high) = spatial_bounds(instrument, target)?;
-        let (slot_low, slot_high) = spatial_bounds(slot, target)?;
-        let low = instrument_low + slot_low;
-        let high = instrument_high + slot_high;
-        if low < -1.0 || high > 1.0 {
-            return Err(invalid(format!(
-                "combined {} range [{low}, {high}] exceeds [-1, 1]",
-                target.parameter()
-            )));
-        }
-    }
-    Ok(())
+    PanLaw::Native.validate_sampler_spatial(instrument, slot)
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -187,6 +197,11 @@ pub struct ChannelRoute {
 
 /// Absolute stereo gains for a mono pan or stereo balance position.
 pub fn pan_gains(position: f64, law: PanLaw, stereo: bool) -> Result<[f64; 2], Error> {
+    let position = if law == PanLaw::Sfizz && position.is_finite() {
+        position.clamp(-1.0, 1.0)
+    } else {
+        position
+    };
     if !(-1.0..=1.0).contains(&position) {
         return Err(invalid("pan position must be between -1 and 1"));
     }

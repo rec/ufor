@@ -299,6 +299,8 @@ class Processing(_ProcessingDeclaration):
 
 def pan_gains(position: float, law: PanLaw, *, stereo: bool) -> list[float]:
     """Return absolute stereo output gains for mono pan or stereo balance."""
+    if law == PanLaw.sfizz and isfinite(position):
+        position = min(1.0, max(-1.0, position))
     if not -1 <= position <= 1:
         raise ValueError('pan position must be between -1 and 1')
     if stereo and law == PanLaw.native:

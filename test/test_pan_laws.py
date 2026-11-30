@@ -77,3 +77,22 @@ def test_spatial_control_requires_an_ordered_canonical_output_pair(
 def test_pan_laws_reject_out_of_range_positions(position: float) -> None:
     with pytest.raises(ValueError, match='pan position'):
         pan_gains(position, PanLaw.native, stereo=False)
+
+
+@pytest.mark.parametrize('position', [-1.25, 1.25])
+@pytest.mark.parametrize('stereo', [False, True])
+def test_sfizz_pan_saturates_the_combined_position(
+    position: float, stereo: bool
+) -> None:
+    raw = json.loads(Path('conformance/instrument.json').read_text())['body']
+    target = 'stereo_balance' if stereo else 'pan'
+    raw['settings']['processing'][target] = position / 2
+    raw['slots'][0]['processing'][target] = position / 2
+    with pytest.raises(ValidationError, match=f'combined {target} range'):
+        SampleInstrument.model_validate(raw)
+    raw['pan_law'] = 'sfizz'
+    assert SampleInstrument.model_validate(raw).pan_law == PanLaw.sfizz
+    endpoint = -1.0 if position < 0 else 1.0
+    assert pan_gains(position, PanLaw.sfizz, stereo=stereo) == pan_gains(
+        endpoint, PanLaw.sfizz, stereo=stereo
+    )

@@ -117,11 +117,13 @@ impl Parameter {
             && (minimum < 0.0
                 || (minimum == 0.0
                     && !(target.lfo_name().is_some() && target.parameter.as_str() == "rate")));
+        let spatial_position = target.name.as_str() == "processing"
+            && matches!(target.parameter.as_str(), "pan" | "stereo_balance");
         if minimum > default
             || default > maximum
             || invalid_frequency
             || (matches!(unit, Unit::Seconds | Unit::Beats) && minimum < 0.0)
-            || (unit == Unit::Normalized && (minimum < -1.0 || maximum > 1.0))
+            || (unit == Unit::Normalized && !spatial_position && (minimum < -1.0 || maximum > 1.0))
         {
             return Err(invalid("invalid parameter domain or default"));
         }
