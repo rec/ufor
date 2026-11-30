@@ -108,6 +108,29 @@ fn selection_is_lazy_and_rejects_coordinate_overflow() {
 }
 
 #[test]
+fn shared_playback_destination_bounds() {
+    let vectors: Value = serde_json::from_str(CASES).unwrap();
+    let case = &vectors["destination_bounds"];
+    let source = parse_event_sequence(
+        &case["sequence"].to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let mut definition = case["selection"].clone();
+    let selection = parse_sequence_selection(&definition.to_string(), Format::Json).unwrap();
+    let final_loop = plan_playback(&source, selection)
+        .unwrap()
+        .last()
+        .unwrap()
+        .unwrap();
+    assert_eq!(final_loop.end, case["final_end"].as_i64().unwrap());
+    definition["repetitions"] = case["overflow_repetitions"].clone();
+    let selection = parse_sequence_selection(&definition.to_string(), Format::Json).unwrap();
+    assert!(plan_playback(&source, selection).is_err());
+}
+
+#[test]
 fn invalid_ownership_fails_before_any_repetition_is_returned() {
     let vectors: Value = serde_json::from_str(CASES).unwrap();
     let spec = &vectors["mixed"];
