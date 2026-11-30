@@ -1,5 +1,6 @@
 """Typed scalar routes for instrument and processor parameter contexts."""
 
+from collections.abc import Mapping
 from enum import StrEnum, auto
 from itertools import pairwise
 from math import exp, fsum, log
@@ -298,11 +299,17 @@ def evaluate(
     modulation: Modulation,
     values: dict[str, SourceValue],
     base_values: list[ParameterValue] | None = None,
+    *,
+    route_scales: Mapping[str, float] | None = None,
 ) -> list[ParameterValue]:
-    """Evaluate one resolved instance context without loading generators or devices."""
+    """Evaluate one resolved context, optionally scaling selected route inputs."""
     records(modulation.record_count())
     records(len(values))
     records(len(base_values or []))
+    scales = route_scales or {}
+    records(len(scales))
+    if scales and scales.keys() - {r.name for r in modulation.routes}:
+        raise ValueError('route scale references an unknown route')
     sources = {s.name: s for s in modulation.sources}
     for name, value in values.items():
         if name not in sources:
@@ -323,7 +330,15 @@ def evaluate(
         if route.source not in values:
             raise ValueError(f'missing modulation source {route.source}')
         source_value = values[route.source]
-        amount = map_value(route, source_value.value)
+        value = source_value.value
+        if (scale := scales.get(route.name)) is not None:
+            if not -1 <= scale <= 1:
+                raise ValueError('route input scale outside [-1, 1]')
+            value *= scale
+            source = sources[route.source]
+            if not source.minimum <= value <= source.maximum:
+                raise ValueError('scaled route input outside source domain')
+        amount = map_value(route, value)
         neutral = 0 if route.operation == Operation.add else 1
         amount = finite(
             neutral + finite(source_value.weight * finite(amount - neutral))

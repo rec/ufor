@@ -58,11 +58,10 @@ starting another. Mapping construction may allocate, and document/preparation
 record limits remain the caller's responsibility.
 
 The scalar reference evaluator uses these same kernels, retaining its canonical
-route ordering and weighting. Hosts may preserve their own established ordering
-and weighting shortcuts explicitly; sharing the kernels alone does not establish
-equivalence of those policies. Enge's migration retains its category order and
-existing direct full-weight contributions, while adopting finite-intermediate
-checks. The general `evaluate` API still allocates and is not a callback API.
+route ordering and weighting. `weighted_amount` applies the portable weighting
+formula. `Accumulation` combines weighted contributions in the caller's prepared
+route order, using caller-provided scratch storage and fixed-size errors. The
+general `evaluate` API allocates to index declarations and return its results.
 
 `PreparedEvaluation` indexes a validated declaration for repeated sampling.
 `evaluate_frame` accepts source observations and base overrides in declaration
@@ -70,6 +69,12 @@ order, with reusable output and accurate-sum storage supplied by its caller.
 It evaluates each target's routes in `(source, route)` order and returns target
 values in parameter declaration order. The named scalar API uses the same
 evaluation after resolving its supplied names.
+
+`evaluate_frame_scaled` accepts optional input scales in route declaration
+order. Python's `evaluate(..., route_scales=...)` accepts the same scales keyed
+by route name. Both apply the scale before interpolation, check the scaled
+input against the declared source domain, and retain the source's authored
+name, route order, and activation weight. Scales range from -1 through 1.
 
 ```rust
 use std::collections::BTreeMap;

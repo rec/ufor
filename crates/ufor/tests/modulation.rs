@@ -7,7 +7,8 @@ use ufor::error::Error;
 use ufor::identifier::Identifier;
 use ufor::modulation::math::{self, CalculationError, Mapping};
 use ufor::modulation::{
-    self, Modulation, Parameter, ParameterValue, Point, Route, Source, SourceValue, Target,
+    self, Modulation, Parameter, ParameterValue, Point, PreparedEvaluation, Route, Source,
+    SourceValue, Target,
 };
 use ufor::quantity;
 use ufor::samples::controls::ControlDeclaration;
@@ -158,7 +159,48 @@ fn shared_scalar_combination_and_route_permutations() {
         )
         .unwrap();
         for definition in [&definition, &reversed] {
-            let result = modulation::evaluate(definition, &values, &bases);
+            let result = if let Some(scales) = case["route_scales"].as_object() {
+                let prepared = PreparedEvaluation::new(definition);
+                let sources = definition
+                    .sources()
+                    .iter()
+                    .map(|s| values.get(s.name()).copied())
+                    .collect::<Vec<_>>();
+                let input_scales = definition
+                    .routes()
+                    .iter()
+                    .map(|r| scales.get(r.name().as_str()).and_then(Value::as_f64))
+                    .collect::<Vec<_>>();
+                let bases = definition
+                    .parameters()
+                    .iter()
+                    .map(|p| {
+                        bases
+                            .iter()
+                            .find(|b| b.target() == p.target())
+                            .map(ParameterValue::value)
+                    })
+                    .collect::<Vec<_>>();
+                let mut output = vec![0.0; bases.len()];
+                prepared
+                    .evaluate_frame_scaled(
+                        &sources,
+                        &input_scales,
+                        &bases,
+                        &mut output,
+                        &mut vec![0.0; prepared.scratch_len()],
+                    )
+                    .and_then(|()| {
+                        definition
+                            .parameters()
+                            .iter()
+                            .zip(output)
+                            .map(|(p, v)| ParameterValue::new(p.target().clone(), v))
+                            .collect()
+                    })
+            } else {
+                modulation::evaluate(definition, &values, &bases)
+            };
             if case["error"] == "arithmetic-range" {
                 assert_eq!(result, Err(Error::ArithmeticRange), "{}", case["id"]);
             } else if !case["error"].is_null() {

@@ -98,6 +98,9 @@ def test_scalar_combination_and_route_permutations(case: dict[str, object]) -> N
     bases = TypeAdapter(list[modulation.ParameterValue]).validate_python(
         case.get('base_values', []), context=CONTEXT
     )
+    route_scales = TypeAdapter(dict[str, float]).validate_python(
+        case.get('route_scales', {})
+    )
     for routes in (definition.routes, list(reversed(definition.routes))):
         copy = modulation.Modulation(
             parameters=definition.parameters, sources=definition.sources, routes=routes
@@ -105,11 +108,13 @@ def test_scalar_combination_and_route_permutations(case: dict[str, object]) -> N
         if 'error' in case:
             message = 'f64' if case['error'] == 'arithmetic-range' else None
             with pytest.raises(ValueError, match=message):
-                modulation.evaluate(copy, values, bases)
+                modulation.evaluate(copy, values, bases, route_scales=route_scales)
         else:
             actual = [
                 v.model_dump(mode='json')
-                for v in modulation.evaluate(copy, values, bases)
+                for v in modulation.evaluate(
+                    copy, values, bases, route_scales=route_scales
+                )
             ]
             same(actual, case['expected'], bool(case.get('exact_result')))
 
