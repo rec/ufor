@@ -140,8 +140,11 @@ nesting levels. Score writers enforce the same limits on their output.
 Python's `parse_score`, `score_json`, `score_toml`, and `migrate_score_v3`
 also accept `max_records`, defaulting to 10,000 for each operation. Sequence,
 automation, MIDI binding, preset, recording, fixture, slideshow, adapter
-binding, broadcast, arrangement, animation, and arpeggiator scores use the
-Rust record counts.
+binding, broadcast, arrangement, animation, arpeggiator, sampler instrument,
+and synth instrument scores use the Rust record counts. Sampler inventory,
+slot count, and each resolved sound-settings layer have independent bounds.
+Synth uses one score-wide budget, including default amplitude envelopes and
+FM operator envelopes.
 Nested generator and SoundSettings validators receive the same limit.
 Portable TOML integer values must fit in signed 64-bit storage. Use JSON for
 fields that permit a wider integer, such as an unsigned event ordinal.

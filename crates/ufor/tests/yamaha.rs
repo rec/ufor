@@ -501,7 +501,7 @@ fn synth_scores_reject_inconsistent_ports_and_shared_output_routes() {
 
 #[test]
 fn synth_scores_count_the_envelope_and_body_under_one_budget() {
-    let text = include_str!("../../../conformance/tx81z-output.json");
+    let text = include_str!("../../../conformance/tx81z-lfo.json");
     let score: Value = serde_json::from_str(text).unwrap();
     let body = score["body"].to_string();
     let required = (1..100)
@@ -514,6 +514,7 @@ fn synth_scores_count_the_envelope_and_body_under_one_budget() {
             .is_ok()
         })
         .unwrap();
+    assert_eq!(required + 8, 19);
     for (records, accepted) in [(required + 7, false), (required + 8, true)] {
         assert_eq!(
             ufor::codec::parse_score(text, Format::Json, PreparationLimits::new(records).unwrap())

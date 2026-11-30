@@ -3,10 +3,16 @@
 from fractions import Fraction
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, field_serializer, field_validator, model_validator
+from pydantic import (
+    Field,
+    ValidationInfo,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 from reccy.configuration import units
 
-from . import base, control, dx7, modulation, tx81z, wt11
+from . import base, control, dx7, envelfo_contract, modulation, tx81z, wt11
 from .base import Identifier, Model, unique
 from .envelfo import Envelope
 from .events import ControlChange, PerformanceEvent, Trigger
@@ -429,7 +435,14 @@ class SynthInstrumentScore(InterfaceScore):
     body: SynthInstrument
 
     @model_validator(mode='after')
-    def public_ports(self) -> Self:
+    def public_ports(self, info: ValidationInfo) -> Self:
+        if info.context and info.context.get('portable'):
+            maximum = envelfo_contract.record_limit(
+                info.context.get('max_records', 10000)
+            )
+            # Score header plus one input and output, each with a stream and binding.
+            records = 7 + len(self.timebases) + _instrument_records(self.body, maximum)
+            self._check_preparation_records(records, info)
         if self.parameters:
             raise ValueError('synth public parameter exports are unsupported')
         audio = [p for p in self.outputs if isinstance(p.binding, AudioBinding)]
@@ -471,3 +484,48 @@ class SynthInstrumentScore(InterfaceScore):
 def frequency(pitch_hz: float, tuning_cents: float) -> float:
     """Realize a prepared onset pitch with the final routed tuning value."""
     return pitch_hz * cents_to_ratio(tuning_cents)
+
+
+def _instrument_records(body: SynthInstrument, maximum: int) -> int:
+    records = (
+        1
+        + len(body.controls)
+        + int(body.voice_policy is not None)
+        + int(body.sustain is not None)
+    )
+    if (articulations := body.articulations) is not None:
+        records += (
+            1
+            + len(articulations.ids)
+            + len(articulations.keys)
+            + len(articulations.controls)
+        )
+    records += sum(
+        2 + len(o.voices) + len(o.channels) + len(o.processing.filters)
+        for o in body.tx81z_outputs
+    )
+    records += sum(1 + len(g.routes) for g in body.tx81z_lfos)
+    for voice in body.voices:
+        # The flat sound settings and the voice template share one root.
+        records += envelfo_contract.preparation_records(voice, maximum)
+        records += len(voice.channels) + len(voice.chokes) + len(voice.articulations)
+        match voice:
+            case SynthVoice() | NoiseVoice():
+                records += 1
+                if envelfo_contract.omits_default_record(voice, 'envelope'):
+                    records += envelfo_contract.preparation_records(
+                        voice.envelope, maximum
+                    )
+            case FMVoice(fm=graph):
+                records += 1 + len(graph.operators) + len(graph.edges)
+                records += sum(
+                    envelfo_contract.preparation_records(o.envelope, maximum)
+                    for o in graph.operators
+                )
+            case YamahaDX7Voice():
+                records += 5  # Patch and four performance controller declarations.
+            case YamahaTX81ZVoice():
+                records += 2  # VCED and ACED buffers.
+            case YamahaWT11Voice():
+                records += 3  # VCED, ACED and ACED2 buffers.
+    return records

@@ -37,10 +37,34 @@ fn fm_graph_targets_and_order_follow_the_authored_definitions() {
         let text = codec::fm_text(&graph, format).unwrap();
         assert_eq!(codec::parse_fm(&text, format, limits).unwrap(), graph);
     }
-    // Root, four operators, three edges, and one explicit Envelope with two segments.
+    // Root, four operators, three edges, and four envelopes with two segments each.
     let text = corpus["graph"].to_string();
-    assert!(codec::parse_fm(&text, Format::Json, PreparationLimits::new(11).unwrap()).is_ok());
-    assert!(codec::parse_fm(&text, Format::Json, PreparationLimits::new(10).unwrap()).is_err());
+    assert!(codec::parse_fm(&text, Format::Json, PreparationLimits::new(20).unwrap()).is_ok());
+    assert!(codec::parse_fm(&text, Format::Json, PreparationLimits::new(19).unwrap()).is_err());
+}
+
+#[test]
+fn fm_score_budget_includes_default_operator_envelopes() {
+    let corpus: Value =
+        serde_json::from_str(include_str!("../../../conformance/fm-graph.json")).unwrap();
+    let mut score: Value =
+        serde_json::from_str(include_str!("../../../conformance/synth-instrument.json")).unwrap();
+    let voice = score["body"]["voices"][0].as_object_mut().unwrap();
+    voice.remove("oscillator");
+    voice.insert("fm".into(), corpus["graph"].clone());
+    voice.extend(corpus["voice_settings"].as_object().unwrap().clone());
+    let maximum = usize::try_from(corpus["score_records"].as_u64().unwrap()).unwrap();
+    let exact = PreparationLimits::new(maximum).unwrap();
+    let short = PreparationLimits::new(maximum - 1).unwrap();
+    let text = score.to_string();
+
+    let prepared = codec::parse_score(&text, Format::Json, exact).unwrap();
+    assert!(codec::parse_score(&text, Format::Json, short).is_err());
+    for format in [Format::Json, Format::Toml] {
+        let text = codec::score_text(&prepared, format).unwrap();
+        assert!(codec::parse_score(&text, format, exact).is_ok());
+        assert!(codec::parse_score(&text, format, short).is_err());
+    }
 }
 
 #[test]

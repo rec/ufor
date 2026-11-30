@@ -15,6 +15,7 @@
     "carrier_level":0.75
   },
   "execution_order":[3,1,0,2],
+  "score_records":39,
   "voice_settings": {
     "processing": {"tuning_cents": 15},
     "modulation": {
