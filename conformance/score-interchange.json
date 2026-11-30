@@ -1,0 +1,20 @@
+{
+  "animation": {"path": "conformance/lights/main.toml"},
+  "arpeggiator": {"path": "conformance/arpeggiator/up.toml"},
+  "arrangement": {"path": "conformance/composition/concert.toml"},
+  "automation": {"path": "examples/automation/gain.toml"},
+  "binding": {"path": "conformance/binding.json"},
+  "broadcast": {"path": "conformance/broadcast.json"},
+  "envelfo": {"path": "conformance/envelfo-scores-bindings.json", "field": "parameterized_score"},
+  "fixture": {"path": "conformance/fixture.json"},
+  "instrument": {"path": "conformance/instrument.json"},
+  "oscillator": {"path": "conformance/oscillator.json", "field": "score"},
+  "performance_binding": {"path": "conformance/performance-binding.json"},
+  "preset": {"path": "conformance/library/scores/half.toml"},
+  "recording": {"path": "conformance/composition/recordings/rehearsal.toml"},
+  "scale": {"path": "conformance/score-scale.toml"},
+  "sequence": {"path": "conformance/composition/sequences/piano.toml"},
+  "slideshow": {"path": "conformance/slideshow.json"},
+  "synth_instrument": {"path": "conformance/synth-instrument.json"},
+  "tuning": {"path": "conformance/library/scores/tuning.toml"}
+}
