@@ -271,9 +271,7 @@ impl Admission {
                 (false, false, None) => {}
             }
         }
-        if let Some(notes) = &self.note_admission
-            && let Some(key) = self.key
-        {
+        if let (Some(notes), Some(key)) = (&self.note_admission, self.key) {
             plan.apply_note_pools(notes, key)?;
         }
         for (pool, count) in &self.pool_counts {

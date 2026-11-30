@@ -248,11 +248,11 @@ impl<'a> State<'a> {
                         trigger_id: trigger_id.clone(),
                     },
                 );
-                if let Some(sustain) = self.instrument.sustain()
-                    && *scope == ControlScope::Part
-                    && control == sustain.control()
-                    && let Some(part) = part
-                {
+                let sustain = self
+                    .instrument
+                    .sustain()
+                    .filter(|sustain| control == sustain.control());
+                if let (ControlScope::Part, Some(sustain), Some(part)) = (scope, sustain, part) {
                     self.pedal_change(point, part, *value, sustain.threshold())?;
                 }
             }

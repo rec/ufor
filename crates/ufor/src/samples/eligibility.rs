@@ -313,10 +313,10 @@ impl Eligibility {
                 return Err(invalid("invalid sample control condition"));
             }
             if slot.key_pressure.as_ref().is_some_and(|range| {
-                !matches!(
+                !(matches!(
                     slot.trigger,
                     Trigger::Start | Trigger::Release | Trigger::LogicalRelease
-                ) || !(0.0 <= range.minimum
+                ) && 0.0 <= range.minimum
                     && range.minimum <= range.maximum
                     && range.maximum <= 1.0)
             }) {
