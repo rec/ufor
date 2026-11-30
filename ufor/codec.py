@@ -42,8 +42,7 @@ def parse_score(text: str) -> ScoreValue:
 
 def parse_toml_document(text: str) -> dict[str, object]:
     """Decode TOML with the shared interchange limits before domain validation."""
-    if len(text) > MAX_SCORE_CHARACTERS:
-        raise ValueError('score document exceeds 16777216 characters')
+    _check_score_characters(text)
     try:
         data = tomlkit.parse(text).unwrap()
     except RecursionError as error:
@@ -59,7 +58,9 @@ def score_toml(value: ScoreValue) -> str:
     )
     data = validated.model_dump(mode='json', exclude_none=True)
     _check_toml_values(data)
-    return tomlkit.dumps(data)
+    text = tomlkit.dumps(data)
+    _check_score_characters(text)
+    return text
 
 
 def score_schema() -> dict[str, object]:
@@ -106,6 +107,11 @@ def sound_settings_text(
         return dumps(data, ensure_ascii=False, allow_nan=False)
     _check_toml_values(data)
     return tomlkit.dumps(data)
+
+
+def _check_score_characters(text: str) -> None:
+    if len(text) > MAX_SCORE_CHARACTERS:
+        raise ValueError('score document exceeds 16777216 characters')
 
 
 def _check_document_budget(value: object) -> None:

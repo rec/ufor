@@ -11,7 +11,7 @@ import pytest
 from pydantic import ValidationError
 
 from ufor import library_files
-from ufor.codec import parse_score, score_toml
+from ufor.codec import MAX_SCORE_CHARACTERS, parse_score, score_toml
 from ufor.envelfo import LFO, EnvelfoParameter, EnvelfoScore, ParameterReference
 from ufor.interface import ScoreReference
 from ufor.library import Entry, Library, State
@@ -86,6 +86,14 @@ def test_selector_versions_and_metadata_round_trip() -> None:
     assert preset.score.selector == 'my library:pretty score#lake'
     assert parse_score(score_toml(preset)) == preset
     assert ScoreReference(path='a.toml').key != ScoreReference(selector='a.toml').key
+
+
+def test_score_toml_rejects_output_above_the_character_limit() -> None:
+    score = OscillatorScore(
+        name='large', title='a' * MAX_SCORE_CHARACTERS, body=Oscillator()
+    )
+    with pytest.raises(ValueError, match='score document exceeds .* characters'):
+        score_toml(score)
 
 
 @pytest.mark.parametrize('name', ['a:b', 'a#b', 'a/b', 'a.*b', ' a', 'a '])
