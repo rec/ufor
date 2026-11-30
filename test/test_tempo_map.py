@@ -8,6 +8,23 @@ from pydantic import ValidationError
 from ufor.control import TempoMap, TransportSeekError
 
 
+def test_stopped_duration_ignores_tempo_and_seeks() -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/tempo-map.json').read_text()
+    )['transport_lfo']
+    clock = TempoMap.model_validate(data['map'])
+    assert [
+        clock.running_at(Fraction(i, data['sample_rate']))
+        for i, _ in enumerate(data['running'])
+    ] == data['running']
+    for start, end, expected in data['stopped_intervals']:
+        assert clock.stopped_duration(Fraction(start), Fraction(end)) == Fraction(
+            expected
+        )
+    with pytest.raises(ValueError, match='ordered and nonnegative'):
+        clock.stopped_duration(Fraction(1), Fraction(0))
+
+
 def test_host_tempo_map_preserves_exact_beats_through_tempo_stop_and_seek() -> None:
     data = json.loads(
         (Path(__file__).parents[1] / 'conformance/tempo-map.json').read_text()

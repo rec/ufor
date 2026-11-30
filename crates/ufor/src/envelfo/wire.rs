@@ -336,6 +336,8 @@ pub(super) enum Raw {
         #[serde(default)]
         shape: Waveform,
         rate: RateWire,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stopped_rate_hz: Option<Exact>,
         #[serde(default = "zero")]
         phase: Exact,
         #[serde(default = "half")]
@@ -518,6 +520,7 @@ impl Raw {
                 origin,
                 shape,
                 rate,
+                stopped_rate_hz,
                 phase,
                 duty_cycle,
                 reset,
@@ -544,6 +547,7 @@ impl Raw {
                 let body = Lfo {
                     shape,
                     rate,
+                    stopped_rate_hz: stopped_rate_hz.map(|rate| rate.value("hz")).transpose()?,
                     phase: phase.value("phase")?,
                     duty_cycle: duty_cycle.value("ratio")?,
                     reset,
@@ -927,6 +931,7 @@ pub(super) fn definition(value: &Generator, inherited: bool) -> Raw {
                 }),
             },
             phase: Exact::from(v.phase),
+            stopped_rate_hz: v.stopped_rate_hz.map(Exact::from),
             duty_cycle: Exact::from(v.duty_cycle),
             reset: v.reset,
             delay: Exact::from(v.delay),

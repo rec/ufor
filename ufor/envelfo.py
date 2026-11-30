@@ -14,6 +14,7 @@ from pydantic import (
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
+    field_validator,
     model_serializer,
     model_validator,
 )
@@ -280,6 +281,9 @@ class LFO(EnveLFO):
     kind: Literal['lfo'] = 'lfo'
     shape: Waveform = Waveform.sine
     rate: ParameterReference | Annotated[control.Rational, Field(ge=0)]
+    stopped_rate_hz: Annotated[control.Rational, Field(ge=0)] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     phase: Annotated[control.Rational, units.unit_validator('turn', exact=True)] = (
         Field(default=Fraction(0), ge=0, lt=1)
     )
@@ -291,8 +295,27 @@ class LFO(EnveLFO):
     depth: FiniteScalar = Field(default=1.0, ge=0)
     markers: list[Marker] = Field(default_factory=list)
 
+    @field_validator('stopped_rate_hz', mode='before')
+    @classmethod
+    def exact_stopped_rate(cls, value: object) -> Fraction | None:
+        return (
+            None if value is None else modulation_contract.exact_quantity(value, 'hz')
+        )
+
     @model_validator(mode='after')
     def output_and_markers(self) -> Self:
+        if self.stopped_rate_hz is not None and (
+            self.position_driver != PositionDriver.transport
+            or self.scope != control.Scope.voice
+            or not isinstance(self.rate, Fraction)
+            or self.rate <= 0
+            or self.center != 0
+            or self.markers
+        ):
+            raise ValueError(
+                'Stopped LFO rate requires a centered voice transport LFO '
+                'with a fixed positive beat rate and no markers'
+            )
         if not -1 <= self.center - self.depth <= self.center + self.depth <= 1:
             raise ValueError('LFO output must remain within [-1, 1]')
         if any(m.position == 1 for m in self.markers):

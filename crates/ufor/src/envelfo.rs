@@ -354,6 +354,7 @@ pub enum Rate {
 pub struct Lfo {
     shape: Waveform,
     rate: Rate,
+    stopped_rate_hz: Option<Rational>,
     phase: Rational,
     duty_cycle: Rational,
     reset: Reset,
@@ -369,6 +370,9 @@ impl Lfo {
     }
     pub fn rate(&self) -> &Rate {
         &self.rate
+    }
+    pub fn stopped_rate_hz(&self) -> Option<Rational> {
+        self.stopped_rate_hz
     }
     pub fn phase(&self) -> Rational {
         self.phase
@@ -755,6 +759,7 @@ impl Generator {
             Body::Lfo(Lfo {
                 shape: Waveform::Sine,
                 rate,
+                stopped_rate_hz: None,
                 phase: Rational::new(0, 1)?,
                 duty_cycle: Rational::new(1, 2)?,
                 reset: Reset::Trigger,

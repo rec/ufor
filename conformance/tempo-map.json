@@ -12,6 +12,26 @@
   "elapsed_beat_times": ["0", "1/2", "1", "2", "11/3"],
   "quantized_beats": [["3/4", "1", "2"], ["13/4", "1/2", "17/2"]],
   "pending_beats": [["2", "3/4", "1"], ["3", "7/4", "2"], ["7/2", "7/4", "seek"], ["9", "3", "11/3"]],
+  "transport_lfo": {
+    "map": {
+      "points": [
+        {"at_seconds": "0", "beat": "5/4", "bpm": "120", "running": false},
+        {"at_seconds": "5/16", "beat": "5/4", "bpm": "120"},
+        {"at_seconds": "9/16", "beat": "7/4", "bpm": "120", "running": false},
+        {"at_seconds": "11/16", "beat": "8", "bpm": "75", "running": false},
+        {"at_seconds": "13/16", "beat": "8", "bpm": "60"},
+        {"at_seconds": "15/16", "beat": "1/4", "bpm": "60"}
+      ]
+    },
+    "running": [false, false, false, true, true, false, false, true, true, true],
+    "stopped_intervals": [["0", "1", "9/16"], ["1/8", "1", "7/16"], ["9/16", "13/16", "1/4"], ["5/16", "9/16", "0"], ["5/8", "3/4", "1/8"]],
+    "definition": {"kind": "lfo", "clock": "beats", "position_driver": "transport", "reset": "transport", "shape": "triangle", "rate": "1/2", "phase": "1/8", "stopped_rate_hz": "1 Hz"},
+    "sample_rate": 8,
+    "voices": [
+      {"onset_frame": 0, "values": [-0.5, 0, 0.5, -0.25, -0.75, 1, 0.5, -0.375, 0.125, 0.375]},
+      {"onset_frame": 1, "values": [-0.5, 0, -0.25, -0.75, 0.5, 1, -0.375, 0.125, 0.375]}
+    ]
+  },
   "overflow": {
     "map": {"points": [{"at_seconds": "0", "beat": "0", "bpm": "60"}]},
     "position": "9223372036854775807",

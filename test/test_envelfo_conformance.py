@@ -12,6 +12,7 @@ from pydantic import TypeAdapter
 from ufor import control, envelfo, envelfo_contract, modulation, modulation_contract
 from ufor.approach import ExponentialApproach
 from ufor.codec import parse_score, score_toml
+from ufor.lfo import Reset
 from ufor.samples import processing
 from ufor.samples.processing import SoundSettings
 from ufor.segments import IndefiniteSegment, Segment
@@ -26,6 +27,16 @@ SCORES = json.loads(
         Path(__file__).parents[1] / 'conformance/envelfo-scores-bindings.json'
     ).read_bytes()
 )
+
+
+def test_legacy_transport_lfo_omits_an_unset_stopped_rate() -> None:
+    lfo = envelfo.LFO(
+        clock=control.Clock.beats,
+        position_driver=envelfo.PositionDriver.transport,
+        reset=Reset.transport,
+        rate=Fraction(1, 4),
+    )
+    assert 'stopped_rate_hz' not in lfo.model_dump()
 
 
 def same(actual: object, expected: object) -> None:
