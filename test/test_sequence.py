@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from ufor.codec import parse_score, score_toml
+from ufor.codec import parse_score, score_json, score_toml
 from ufor.events import MidiEvent
 from ufor.number import MAX_INTEGER
 from ufor.sequence import EventSequence, SequenceScore
@@ -27,9 +27,16 @@ def test_toml_score_preserves_the_signed_integer_boundary() -> None:
     data = score.model_dump()
     data['body']['events'][-1]['ordinal'] = overflow
     wide = SequenceScore.model_validate(data)
-    assert SequenceScore.model_validate_json(wide.model_dump_json()) == wide
+    assert parse_score(score_json(wide), 'json') == wide
     with pytest.raises(ValueError, match='signed 64-bit range'):
         score_toml(wide)
+
+    data['body']['events'][-1]['ordinal'] = 2**64
+    oversized = SequenceScore.model_validate(data)
+    with pytest.raises(ValidationError, match='portable event ordinal'):
+        score_json(oversized)
+    with pytest.raises(ValidationError, match='portable event ordinal'):
+        parse_score(oversized.model_dump_json(), 'json')
 
 
 @pytest.mark.parametrize(

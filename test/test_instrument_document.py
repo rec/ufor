@@ -12,6 +12,7 @@ from ufor.codec import (
     migrate_score_v3,
     parse_score,
     parse_toml_document,
+    score_json,
     score_schema,
     score_toml,
 )
@@ -58,6 +59,7 @@ def test_version_three_assets_migrate_without_compatibility_fields(path: str) ->
 
     migrated = migrate_score_v3(previous)
     assert migrated == parse_score(score_toml(migrated))
+    assert migrated == parse_score(score_json(migrated), 'json')
     expected = type(migrated).model_validate(current, context={'portable': True})
     assert migrated == expected
     assert previous['version'] == 3

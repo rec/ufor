@@ -5,11 +5,11 @@ editable authoring values. Editing their contents does not run model validators;
 neither does Pydantic's `model_copy(update=...)`. A validated object can therefore
 become invalid after an edit. This behavior is intentional for authoring.
 
-Loading through the codec validates the document. `score_toml` revalidates the
-current contents before serialization. JSON model dumps alone serialize values;
-validate the result when loading it. TOML has no null array element, so a score
-containing a decoded OSC null argument is rejected by `score_toml` with a specific
-error. JSON preserves that positional argument without loss.
+Loading through `parse_score` validates the document. The default format is TOML.
+Use `parse_score(text, format='json')` for JSON. Both `score_toml` and
+`score_json` revalidate the current contents before serialization. `score_json`
+preserves decoded OSC null arguments and unsigned ordinals wider than TOML's
+signed integer range. `score_toml` reports an error for those values.
 
 Library normalization validates resolved scores. Composition revalidates and
 copies supplied score records, including their nested collections, into its own
@@ -135,7 +135,7 @@ lowercase object ID, and a portable blob path. Stream URLs are absolute and
 credential-free. Provider modules are dotted Python names, functions are Python
 identifiers, and arguments contain recursive finite JSON values only. Provider
 arguments are limited to 10000 values and 64 nesting levels. `parse_score`
-accepts at most 16777216 TOML characters, 100000 decoded values, and 64 decoded
+accepts at most 16777216 characters, 100000 decoded values, and 64 decoded
 nesting levels. Score writers enforce the same limits on their output.
 Portable TOML integer values must fit in signed 64-bit storage. Use JSON for
 fields that permit a wider integer, such as an unsigned event ordinal.

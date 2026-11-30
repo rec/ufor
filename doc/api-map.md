@@ -7,7 +7,7 @@ historical wire format, not the producer. safaz owns SFZ conversion.
 
 | Task | Defining modules and entry points |
 | --- | --- |
-| Read, write, migrate, or describe a score | `codec.parse_score`, `score_toml`, `migrate_score_v3`, `score_schema`; `score_types.ScoreValue` lists the supported kinds |
+| Read, write, migrate, or describe a score | `codec.parse_score`, `score_json`, `score_toml`, `migrate_score_v3`, `score_schema`; `score_types.ScoreValue` lists the supported kinds |
 | Describe asset acquisition | `assets.Asset`, `ContentIdentity`, and the six location models; `PythonProviderLocation.delivery` distinguishes complete buffers, borrowed callbacks, and client-owned pull buffers |
 | Reference and connect scores | `interface.ScoreReference`, `Part`, `InputSelection`, `OutputSelection`; port selections use `part` and `input` or `output` |
 | Resolve compositions | `composition.Composition`; `library` resolves selectors and presets; `library_files` supplies explicit local file access |

@@ -32,7 +32,7 @@ Ufor also defines fixture cues/patches, slideshow images and finite video clips,
 and broadcast programmes. Device output, video decoding, and playback belong to
 hosts. Control voltages remain a broader ambition.
 
-The Python library provides frozen Pydantic models, validation, TOML interchange,
+The Python library provides frozen Pydantic models, validation, JSON and TOML interchange,
 JSON Schema and reference calculations. An explicit library reader loads
 configured local files. Applications supply devices and audio rendering. The
 native [Rust library](doc/rust.md) reads and writes all 18 score kinds in JSON

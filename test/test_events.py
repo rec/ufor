@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from ufor.codec import parse_score, score_toml
+from ufor.codec import parse_score, score_json, score_toml
 from ufor.events import (
     EnvelfoChange,
     LFOChange,
@@ -41,7 +41,7 @@ def test_shared_mixed_event_sequence_preserves_capture_and_validates_extent() ->
     score = SequenceScore.model_validate(vectors['score'])
     assert score.tags == ['#test', '#sequence']
     assert (score.body.start, score.body.end, score.body.events[0].tick) == (-4, 10, -4)
-    assert SequenceScore.model_validate_json(score.model_dump_json()) == score
+    assert parse_score(score_json(score), 'json') == score
     with pytest.raises(ValueError, match='null array arguments'):
         score_toml(score)
     definition = vectors['score']

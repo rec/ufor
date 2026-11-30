@@ -1,6 +1,7 @@
 import json
 from fractions import Fraction
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -50,18 +51,27 @@ def test_pitch_expression_budgets_reject_expensive_input(expression: str) -> Non
         evaluate(expression)
 
 
+@pytest.mark.parametrize('format', ['json', 'toml'])
 def test_score_parser_rejects_oversized_input_before_parsing(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, format: Literal['json', 'toml']
 ) -> None:
     monkeypatch.setattr(codec, 'MAX_SCORE_CHARACTERS', 10)
     with pytest.raises(ValueError, match='score document exceeds'):
-        parse_score('x' * 11)
+        parse_score('x' * 11, format)
 
 
 def test_score_parser_rejects_deep_documents() -> None:
     nested = 'x = ' + '{a = ' * 65 + '1' + '}' * 65
     with pytest.raises(ValueError, match='deeply nested|64 levels'):
         parse_score(nested)
+    with pytest.raises(ValueError, match='64 levels'):
+        parse_score('[' * 65 + '0' + ']' * 65, 'json')
+
+
+@pytest.mark.parametrize('value', ['NaN', 'Infinity', '-Infinity', '1e400'])
+def test_score_json_parser_rejects_nonfinite_numbers(value: str) -> None:
+    with pytest.raises(ValueError, match='JSON numbers must be finite'):
+        parse_score('{"value":' + value + '}', 'json')
 
 
 def test_repeating_ratios_and_intervals_share_conformance_values() -> None:
