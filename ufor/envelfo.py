@@ -309,11 +309,10 @@ class LFO(EnveLFO):
             or self.scope != control.Scope.voice
             or not isinstance(self.rate, Fraction)
             or self.rate <= 0
-            or self.center != 0
             or self.markers
         ):
             raise ValueError(
-                'Stopped LFO rate requires a centered voice transport LFO '
+                'Stopped LFO rate requires a voice transport LFO '
                 'with a fixed positive beat rate and no markers'
             )
         if not -1 <= self.center - self.depth <= self.center + self.depth <= 1:

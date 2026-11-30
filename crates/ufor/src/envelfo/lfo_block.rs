@@ -182,7 +182,8 @@ pub fn sample_transport_exact(
         };
         let phase = wrapped_sum(lfo.phase(), shift)?;
         *sample = [
-            lfo.depth() * oscillator::shape_value(lfo.shape(), phase, lfo.duty_cycle())?,
+            lfo.center()
+                + lfo.depth() * oscillator::shape_value(lfo.shape(), phase, lfo.duty_cycle())?,
             1.0,
         ];
     }

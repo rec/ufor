@@ -9,6 +9,7 @@ use super::{
 };
 use crate::{
     assets::Asset,
+    effects::topology::Topology,
     envelfo::PreparationLimits,
     error::Error,
     events::EventKind,
@@ -231,6 +232,10 @@ pub struct SampleInstrumentScore {
     inventory: Inventory,
     #[serde(skip)]
     pan_law: PanLaw,
+    #[serde(skip)]
+    effect_buses: Vec<EffectBus>,
+    #[serde(skip)]
+    slot_effect_mixes: BTreeMap<Identifier, SlotEffectMix>,
 }
 
 /// Static route gains and slot-before-instrument equalizer coefficients.
@@ -238,6 +243,30 @@ pub struct SampleInstrumentScore {
 pub struct SlotMix {
     pub routes: Vec<Vec<f64>>,
     pub equalizer: Vec<BiquadCoefficients>,
+}
+
+/// A shared stereo graph receiving post-pan slot sends.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EffectBus {
+    pub name: Identifier,
+    pub input_channels: [String; 2],
+    pub graph: Value,
+    pub returns: Vec<ChannelRoute>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EffectSend {
+    pub bus: Identifier,
+    pub gain: f64,
+}
+
+/// Direct gain applies only to the dry path, after the sends are taken.
+#[derive(Clone, Debug)]
+pub struct SlotEffectMix {
+    pub direct_gain: f64,
+    pub sends: Vec<EffectSend>,
 }
 
 impl SampleInstrumentScore {
@@ -299,6 +328,14 @@ impl SampleInstrumentScore {
 
     pub fn inventory(&self) -> &Inventory {
         &self.inventory
+    }
+
+    pub fn effect_buses(&self) -> &[EffectBus] {
+        &self.effect_buses
+    }
+
+    pub fn slot_effect_mix(&self, slot: &Identifier) -> Option<&SlotEffectMix> {
+        self.slot_effect_mixes.get(slot)
     }
 
     /// Resolve static rendering values at the declared output sample rate.
@@ -485,12 +522,103 @@ impl SampleScoreWire<Box<RawValue>> {
             }
         }
         self.validate_spatial_routes(&body, &slots)?;
+        self.validate_effect_mixes(&body, limits)?;
+        let slot_effect_mixes = body
+            .slots
+            .into_iter()
+            .filter(|slot| slot.direct_gain != 1.0 || !slot.sends.is_empty())
+            .map(|slot| {
+                (
+                    slot.name,
+                    SlotEffectMix {
+                        direct_gain: slot.direct_gain,
+                        sends: slot.sends,
+                    },
+                )
+            })
+            .collect();
         Ok(SampleInstrumentScore {
             wire: self,
             slots: Arc::new(slots),
             inventory,
             pan_law: body.pan_law,
+            effect_buses: body.effect_buses,
+            slot_effect_mixes,
         })
+    }
+
+    fn validate_effect_mixes(
+        &self,
+        body: &ScoreBody,
+        limits: PreparationLimits,
+    ) -> Result<(), Error> {
+        let records = body
+            .effect_buses
+            .iter()
+            .map(|bus| 1 + bus.returns.len())
+            .sum::<usize>()
+            + body
+                .slots
+                .iter()
+                .map(|slot| slot.sends.len())
+                .sum::<usize>();
+        limits.check_records(records)?;
+        let channels = &self.outputs[0].stream.channels;
+        let mut names = BTreeSet::new();
+        for bus in &body.effect_buses {
+            if !names.insert(&bus.name) {
+                return Err(invalid("duplicate effect bus ID"));
+            }
+            if bus.input_channels[0] == bus.input_channels[1]
+                || bus
+                    .input_channels
+                    .iter()
+                    .any(|channel| !channels.contains(channel))
+            {
+                return Err(invalid(
+                    "effect bus needs two distinct declared input channels",
+                ));
+            }
+            let graph = Topology::decode_sampler_bus(bus.graph.clone(), limits, &self.name)?;
+            let mut routes = BTreeSet::new();
+            if bus.returns.is_empty() {
+                return Err(invalid("effect bus requires return routes"));
+            }
+            for route in &bus.returns {
+                if !route.gain.is_finite()
+                    || !channels.contains(&route.output)
+                    || !graph
+                        .output_channels()
+                        .iter()
+                        .any(|channel| channel.as_str() == route.input)
+                {
+                    return Err(invalid(
+                        "effect bus return requires valid channels and a finite gain",
+                    ));
+                }
+                if !routes.insert((&route.input, &route.output)) {
+                    return Err(invalid("duplicate effect bus return route"));
+                }
+            }
+        }
+        for slot in &body.slots {
+            if !slot.direct_gain.is_finite() || slot.direct_gain < 0.0 {
+                return Err(invalid("slot direct gain must be finite and nonnegative"));
+            }
+            let mut sends = BTreeSet::new();
+            for send in &slot.sends {
+                if !send.gain.is_finite() || send.gain < 0.0 {
+                    return Err(invalid("effect send gain must be finite and nonnegative"));
+                }
+                if !names.contains(&send.bus) {
+                    return Err(invalid("unknown effect bus"));
+                }
+                if !sends.insert(&send.bus) {
+                    return Err(invalid("duplicate slot effect send"));
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -578,6 +706,8 @@ struct ScoreBody {
     #[serde(default)]
     pan_law: PanLaw,
     slices: Vec<Slice>,
+    #[serde(default)]
+    effect_buses: Vec<EffectBus>,
     slots: Vec<SlotRoute>,
 }
 
@@ -610,6 +740,14 @@ struct SlotRoute {
     #[serde(flatten)]
     source: SlotSource,
     channels: Vec<ChannelRoute>,
+    #[serde(default = "unity_gain")]
+    direct_gain: f64,
+    #[serde(default)]
+    sends: Vec<EffectSend>,
+}
+
+fn unity_gain() -> f64 {
+    1.0
 }
 
 fn invalid(message: impl Into<String>) -> Error {

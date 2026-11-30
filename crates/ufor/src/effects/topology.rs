@@ -30,10 +30,39 @@ pub struct Topology {
 
 impl Topology {
     pub fn decode(value: Value, limits: PreparationLimits) -> Result<Self, Error> {
+        Self::decode_graph(value, limits, None)
+    }
+
+    pub(crate) fn decode_sampler_bus(
+        value: Value,
+        limits: PreparationLimits,
+        owner: &str,
+    ) -> Result<Self, Error> {
+        Self::decode_graph(value, limits, Some(owner))
+    }
+
+    fn decode_graph(
+        value: Value,
+        limits: PreparationLimits,
+        sampler_bus_owner: Option<&str>,
+    ) -> Result<Self, Error> {
         let records = crate::envelfo::preparation_records(&value, limits)?;
         let body: Body =
             serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
         body.validate_declarations(records, limits)?;
+        if let Some(owner) = sampler_bus_owner {
+            if body.scope != Scope::Instrument
+                || body.inputs.len() != 1
+                || body.inputs[0].channels.len() != 2
+            {
+                return Err(invalid(
+                    "Effect bus requires a stereo instrument graph with one input",
+                ));
+            }
+            if body.owner.as_ref().map(Identifier::as_str) != Some(owner) {
+                return Err(invalid("Effect bus graph must be owned by the sampler"));
+            }
+        }
         let modulation = match body.modulation {
             Some(value) => Modulation::decode(value, limits.max_records())
                 .map_err(|error| invalid(error.to_string()))?,
@@ -232,6 +261,9 @@ impl Topology {
             layouts.insert(name.clone(), processor_layout(&processors[name], &ports)?);
         }
         let output_channels = layouts[&output].clone();
+        if sampler_bus_owner.is_some() && output_channels.len() != 2 {
+            return Err(invalid("Effect bus requires a stereo graph output"));
+        }
         Ok(Self {
             processors,
             inputs: inputs.into_keys().collect(),

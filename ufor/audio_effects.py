@@ -9,7 +9,7 @@ from pydantic import Field, StrictBool, TypeAdapter, model_validator
 from reccy.configuration import units
 
 from . import control, envelfo, modulation
-from .assets import is_finite_audio_source
+from .assets import AudioAsset, is_finite_audio_source
 from .base import (
     FiniteScalar,
     Frame,
@@ -23,7 +23,6 @@ from .base import (
     unique,
 )
 from .oscillator import Waveform
-from .samples.instrument import AudioAsset
 from .samples.processing import (
     FilterResponse,
     FollowerBinding,

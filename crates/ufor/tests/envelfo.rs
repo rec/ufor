@@ -126,6 +126,17 @@ fn transport_lfo_follows_song_phase_and_accumulates_only_stopped_voice_time() {
                 .is_err()
         );
     }
+    let mut raw = data["definition"].clone();
+    raw["shape"] = Value::from("square");
+    raw["center"] = Value::from(0.5);
+    raw["depth"] = Value::from(0.5);
+    let pulse = codec::parse_generator(&raw.to_string(), Format::Json, limits).unwrap();
+    let whole = lfo_block::sample_transport_exact(&pulse, 0.into(), 0, 10, rate, &tempo).unwrap();
+    let expected = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+    assert_eq!(whole, expected.map(|v| [v, 1.0]));
+    let chunk = lfo_block::sample_transport_exact(&pulse, 0.into(), 4, 5, rate, &tempo).unwrap();
+    assert_eq!(chunk, whole[4..9]);
+
     let anchor = Anchor {
         at: 0.into(),
         coordinate: 0.into(),

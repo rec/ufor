@@ -4,6 +4,7 @@ use ufor::codec::{
     Format, parse_sample_inventory, parse_sample_score_inventory, parse_score, score_text,
 };
 use ufor::envelfo::PreparationLimits;
+use ufor::identifier::Identifier;
 use ufor::interface::ParameterValue;
 use ufor::score::Score;
 
@@ -196,6 +197,80 @@ fn versioned_sampler_score_round_trips_through_the_common_codec() {
         let value: Value = serde_json::from_str(&restored).unwrap();
         assert_eq!(value["assets"][0]["location"]["path"], "audio/glass.wav");
         assert_eq!(value["assets"][0]["content"]["byte_length"], 88244);
+    }
+}
+
+#[test]
+fn sampler_shared_effect_bus_round_trips_with_independent_direct_gain() {
+    let limits = PreparationLimits::default();
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/generated-sampler-sources.json"
+    ))
+    .unwrap();
+    let mut value = case["score"].clone();
+    let sine = Identifier::new("sine".into()).unwrap();
+    let file = Identifier::new("file".into()).unwrap();
+    let Score::Instrument(original) =
+        parse_score(&value.to_string(), Format::Json, limits).unwrap()
+    else {
+        panic!("expected a sampler");
+    };
+    assert!(original.effect_buses().is_empty());
+    assert!(original.slot_effect_mix(&sine).is_none());
+    assert!(original.slot_effect_mix(&file).is_none());
+
+    value["outputs"][0]["stream"]["channels"] = json!(["left", "right", "wet-left", "wet-right"]);
+    let bus: Value =
+        serde_json::from_str(include_str!("../../../conformance/sampler_effect_bus.json")).unwrap();
+    value["body"]["effect_buses"] = json!([bus]);
+    value["body"]["slots"][0]["direct_gain"] = json!(0.0);
+    value["body"]["slots"][0]["sends"] = json!([{"bus": "wet", "gain": 0.5}]);
+    value["body"]["slots"][1]["sends"] = json!([{"bus": "wet", "gain": 0.25}]);
+    let score = parse_score(&value.to_string(), Format::Json, limits).unwrap();
+    for format in [Format::Json, Format::Toml] {
+        let text = score_text(&score, format).unwrap();
+        let Score::Instrument(sampler) = parse_score(&text, format, limits).unwrap() else {
+            panic!("expected a sampler");
+        };
+        let buses = sampler.effect_buses();
+        assert_eq!(buses.len(), 1);
+        assert_eq!(buses[0].input_channels, ["left", "right"]);
+        assert_eq!(buses[0].returns[0].output, "wet-left");
+        let mix = sampler.slot_effect_mix(&sine).unwrap();
+        assert_eq!(mix.direct_gain, 0.0);
+        assert_eq!(mix.sends[0].gain, 0.5);
+        let mix = sampler.slot_effect_mix(&file).unwrap();
+        assert_eq!(mix.direct_gain, 1.0);
+        assert_eq!(mix.sends[0].gain, 0.25);
+    }
+    for (field, invalid, expected) in [
+        (
+            "/body/slots/0/sends/0/bus",
+            json!("missing"),
+            "unknown effect bus",
+        ),
+        (
+            "/body/effect_buses/0/returns/0/output",
+            json!("missing"),
+            "effect bus return requires valid channels",
+        ),
+        (
+            "/body/effect_buses/0/graph/owner",
+            json!("other-sampler"),
+            "graph must be owned by the sampler",
+        ),
+        (
+            "/body/slots/0/direct_gain",
+            json!(-1),
+            "direct gain must be finite and nonnegative",
+        ),
+    ] {
+        let mut document = value.clone();
+        *document.pointer_mut(field).unwrap() = invalid;
+        let error = parse_score(&document.to_string(), Format::Json, limits)
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains(expected), "{error}");
     }
 }
 

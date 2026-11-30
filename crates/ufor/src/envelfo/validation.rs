@@ -89,11 +89,10 @@ pub(super) fn generator(value: &mut Generator) -> Result<(), Error> {
                     || s.position_driver != PositionDriver::Transport
                     || s.scope != Scope::Voice
                     || !matches!(&v.rate, Rate::Literal(rate) if *rate > 0.into())
-                    || v.center != 0.0
                     || !v.markers.is_empty()
             }) {
                 return Err(invalid(
-                    "stopped LFO rate requires a centered voice transport LFO with a fixed positive beat rate and no markers",
+                    "stopped LFO rate requires a voice transport LFO with a fixed positive beat rate and no markers",
                 ));
             }
             finite(v.center)?;
