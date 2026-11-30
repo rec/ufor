@@ -350,3 +350,72 @@ fn shared_sound_settings_cases() {
         }
     }
 }
+
+#[test]
+fn route_depth_requires_a_bounded_sampler_generator_route() {
+    let cases: Value =
+        serde_json::from_str(include_str!("../../../conformance/sound-settings.json")).unwrap();
+    let settings = &cases["accepted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["id"] == "independent-sampler-route-depths")
+        .unwrap()["input"];
+    let limits = PreparationLimits::default();
+    let mut sampler: Value =
+        serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
+    let layer = sampler["body"]["settings"].as_object_mut().unwrap();
+    layer.extend(settings.as_object().unwrap().clone());
+    let controls = layer.get_mut("controls").unwrap().as_object_mut().unwrap();
+    controls.insert("pitch-cc".into(), json!({}));
+    controls.insert("volume-cc".into(), json!({}));
+    codec::parse_sample_slots(&sampler["body"].to_string(), Format::Json, limits).unwrap();
+
+    let synth: Value = serde_json::from_str(include_str!(
+        "../../../conformance/synth-voice-sources.json"
+    ))
+    .unwrap();
+    let mut voice = synth["template"].as_object().unwrap().clone();
+    voice.extend(synth["sources"][0].as_object().unwrap().clone());
+    voice.extend(settings.as_object().unwrap().clone());
+    let error = codec::parse_synth_voices(
+        &json!({"voices": [voice]}).to_string(),
+        Format::Json,
+        limits,
+    )
+    .err()
+    .unwrap();
+    assert!(
+        error
+            .to_string()
+            .contains("Route depth requires a sampler instrument")
+    );
+
+    for (pointer, value, message) in [
+        (
+            "/modulation/routes/2/points/1/amount",
+            json!(1.6),
+            "control range",
+        ),
+        (
+            "/modulation/routes/2/source",
+            json!("wobble"),
+            "additive control bindings",
+        ),
+        (
+            "/envelfos/wobble",
+            json!({"kind":"lfo","rate":4,"center":0.25,"depth":0.5}),
+            "centered voice LFO",
+        ),
+    ] {
+        let mut invalid = settings.clone();
+        *invalid.pointer_mut(pointer).unwrap() = value;
+        assert!(
+            parse(&invalid, 10000)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains(message)
+        );
+    }
+}

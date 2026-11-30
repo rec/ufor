@@ -23,7 +23,13 @@ from .oscillator import Oscillator
 from .samples import enums
 from .samples.controls import ControlDeclaration
 from .samples.playback import Mapping
-from .samples.processing import ChannelRoute, EventBinding, Processing, SoundSettings
+from .samples.processing import (
+    ChannelRoute,
+    EventBinding,
+    Processing,
+    SoundSettings,
+    route_depth_name,
+)
 from .samples.selection import Articulations, Choke, Sustain, VoicePolicy
 from .segments import Segment
 from .streams import AudioType
@@ -47,6 +53,10 @@ class VoiceTemplate(SoundSettings):
 
     @model_validator(mode='after')
     def voice_values(self) -> Self:
+        if any(
+            route_depth_name(p.target) is not None for p in self.modulation.parameters
+        ):
+            raise ValueError('Route depth requires a sampler instrument')
         unique(self.articulations, 'articulation reference')
         unique((c.group for c in self.chokes), 'choke target')
         if any(c.release_time_constant_seconds is not None for c in self.chokes):
