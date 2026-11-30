@@ -106,7 +106,8 @@ rank. Rows and columns address the expanded traversal, like weighted choice;
 entries retain source/layer identities. Nonnegative u32 integer weights express
 relative likelihood; explicit zero forbids an edge. A nonempty table is required.
 Rows may be empty or unequal in length. Missing rows/columns use `missing_weight`,
-a nonnegative u32 value defaulting to 1. An explicit seed is always required.
+a nonnegative u32 value defaulting to 1. An explicit signed 64-bit seed is
+always required.
 
 `start = "lowest"` emits rank zero initially without consuming a transition draw;
 `start = "random"` chooses uniformly with a seeded draw. When the previous entry

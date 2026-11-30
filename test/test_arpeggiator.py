@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from ufor.arpeggiator import (
+    Arpeggiator,
     ArpeggiatorScore,
     Ascending,
     Choice,
@@ -20,6 +21,7 @@ from ufor.arpeggiator import (
     Transition,
 )
 from ufor.codec import parse_score, score_toml
+from ufor.number import MAX_INTEGER, MIN_INTEGER
 
 
 def test_strum_and_independent_channels_round_trip() -> None:
@@ -749,3 +751,29 @@ def test_grammar_preparation_has_exact_round_and_length_limits() -> None:
     with pytest.raises(ValidationError):
         Grammar(axiom=['A'] * 4097, terminals={'A': 0})
     assert Grammar(axiom=['A'], terminals={'A': 0}, rounds=32).expand().indices == [0]
+
+
+@pytest.mark.parametrize('seed', [MIN_INTEGER, MAX_INTEGER])
+def test_arpeggiator_preserves_signed_seed_bounds(seed: int) -> None:
+    assert (
+        Arpeggiator.model_validate({'rhythm': {'kind': 'source'}, 'seed': seed}).seed
+        == seed
+    )
+
+
+@pytest.mark.parametrize('seed', [MIN_INTEGER - 1, MAX_INTEGER + 1])
+def test_arpeggiator_rejects_seeds_outside_the_portable_range(seed: int) -> None:
+    with pytest.raises(ValidationError, match='seed'):
+        Arpeggiator.model_validate({'rhythm': {'kind': 'source'}, 'seed': seed})
+
+
+@pytest.mark.parametrize('value', [True, float('inf')])
+def test_arpeggiator_requires_a_finite_numeric_bend_range(value: object) -> None:
+    with pytest.raises(ValidationError, match='bend_range'):
+        Arpeggiator.model_validate(
+            {
+                'rhythm': {'kind': 'source'},
+                'tuning': {'source': {}},
+                'bend_range': value,
+            }
+        )
