@@ -3,10 +3,7 @@
 use super::{
     playback::{Slice, SlotPlayback},
     processing::{BiquadCoefficients, Processing},
-    routing::{
-        ChannelRoute, PanLaw, SpatialTarget, check_layout, mono_pan_pair_start, pan_gains,
-        sampler_matrix,
-    },
+    routing::{ChannelRoute, PanLaw, SpatialTarget, check_layout, pan_gains, sampler_matrix},
     slots::{Kind, PreparedSlots},
     source::{PreparedSource, SlotSource},
 };
@@ -338,27 +335,33 @@ impl SampleInstrumentScore {
                     PreparedSource::File { asset, .. } => inputs[asset].as_slice(),
                     PreparedSource::Generated(_) => &mono,
                 };
+                let balance = common.stereo_balance() + processing.stereo_balance();
                 let mut routes = sampler_matrix(
                     source_channels,
                     outputs,
                     authored,
                     self.pan_law,
                     pan,
-                    common.stereo_balance() + processing.stereo_balance(),
+                    balance,
                 )?;
-                if outputs != &["left", "right"]
-                    && self
-                        .slots
-                        .spatial_targets(name)
-                        .any(|axis| axis == SpatialTarget::Pan)
-                {
-                    let start = mono_pan_pair_start(outputs, authored)
-                        .expect("prepared mono pan has a canonical pair");
-                    routes[0][start..start + 2].copy_from_slice(&pan_gains(
-                        pan,
-                        self.pan_law,
-                        false,
-                    )?);
+                if outputs != &["left", "right"] {
+                    if let Some(axis) = self.slots.spatial_targets(name).next() {
+                        let start = axis
+                            .pair_start(outputs, authored)
+                            .expect("prepared spatial target has a canonical pair");
+                        match axis {
+                            SpatialTarget::Pan => routes[0][start..start + 2]
+                                .copy_from_slice(&pan_gains(pan, self.pan_law, false)?),
+                            SpatialTarget::StereoBalance => {
+                                for (i, gain) in pan_gains(balance, self.pan_law, true)?
+                                    .into_iter()
+                                    .enumerate()
+                                {
+                                    routes[i][start + i] = gain;
+                                }
+                            }
+                        }
+                    }
                 }
                 Ok((name.clone(), SlotMix { routes, equalizer }))
             })

@@ -351,10 +351,21 @@ class ChannelRoute(Model):
 
 def mono_pan_pair_start(outputs: list[str], routes: list[ChannelRoute]) -> int | None:
     """Find the first output column of a canonical mono pan pair."""
+    return spatial_pair_start(outputs, routes, stereo=False)
+
+
+def spatial_pair_start(
+    outputs: list[str], routes: list[ChannelRoute], *, stereo: bool
+) -> int | None:
+    """Find the first column of a canonical mono pan or stereo balance pair."""
+    inputs = ('left', 'right') if stereo else ('mono', 'mono')
+    gain = 1.0 if stereo else sqrt(0.5)
     if (
         len(outputs) % 2
         or len(routes) != 2
-        or any(r.input != 'mono' or r.gain != sqrt(0.5) for r in routes)
+        or any(
+            r.input != i or r.gain != gain for i, r in zip(inputs, routes, strict=True)
+        )
     ):
         return None
     left, right = routes

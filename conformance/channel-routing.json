@@ -33,6 +33,23 @@
       ]
     ]
   },
+  "stereo_balance_pair": {
+    "outputs": ["main-left", "main-right", "aux-left", "aux-right"],
+    "routes": [
+      {"input": "left", "output": "aux-left", "gain": 1},
+      {"input": "right", "output": "aux-right", "gain": 1}
+    ],
+    "cases": [
+      {"common_pan": 0, "slot_pan": 1, "matrix": [[0, 0, 0, 0], [0, 0, 0, 1.4108635131604637]]},
+      {"common_pan": 0.25, "slot_pan": -0.25, "matrix": [[0, 0, 0.9976311574844398, 0], [0, 0, 0, 0.9976311574844398]]},
+      {"common_pan": 0, "slot_pan": 0, "matrix": [[0, 0, 1, 0], [0, 0, 0, 1]]}
+    ],
+    "rejected_routes": [
+      [{"input": "left", "output": "main-right", "gain": 1}, {"input": "right", "output": "aux-left", "gain": 1}],
+      [{"input": "right", "output": "aux-left", "gain": 1}, {"input": "left", "output": "aux-right", "gain": 1}],
+      [{"input": "left", "output": "aux-left", "gain": 0.5}, {"input": "right", "output": "aux-right", "gain": 1}]
+    ]
+  },
   "matrices": [
     {
       "inputs": ["mono"], "outputs": ["left", "right"],
