@@ -105,8 +105,10 @@ impl PreparedSlots {
             "voice pool",
         )?;
         let controls = &authored_settings.controls;
-        if let Some(name) = &authored_settings.key_pressure_control
-            && controls.get(name) != Some(&ControlDeclaration::default())
+        if authored_settings
+            .key_pressure_control
+            .as_ref()
+            .is_some_and(|name| controls.get(name) != Some(&ControlDeclaration::default()))
         {
             return Err(invalid(
                 "key pressure requires a unipolar control with zero default",
