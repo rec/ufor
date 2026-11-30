@@ -152,11 +152,10 @@ impl Fm {
                 ),
                 _ => return None,
             }
-        } else if let Some(name) = name.strip_prefix("edge-").filter(|_| field == "index") {
+        } else {
+            let name = name.strip_prefix("edge-").filter(|_| field == "index")?;
             let edge = self.edges.iter().find(|edge| edge.target_name() == name)?;
             (Unit::Radians, edge.index, TargetMinimum::Nonnegative)
-        } else {
-            return None;
         };
         Some(ResolvedTarget {
             unit,

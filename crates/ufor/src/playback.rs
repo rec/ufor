@@ -63,10 +63,10 @@ pub fn state_at(sequence: &EventSequence, tick: i64) -> Result<SequenceState, Er
 }
 
 /// Validate the selection and ownership, then prepare a lazy loop iterator.
-pub fn plan_playback<'a>(
-    sequence: &'a EventSequence,
+pub fn plan_playback(
+    sequence: &EventSequence,
     selection: SequenceSelection,
-) -> Result<PlaybackPlan<'a>, Error> {
+) -> Result<PlaybackPlan<'_>, Error> {
     let left = selection.interval.start();
     let right = selection.interval.end();
     if left < sequence.start() || right > sequence.end() {

@@ -357,7 +357,12 @@ fn absolute(path: &Path) -> Result<PathBuf, Error> {
 
 fn expand_home(path: &Path) -> Result<PathBuf, Error> {
     if let Some(rest) = path.to_str().and_then(|text| text.strip_prefix("~/")) {
-        return std::env::home_dir()
+        #[allow(
+            deprecated,
+            reason = "Rust 1.85 fixes the Windows lookup but keeps the deprecation"
+        )]
+        let home = std::env::home_dir();
+        return home
             .map(|home| home.join(rest))
             .ok_or_else(|| Error::Invalid("home directory could not be resolved".into()));
     }
