@@ -1,6 +1,7 @@
 import math
 from collections.abc import Iterable
 from fractions import Fraction
+from typing import overload
 
 type NoteNumber = int  # May be negative
 type PitchNumber = float | int | Fraction
@@ -54,6 +55,22 @@ def checked_negate(value: PitchNumber) -> Fraction | float:
     return Fraction(-numerator, denominator)
 
 
+def checked_add(left: Fraction, right: Fraction) -> Fraction:
+    return _checked_combine(left, right, subtract=False)
+
+
+def checked_subtract(left: Fraction, right: Fraction) -> Fraction:
+    return _checked_combine(left, right, subtract=True)
+
+
+@overload
+def checked_multiply(left: int | Fraction, right: int | Fraction) -> Fraction: ...
+
+
+@overload
+def checked_multiply(left: PitchNumber, right: PitchNumber) -> Fraction | float: ...
+
+
 def checked_multiply(left: PitchNumber, right: PitchNumber) -> Fraction | float:
     if isinstance(left, float) or isinstance(right, float):
         return _finite(as_float(left) * as_float(right))
@@ -65,6 +82,14 @@ def checked_multiply(left: PitchNumber, right: PitchNumber) -> Fraction | float:
         _unsigned_product(b // second, d // first),
         (a < 0) != (c < 0),
     )
+
+
+@overload
+def checked_divide(left: int | Fraction, right: int | Fraction) -> Fraction: ...
+
+
+@overload
+def checked_divide(left: PitchNumber, right: PitchNumber) -> Fraction | float: ...
 
 
 def checked_divide(left: PitchNumber, right: PitchNumber) -> Fraction | float:
@@ -190,6 +215,18 @@ def as_float(value: PitchNumber) -> float:
     if isinstance(value, Fraction):
         return float(value.numerator) / float(value.denominator)
     return float(value)
+
+
+def _checked_combine(left: Fraction, right: Fraction, *, subtract: bool) -> Fraction:
+    a, b = _parts(left)
+    c, d = _parts(right)
+    common = math.gcd(b, d)
+    # Match Rust's range checks before the final reduction.
+    first = bounded_integer(a * (d // common))
+    second = bounded_integer(c * (b // common))
+    numerator = bounded_integer(first - second if subtract else first + second)
+    reduction = math.gcd(numerator, common)
+    return checked_fraction(numerator // reduction, (b // common) * (d // reduction))
 
 
 def _parts(value: int | Fraction) -> tuple[int, int]:

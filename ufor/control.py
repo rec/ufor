@@ -5,9 +5,10 @@ from fractions import Fraction
 from math import ceil
 from typing import Annotated, Self
 
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import BeforeValidator, Field, field_validator, model_validator
 from reccy.configuration import units
 
+from . import number
 from .base import Model
 
 
@@ -64,6 +65,25 @@ class TempoPoint(Model):
     )
     running: bool = True
 
+    @field_validator('at_seconds', 'beat', 'bpm')
+    @classmethod
+    def bounded_coordinate(cls, value: Fraction) -> Fraction:
+        number.bounded_number(value)
+        return value
+
+    def _beat_at(self, seconds: Fraction) -> Fraction:
+        if not self.running:
+            return self.beat
+        return number.checked_add(
+            self.beat, self._elapsed(number.checked_subtract(seconds, self.at_seconds))
+        )
+
+    def _elapsed(self, seconds: Fraction) -> Fraction:
+        return number.checked_divide(number.checked_multiply(seconds, self.bpm), 60)
+
+    def _duration(self, beats: Fraction) -> Fraction:
+        return number.checked_divide(number.checked_multiply(beats, 60), self.bpm)
+
 
 class TransportSeekError(ValueError):
     """A queued musical target was invalidated by a host transport jump."""
@@ -84,6 +104,7 @@ class TempoMap(Model):
         return self
 
     def beat_at(self, seconds: Fraction) -> Fraction:
+        number.bounded_number(seconds)
         if seconds < 0:
             raise ValueError('clock time must be nonnegative')
         point = self.points[0]
@@ -91,12 +112,12 @@ class TempoMap(Model):
             if candidate.at_seconds > seconds:
                 break
             point = candidate
-        if not point.running:
-            return point.beat
-        return point.beat + (seconds - point.at_seconds) * point.bpm / 60
+        return point._beat_at(seconds)
 
     def elapsed_beats(self, start: Fraction, end: Fraction) -> Fraction:
         """Integrate running musical time without counting transport jumps."""
+        number.bounded_number(start)
+        number.bounded_number(end)
         if start < 0 or end < start:
             raise ValueError('clock interval must be ordered and nonnegative')
         elapsed = Fraction(0)
@@ -105,13 +126,16 @@ class TempoMap(Model):
             left = max(start, point.at_seconds)
             right = min(end, following.at_seconds) if following else end
             if point.running and right > left:
-                elapsed += (right - left) * point.bpm / 60
+                elapsed = number.checked_add(
+                    elapsed, point._elapsed(number.checked_subtract(right, left))
+                )
             if following is None or following.at_seconds >= end:
                 break
         return elapsed
 
     def time_for_elapsed_beat(self, beat: Fraction) -> Fraction | None:
         """Find the first host time reaching a local running-beat position."""
+        number.bounded_number(beat)
         if beat < 0:
             raise ValueError('elapsed beat must be nonnegative')
         elapsed = Fraction(0)
@@ -121,52 +145,56 @@ class TempoMap(Model):
                 return point.at_seconds
             if point.running:
                 duration = (
-                    following.at_seconds - point.at_seconds if following else None
+                    number.checked_subtract(following.at_seconds, point.at_seconds)
+                    if following
+                    else None
                 )
-                reached = (beat - elapsed) * 60 / point.bpm
+                reached = point._duration(number.checked_subtract(beat, elapsed))
                 if duration is None or reached <= duration:
-                    return point.at_seconds + reached
-                elapsed += duration * point.bpm / 60
+                    return number.checked_add(point.at_seconds, reached)
+                elapsed = number.checked_add(elapsed, point._elapsed(duration))
         return None
 
     def quantized_beat(self, seconds: Fraction, division: Fraction) -> Fraction:
         if division <= 0:
             raise ValueError('beat division must be positive')
         beat = self.beat_at(seconds)
-        return ceil(beat / division) * division
+        return number.checked_multiply(
+            ceil(number.checked_divide(beat, division)), division
+        )
 
     def time_for_beat(self, beat: Fraction, after: Fraction) -> Fraction | None:
         """Resolve a pending target beat, or cancel it at the first host seek."""
-        self.beat_at(after)
+        number.bounded_number(beat)
+        number.bounded_number(after)
+        if after < 0:
+            raise ValueError('clock time must be nonnegative')
         for index, point in enumerate(self.points):
             following = self.points[index + 1] if index + 1 < len(self.points) else None
             if following is not None and following.at_seconds <= after:
                 continue
             start = max(after, point.at_seconds)
-            current = (
-                point.beat + (start - point.at_seconds) * point.bpm / 60
-                if point.running
-                else point.beat
-            )
-            if beat < current:
+            if beat < point._beat_at(start):
                 raise ValueError('pending beat precedes the clock position')
-            if point.running:
-                reached = point.at_seconds + (beat - point.beat) * 60 / point.bpm
-                if reached >= start and (
-                    following is None or reached <= following.at_seconds
-                ):
-                    if following is None or reached < following.at_seconds:
-                        return reached
+            reached = (
+                number.checked_add(
+                    point.at_seconds,
+                    point._duration(number.checked_subtract(beat, point.beat)),
+                )
+                if point.running
+                else None
+            )
+            if (
+                reached is not None
+                and reached >= start
+                and (following is None or reached < following.at_seconds)
+            ):
+                return reached
             if following is None:
                 return None
-            boundary_beat = (
-                point.beat + (following.at_seconds - point.at_seconds) * point.bpm / 60
-                if point.running
-                else point.beat
-            )
-            if following.beat != boundary_beat:
+            if following.beat != point._beat_at(following.at_seconds):
                 raise TransportSeekError('pending beat cancelled by transport seek')
-            if point.running and reached == following.at_seconds:
+            if reached == following.at_seconds:
                 return reached
         return None
 
