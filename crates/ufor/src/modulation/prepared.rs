@@ -1,7 +1,7 @@
 //! Declared-order, indexed evaluation for repeated scalar observations.
 
 use super::{Modulation, Operation, SourceValue, invalid, map_value, math};
-use crate::{error::Error, quantity::finite};
+use crate::error::Error;
 use std::{borrow::Borrow, collections::BTreeMap};
 
 pub struct PreparedEvaluation<M> {
@@ -117,8 +117,7 @@ impl<M: Borrow<Modulation>> PreparedEvaluation<M> {
             if !(parameter.minimum..=parameter.maximum).contains(&base) {
                 return Err(invalid("base value outside domain"));
             }
-            let mut count = 0;
-            let mut product = 1.0;
+            let mut sum = math::Accumulation::new(partials);
             for &(route, source) in &self.routes[index] {
                 let route = &definition.routes[route];
                 let source = sources[source].ok_or_else(|| {
@@ -128,23 +127,12 @@ impl<M: Borrow<Modulation>> PreparedEvaluation<M> {
                     ))
                 })?;
                 let amount = map_value(route, source.value)?;
-                let neutral = if route.operation == Operation::Add {
-                    0.0
-                } else {
-                    1.0
-                };
-                let weighted =
-                    finite(neutral + finite(source.weight * finite(amount - neutral)?)?)?;
-                match route.operation {
-                    Operation::Add => math::add_partial(partials, &mut count, weighted)
-                        .map_err(|_| Error::ArithmeticRange)?,
-                    Operation::Multiply => {
-                        product = finite(product * weighted)?;
-                    }
-                }
+                let weighted = math::weighted_amount(route.operation, amount, source.weight)
+                    .map_err(|_| Error::ArithmeticRange)?;
+                sum.push(route.operation, weighted)
+                    .map_err(|_| Error::ArithmeticRange)?;
             }
-            let sum = math::sum_partials(&partials[..count]).map_err(|_| Error::ArithmeticRange)?;
-            let value = finite(finite(base + sum)? * product)?;
+            let value = sum.finish(base).map_err(|_| Error::ArithmeticRange)?;
             if !(parameter.minimum..=parameter.maximum).contains(&value) {
                 return Err(Error::Invalid(format!(
                     "modulated {}.{} is outside its domain",

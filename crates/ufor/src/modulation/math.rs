@@ -1,7 +1,7 @@
 //! Prepared scalar mappings and caller-owned accurate-sum storage.
 //!
 //! Construction may allocate. Evaluation and its fixed-size errors do not.
-use super::{Interpolation, Point};
+use super::{Interpolation, Operation, Point};
 use crate::error::Error;
 use std::fmt;
 
@@ -40,6 +40,52 @@ impl Mapping {
     pub fn value(&self, value: f64) -> Result<f64, CalculationError> {
         map_points(self.interpolation, &self.points, value)
     }
+}
+
+/// Combine one target's routed amounts in caller-supplied route order.
+pub struct Accumulation<'a> {
+    partials: &'a mut [f64],
+    count: usize,
+    product: f64,
+}
+
+impl<'a> Accumulation<'a> {
+    pub fn new(partials: &'a mut [f64]) -> Self {
+        Self {
+            partials,
+            count: 0,
+            product: 1.0,
+        }
+    }
+
+    /// Add a contribution after weighting, and after any host alignment delay.
+    pub fn push(&mut self, operation: Operation, weighted: f64) -> Result<(), CalculationError> {
+        match operation {
+            Operation::Add => add_partial(self.partials, &mut self.count, weighted),
+            Operation::Multiply => {
+                self.product = finite(self.product * weighted)?;
+                Ok(())
+            }
+        }
+    }
+
+    pub fn finish(self, base: f64) -> Result<f64, CalculationError> {
+        finite(finite(base + sum_partials(&self.partials[..self.count])?)? * self.product)
+    }
+}
+
+/// Blend a mapped amount with the operation's neutral value using a source
+/// weight already validated to be in `[0, 1]`.
+pub fn weighted_amount(
+    operation: Operation,
+    amount: f64,
+    weight: f64,
+) -> Result<f64, CalculationError> {
+    let neutral = match operation {
+        Operation::Add => 0.0,
+        Operation::Multiply => 1.0,
+    };
+    finite(neutral + finite(weight * finite(amount - neutral)?)?)
 }
 
 /// Add one finite contribution, reserving at most one partial per contribution.
