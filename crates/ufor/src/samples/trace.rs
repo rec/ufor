@@ -5,6 +5,7 @@ use super::playback::PlaybackMode;
 use super::routing::ChannelRoute;
 use super::selection::state::{SelectionSnapshot, SelectionState};
 use super::slots::PreparedSlots;
+use super::source::{GeneratedSource, PreparedSource};
 use super::variation::{DrawEvent, ResolvedVariation};
 use crate::control::schedule::{EventCoordinate, schedule_coordinates};
 use crate::error::Error;
@@ -67,9 +68,8 @@ pub enum Action<'a> {
         key: Option<i64>,
         velocity: f64,
         pitch_hz: Option<f64>,
-        slice: &'a Identifier,
-        start_frame: i64,
-        alignment_frames: i64,
+        #[serde(flatten)]
+        source: VoiceSource<'a>,
         channels: &'a [ChannelRoute],
         settings: &'a BTreeMap<&'static str, Box<RawValue>>,
         variation: ResolvedVariation,
@@ -116,6 +116,19 @@ pub enum Action<'a> {
     Diagnostic {
         code: &'static str,
         message: String,
+    },
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum VoiceSource<'a> {
+    File {
+        slice: &'a Identifier,
+        start_frame: i64,
+        alignment_frames: i64,
+    },
+    Generated {
+        source: GeneratedSource,
     },
 }
 
@@ -493,6 +506,21 @@ impl<'a> State<'a> {
                 .trigger_id
                 .and_then(|_| self.slots.take_id(name))
                 .unwrap_or(name);
+            let source = match &slot.source {
+                PreparedSource::File {
+                    slice,
+                    slice_start,
+                    alignment_frames,
+                    ..
+                } => VoiceSource::File {
+                    slice,
+                    start_frame: slice_start
+                        .checked_add(*alignment_frames)
+                        .ok_or(Error::ArithmeticRange)?,
+                    alignment_frames: *alignment_frames,
+                },
+                PreparedSource::Generated(source) => VoiceSource::Generated { source: *source },
+            };
             self.push(
                 event,
                 Action::VoiceStart {
@@ -503,12 +531,7 @@ impl<'a> State<'a> {
                     key: onset.key,
                     velocity,
                     pitch_hz: values.pitch_hz,
-                    slice: &slot.slice,
-                    start_frame: slot
-                        .slice_start
-                        .checked_add(slot.alignment_frames)
-                        .ok_or(Error::ArithmeticRange)?,
-                    alignment_frames: slot.alignment_frames,
+                    source,
                     channels: slot
                         .channels
                         .as_deref()

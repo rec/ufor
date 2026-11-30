@@ -7016,6 +7016,415 @@
       "title": "GapReason",
       "type": "string"
     },
+    "GeneratedSampleSlot": {
+      "additionalProperties": false,
+      "properties": {
+        "envelfos": {
+          "additionalProperties": {
+            "discriminator": {
+              "mapping": {
+                "envelope": "#/$defs/Envelope",
+                "lfo": "#/$defs/LFO",
+                "patch": "#/$defs/Patch",
+                "reference": "#/$defs/EnveLFOReference",
+                "sample_hold": "#/$defs/SampleHold",
+                "stages": "#/$defs/Stages"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/LFO"
+              },
+              {
+                "$ref": "#/$defs/Envelope"
+              },
+              {
+                "$ref": "#/$defs/Stages"
+              },
+              {
+                "$ref": "#/$defs/SampleHold"
+              },
+              {
+                "$ref": "#/$defs/Patch"
+              },
+              {
+                "$ref": "#/$defs/EnveLFOReference"
+              }
+            ]
+          },
+          "title": "Envelfos",
+          "type": "object"
+        },
+        "modulation": {
+          "$ref": "#/$defs/Modulation",
+          "default": {
+            "parameters": [],
+            "sources": [],
+            "routes": []
+          }
+        },
+        "bindings": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "control": "#/$defs/ufor__samples__processing__ControlBinding",
+                "envelfo": "#/$defs/GeneratorBinding",
+                "follower": "#/$defs/FollowerBinding",
+                "key": "#/$defs/EventBinding",
+                "velocity": "#/$defs/EventBinding"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/EventBinding"
+              },
+              {
+                "$ref": "#/$defs/ufor__samples__processing__ControlBinding"
+              },
+              {
+                "$ref": "#/$defs/GeneratorBinding"
+              },
+              {
+                "$ref": "#/$defs/FollowerBinding"
+              }
+            ]
+          },
+          "title": "Bindings",
+          "type": "array"
+        },
+        "event_connections": {
+          "items": {
+            "$ref": "#/$defs/EnvelfoEventConnection"
+          },
+          "title": "Event Connections",
+          "type": "array"
+        },
+        "processing": {
+          "$ref": "#/$defs/Processing",
+          "default": {
+            "volume_db": 0.0,
+            "invert_polarity": false,
+            "tuning_cents": 0.0,
+            "pan": 0.0,
+            "stereo_balance": 0.0,
+            "equalizer": [],
+            "filters": [],
+            "filter_order": "before_amplitude"
+          }
+        },
+        "envelope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Envelope"
+            },
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "mapping": {
+          "$ref": "#/$defs/Mapping"
+        },
+        "channels": {
+          "items": {
+            "$ref": "#/$defs/ChannelRoute"
+          },
+          "minItems": 1,
+          "title": "Channels",
+          "type": "array"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "tags": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "playback": {
+          "$ref": "#/$defs/SlotPlayback",
+          "default": {
+            "direction": null,
+            "mode": null,
+            "play_count": null,
+            "start_delay_seconds": "0 s",
+            "end_fade_seconds": 0.0
+          }
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "selection": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selection"
+        },
+        "sequence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SequencePosition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "random_range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RandomRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "key_pressure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeyPressureRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "take": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Take"
+        },
+        "microphone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Microphone"
+        },
+        "alignment_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Alignment Frames"
+        },
+        "choke_group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Choke Group"
+        },
+        "voice_pool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Voice Pool"
+        },
+        "chokes": {
+          "items": {
+            "$ref": "#/$defs/Choke"
+          },
+          "title": "Chokes",
+          "type": "array"
+        },
+        "crossfades": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "control": "#/$defs/ControlCrossfade",
+                "key": "#/$defs/KeyCrossfade",
+                "velocity": "#/$defs/KeyCrossfade"
+              },
+              "propertyName": "input"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/KeyCrossfade"
+              },
+              {
+                "$ref": "#/$defs/ControlCrossfade"
+              }
+            ]
+          },
+          "title": "Crossfades",
+          "type": "array"
+        },
+        "trigger": {
+          "$ref": "#/$defs/TriggerKind",
+          "default": "start"
+        },
+        "articulations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Articulations",
+          "type": "array"
+        },
+        "control_conditions": {
+          "items": {
+            "$ref": "#/$defs/ControlCondition"
+          },
+          "title": "Control Conditions",
+          "type": "array"
+        },
+        "key_conditions": {
+          "items": {
+            "$ref": "#/$defs/KeyCondition"
+          },
+          "title": "Key Conditions",
+          "type": "array"
+        },
+        "previous_key": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Key"
+        },
+        "control_trigger": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ControlTrigger"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "variation": {
+          "$ref": "#/$defs/Variation",
+          "default": {
+            "delay_seconds": 0.0,
+            "offset_frames": 0,
+            "pitch_cents": 0.0,
+            "gain_db": 0.0
+          }
+        },
+        "source": {
+          "discriminator": {
+            "mapping": {
+              "silence": "#/$defs/SilenceSource",
+              "sine": "#/$defs/SineSource"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SineSource"
+            },
+            {
+              "$ref": "#/$defs/SilenceSource"
+            }
+          ],
+          "title": "Source"
+        }
+      },
+      "required": [
+        "name",
+        "mapping",
+        "channels",
+        "source"
+      ],
+      "title": "GeneratedSampleSlot",
+      "type": "object"
+    },
     "GeneratorBinding": {
       "additionalProperties": false,
       "properties": {
@@ -13275,7 +13684,6 @@
           "items": {
             "$ref": "#/$defs/Slice"
           },
-          "minItems": 1,
           "title": "Slices",
           "type": "array"
         },
@@ -13305,7 +13713,14 @@
         },
         "slots": {
           "items": {
-            "$ref": "#/$defs/SampleSlot"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SampleSlot"
+              },
+              {
+                "$ref": "#/$defs/GeneratedSampleSlot"
+              }
+            ]
           },
           "minItems": 1,
           "title": "Slots",
@@ -13402,7 +13817,6 @@
           "items": {
             "$ref": "#/$defs/AudioAsset"
           },
-          "minItems": 1,
           "title": "Assets",
           "type": "array"
         },
@@ -13739,10 +14153,6 @@
           "title": "Name",
           "type": "string"
         },
-        "slice": {
-          "title": "Slice",
-          "type": "string"
-        },
         "mapping": {
           "$ref": "#/$defs/Mapping"
         },
@@ -14006,13 +14416,17 @@
             "pitch_cents": 0.0,
             "gain_db": 0.0
           }
+        },
+        "slice": {
+          "title": "Slice",
+          "type": "string"
         }
       },
       "required": [
         "name",
-        "slice",
         "mapping",
-        "channels"
+        "channels",
+        "slice"
       ],
       "title": "SampleSlot",
       "type": "object"
@@ -14612,6 +15026,41 @@
         }
       },
       "title": "Shuffle",
+      "type": "object"
+    },
+    "SilenceSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "silence",
+          "default": "silence",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "SilenceSource",
+      "type": "object"
+    },
+    "SineSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "sine",
+          "default": "sine",
+          "title": "Kind",
+          "type": "string"
+        },
+        "phase_cycles": {
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Phase Cycles",
+          "type": "number"
+        }
+      },
+      "required": [
+        "phase_cycles"
+      ],
+      "title": "SineSource",
       "type": "object"
     },
     "Slew": {

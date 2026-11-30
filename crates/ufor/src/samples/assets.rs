@@ -8,6 +8,7 @@ use super::{
         sampler_matrix,
     },
     slots::{Kind, PreparedSlots},
+    source::{PreparedSource, SlotSource},
 };
 use crate::{
     assets::Asset,
@@ -65,7 +66,9 @@ impl Inventory {
         if records > limits.max_records() {
             return Err(Error::Limit("sample inventory records"));
         }
-        if authored.assets.is_empty() || authored.slices.is_empty() {
+        if (authored.assets.is_empty() || authored.slices.is_empty())
+            && !slots.iter().any(|slot| slot.source.generated.is_some())
+        {
             return Err(invalid("Sample inventory requires assets and slices"));
         }
         check_layout(&authored.output.channels)?;
@@ -115,11 +118,16 @@ impl Inventory {
             }
             required.insert(slice.asset().as_str().to_owned(), extent);
         }
+        let mono = ["mono".to_owned()];
         for slot in slots {
-            let asset = slices
-                .get(&slot.slice)
-                .ok_or_else(|| invalid(format!("Unknown slice: {}", slot.slice.as_str())))?;
-            let (_, channels) = assets[asset];
+            let channels = if let Some(slice) = slot.source.file_slice()? {
+                let asset = slices
+                    .get(slice)
+                    .ok_or_else(|| invalid(format!("Unknown slice: {}", slice.as_str())))?;
+                assets[asset].1
+            } else {
+                &mono
+            };
             let mut routes = BTreeSet::new();
             if slot.channels.is_empty() {
                 return Err(invalid("sample slot requires channel routes"));
@@ -313,6 +321,7 @@ impl SampleInstrumentScore {
             .map(|asset| (asset.asset.name(), &asset.audio.channels))
             .collect();
         let outputs = &self.wire.outputs[0].stream.channels;
+        let mono = ["mono".to_owned()];
         self.slots
             .trace_slots
             .iter()
@@ -325,8 +334,12 @@ impl SampleInstrumentScore {
                     .as_deref()
                     .map_err(|error| invalid(error.clone()))?;
                 let pan = common.pan() + processing.pan();
+                let source_channels = match &slot.source {
+                    PreparedSource::File { asset, .. } => inputs[asset].as_slice(),
+                    PreparedSource::Generated(_) => &mono,
+                };
                 let mut routes = sampler_matrix(
-                    inputs[&slot.asset],
+                    source_channels,
                     outputs,
                     authored,
                     self.pan_law,
@@ -533,9 +546,14 @@ impl<Body> SampleScoreWire<Body> {
             .iter()
             .map(|slice| (slice.name(), slice.asset()))
             .collect();
+        let mono = ["mono".to_owned()];
         for slot in &body.slots {
+            let inputs = if let Some(slice) = slot.source.file_slice()? {
+                assets[slices[slice]].as_slice()
+            } else {
+                &mono
+            };
             for axis in slots.spatial_targets(&slot.name) {
-                let inputs = assets[slices[&slot.slice]];
                 axis.validate_routes(inputs, &self.outputs[0].stream.channels, &slot.channels)?;
             }
         }
@@ -586,7 +604,8 @@ fn static_equalizer(processing: &Processing, rate: f64) -> Result<Vec<BiquadCoef
 #[derive(Deserialize)]
 struct SlotRoute {
     name: Identifier,
-    slice: Identifier,
+    #[serde(flatten)]
+    source: SlotSource,
     channels: Vec<ChannelRoute>,
 }
 

@@ -190,7 +190,7 @@ serialized in the document so playback does not depend on a host-wide switch.
 | Body | `settings` defaults and optional voice policy, named `slices`, optional non-nested slot `groups`, nonempty `slots` |
 | Audio asset | Common ID, structured location, encoding, optional content identity, plus `audio` description with native timebase, frames, and channel names |
 | Slice | ID, asset ID, nonnegative `start_frame`, required exclusive `end_frame`, optional loop |
-| Slot | ID, slice ID, mapping, explicit channel routes, playback overrides, optional group, sound settings, selection/take/microphone/choke/articulation/crossfade declarations, trigger kind, metadata |
+| Slot | ID, either a slice ID or a generated source, mapping, explicit channel routes, playback overrides, optional group, sound settings, selection/take/microphone/choke/articulation/crossfade declarations, trigger kind, metadata |
 
 All references are checked without acquiring assets. Slices must be nonempty and
 contained in finite, seekable audio; loops remain in absolute native asset-frame
@@ -199,6 +199,24 @@ Python-buffer locations can satisfy that contract. Live URLs and Python callback
 or client-buffer streams cannot back sample slices even when they declare a
 finite frame count. The host checks policy, containment after symlink resolution,
 content hashes, actual decoding, and file availability.
+
+A generated slot declares `source = { kind = "sine", phase_cycles = 0.5 }`
+or `source = { kind = "silence" }` in place of `slice`. Both expose a
+single input named `mono`. The sine starts with the authored phase in
+cycles in `[0, 1)` and emits `sin(2π × phase)`. Its frequency is
+`mapping.reference_pitch_hz` times the same tracked or untracked ratio
+used by file sources, including variation and modulation. The reference
+pitch is required even when tracking is disabled. Silence supplies zero
+to the same per-voice processing and participates in voice admission,
+chokes, and note release.
+
+Generated slots use note-on triggers and their authored envelopes. Slot
+delay and variation in delay, pitch, or gain remain available. File
+direction, playback mode, repeat and sample-end overrides, alignment,
+and variation in source offset apply only to file slots. Instrument file
+playback defaults do not apply to generated slots. A generated-only score
+can declare empty `assets` and `slices` lists. A mixed score declares
+decoded assets for its file slices.
 
 This complete example uses synthetic asset metadata for illustration. Its zero
 hash is not a claim about an existing file. Real scores require measured

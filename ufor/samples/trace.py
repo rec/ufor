@@ -50,6 +50,7 @@ from .instrument import (
     ResolvedSlotSettings,
     SampleInstrument,
     SampleSlot,
+    Slot,
     resolve_slots,
 )
 from .processing import ChannelRoute, SoundSettings
@@ -61,18 +62,33 @@ from .selection import (
     choose,
     random_range_value,
 )
+from .source import GeneratedSource
 from .variation import ResolvedVariation, Variation, resolve
 
 
 class VoiceStart(LifecycleVoiceStart):
     velocity: float = Field(default=1, ge=0, le=1)
-    slice: Identifier
-    start_frame: Annotated[int, units.unit_validator('frame')]
-    alignment_frames: Annotated[int, units.unit_validator('frame')]
+    slice: Identifier | None = Field(default=None, exclude_if=lambda v: v is None)
+    start_frame: Annotated[int, units.unit_validator('frame')] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    alignment_frames: Annotated[int, units.unit_validator('frame')] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    source: GeneratedSource | None = Field(default=None, exclude_if=lambda v: v is None)
     channels: list[ChannelRoute]
     settings: SoundSettings
     parameters: list[ParameterValue] = Field(default_factory=list)
     variation: ResolvedVariation = ResolvedVariation()
+
+    @model_validator(mode='after')
+    def voice_source(self) -> Self:
+        coordinates = (self.slice, self.start_frame, self.alignment_frames)
+        if self.source is None and any(v is None for v in coordinates):
+            raise ValueError('File voice starts require slice and frame coordinates')
+        if self.source is not None and any(v is not None for v in coordinates):
+            raise ValueError('Generated voice starts do not use file coordinates')
+        return self
 
 
 Action = Annotated[
@@ -126,9 +142,7 @@ class EligibilityContext(TypedDict):
     key_pressure: NotRequired[float]
 
 
-def matching_slots(
-    slots: list[SampleSlot], context: EligibilityContext
-) -> list[SampleSlot]:
+def matching_slots(slots: list[Slot], context: EligibilityContext) -> list[Slot]:
     """Filter slots in declaration order against resolved event facts."""
     kind, key, velocity = context['trigger'], context['key'], context['velocity']
     control_event = context['control_event']
@@ -257,7 +271,9 @@ def prepare(
         sustain_definition, instrument.settings.controls[sustain_definition.control]
     )
     playback_modes = {
-        s.name: s.playback.mode or instrument.settings.playback.mode
+        s.name: (s.playback.mode or instrument.settings.playback.mode)
+        if isinstance(s, SampleSlot)
+        else enums.PlaybackMode.while_held
         for s in instrument.slots
     }
 
@@ -267,7 +283,7 @@ def prepare(
         key: int | None,
         velocity: float,
         event: PerformanceEvent,
-    ) -> list[SampleSlot]:
+    ) -> list[Slot]:
         nonlocal state
         active = (
             state.articulations.get(part, articulations.default)
@@ -346,7 +362,7 @@ def prepare(
         voices.remove(voice)
 
     def start_slots(
-        slots: list[SampleSlot],
+        slots: list[Slot],
         event: PerformanceEvent,
         part: Identifier,
         trigger_id: Identifier | None,
@@ -404,7 +420,7 @@ def prepare(
             voice_pitch, envelfo_key, _ = prepare_start(
                 seed, voice_id, voice_pitch, 0.0, False
             )
-            sample_slice = slices[slot.slice]
+            sample_slice = slices[slot.slice] if isinstance(slot, SampleSlot) else None
             resolved_variation = resolve_variation(
                 slot.variation,
                 seed,
@@ -429,9 +445,14 @@ def prepare(
                     key=key,
                     velocity=voice_velocity,
                     pitch_hz=voice_pitch,
-                    slice=slot.slice,
-                    start_frame=sample_slice.start_frame + slot.alignment_frames,
-                    alignment_frames=slot.alignment_frames,
+                    slice=sample_slice.name if sample_slice is not None else None,
+                    start_frame=sample_slice.start_frame + slot.alignment_frames
+                    if sample_slice is not None
+                    else None,
+                    alignment_frames=slot.alignment_frames
+                    if sample_slice is not None
+                    else None,
+                    source=None if isinstance(slot, SampleSlot) else slot.source,
                     channels=slot.channels,
                     settings=resolved_slots[slot.name].settings,
                     variation=resolved_variation,

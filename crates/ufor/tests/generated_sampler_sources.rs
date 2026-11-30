@@ -1,0 +1,129 @@
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use ufor::codec::{Format, parse_score, score_text};
+use ufor::envelfo::PreparationLimits;
+use ufor::events::PerformanceEvent;
+use ufor::identifier::Identifier;
+use ufor::samples::{
+    playback::PlaybackMode,
+    source::{GeneratedSource, PreparedSource},
+    trace,
+};
+use ufor::score::Score;
+
+#[test]
+fn mixed_sources_resolve_real_assets_and_emit_source_specific_traces() {
+    let case = case();
+    let limits = PreparationLimits::default();
+    let decoded = BTreeMap::from([("clip".into(), vec![48000, 1])]);
+    let document = parse_score(&case["score"].to_string(), Format::Json, limits).unwrap();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let Score::Instrument(score) = &document else {
+        panic!("expected a sampler");
+    };
+    let (rate, assets) = score.inventory().integer_rates(&decoded).unwrap();
+    assert_eq!(rate, 48000);
+    assert_eq!(assets, BTreeMap::from([("clip".into(), 48000)]));
+    let sine = Identifier::new("sine".into()).unwrap();
+    assert_eq!(
+        score.slots().source(&sine),
+        Some(&PreparedSource::Generated(GeneratedSource::Sine {
+            phase_cycles: 0.5,
+        })),
+    );
+    assert_eq!(
+        score.prepare_slot_mixes().unwrap()[&sine].routes,
+        [[1.0, 0.0]]
+    );
+    let sine_playback = score.slots().playback("sine").unwrap();
+    assert_eq!(sine_playback.delay_frames(0.into(), rate).unwrap(), 1);
+    assert_eq!(sine_playback.playback.mode, PlaybackMode::WhileHeld);
+    assert_eq!(
+        score.slots().playback("file").unwrap().playback.mode,
+        PlaybackMode::OneShot
+    );
+
+    let prepared = trace::prepare(score.slots(), &events, 0).unwrap();
+    let value = serde_json::to_value(prepared).unwrap();
+    let actions = value["actions"].as_array().unwrap();
+    let starts: Vec<Value> = actions
+        .iter()
+        .filter(|a| a["kind"] == "voice_start")
+        .map(|action| {
+            let mut action = action.as_object().unwrap().clone();
+            action.retain(|key, _| {
+                matches!(
+                    key.as_str(),
+                    "template"
+                        | "pitch_hz"
+                        | "slice"
+                        | "start_frame"
+                        | "alignment_frames"
+                        | "source"
+                )
+            });
+            Value::Object(action)
+        })
+        .collect();
+    assert_eq!(json!(starts), case["starts"]);
+    let retirements: Vec<_> = actions
+        .iter()
+        .filter(|a| a["kind"] == "voice_retirement")
+        .map(|a| json!([a["tick"], a["voice_id"], a["cause"], a["action"]]))
+        .collect();
+    assert_eq!(json!(retirements), case["retirements"]);
+    let toml = score_text(&document, Format::Toml).unwrap();
+    let restored = parse_score(&toml, Format::Toml, limits).unwrap();
+    let Score::Instrument(restored) = restored else {
+        panic!("expected a sampler");
+    };
+    assert_eq!(restored.slots().source(&sine), score.slots().source(&sine));
+}
+
+#[test]
+fn generated_only_score_can_prepare_without_files() {
+    let limits = PreparationLimits::default();
+    let mut source = case()["score"].clone();
+    source["assets"] = json!([]);
+    source["body"]["slices"] = json!([]);
+    source["body"]["slots"].as_array_mut().unwrap().remove(1);
+    let document = parse_score(&source.to_string(), Format::Json, limits).unwrap();
+    let toml = score_text(&document, Format::Toml).unwrap();
+    let restored = parse_score(&toml, Format::Toml, limits).unwrap();
+    let Score::Instrument(score) = restored else {
+        panic!("expected a sampler");
+    };
+    assert_eq!(
+        score.inventory().integer_rates(&BTreeMap::new()).unwrap(),
+        (48000, BTreeMap::new())
+    );
+    assert_eq!(score.prepare_slot_mixes().unwrap().len(), 2);
+}
+
+#[test]
+fn invalid_generated_source_declarations_fail_score_validation() {
+    let case = case();
+    for invalid in case["invalid_slots"].as_array().unwrap() {
+        let mut score = case["score"].clone();
+        score["body"]["slots"][0]
+            .as_object_mut()
+            .unwrap()
+            .extend(invalid.as_object().unwrap().clone());
+        assert!(
+            parse_score(
+                &score.to_string(),
+                Format::Json,
+                PreparationLimits::default()
+            )
+            .is_err(),
+            "accepted {invalid}"
+        );
+    }
+}
+
+fn case() -> Value {
+    serde_json::from_str(include_str!(
+        "../../../conformance/generated-sampler-sources.json"
+    ))
+    .unwrap()
+}

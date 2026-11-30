@@ -47,9 +47,10 @@ complete smoothed control trajectories, sustain state, and renderer completion s
 Seeking currently requires replay from the beginning; no snapshot-resume API is
 provided. SelectionState alone remains serializable and usable by `choose`.
 
-`voice_start` records a stable voice ID, part and optional trigger ID, chosen slot and
-slice, resolved native start and alignment frames, channel routes, and effective
-slot/group sound settings. Instrument-level settings, mapping, playback, loops,
+`voice_start` records a stable voice ID, part and optional trigger ID, chosen slot,
+channel routes, and effective slot/group sound settings. A file voice has a slice,
+native start frame, and alignment frames. A generated voice has a `source` declaration
+and omits those file fields. Instrument-level settings, mapping, playback, loops,
 and crossfades remain in the original definition. The current preparer does not
 evaluate modulation into `parameters`; consumers must not interpret its empty
 list as a resolved set of controls. Synth actions serialize the full `SynthVoice`

@@ -14,5 +14,6 @@ pub mod regions;
 pub mod routing;
 pub mod selection;
 pub mod slots;
+pub mod source;
 pub mod trace;
 pub mod variation;
