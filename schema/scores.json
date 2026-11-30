@@ -6202,12 +6202,66 @@
           ],
           "default": null,
           "title": "Repeat Count"
+        },
+        "stage_controls": {
+          "items": {
+            "$ref": "#/$defs/EnvelopeStageControls"
+          },
+          "title": "Stage Controls",
+          "type": "array"
         }
       },
       "required": [
         "segments"
       ],
       "title": "Envelope",
+      "type": "object"
+    },
+    "EnvelopeStageControls": {
+      "additionalProperties": false,
+      "description": "Signed additions from normalized part controls, sampled at stage entry.",
+      "properties": {
+        "phase": {
+          "enum": [
+            "on",
+            "release"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "segment_index": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Segment Index",
+          "type": "integer"
+        },
+        "duration_depths": {
+          "additionalProperties": {
+            "format": "fraction",
+            "type": "string"
+          },
+          "propertyNames": {
+            "maxLength": 4096
+          },
+          "title": "Duration Depths",
+          "type": "object"
+        },
+        "target_depths": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "propertyNames": {
+            "maxLength": 4096
+          },
+          "title": "Target Depths",
+          "type": "object"
+        }
+      },
+      "required": [
+        "phase",
+        "segment_index"
+      ],
+      "title": "EnvelopeStageControls",
       "type": "object"
     },
     "EqualizerBand": {

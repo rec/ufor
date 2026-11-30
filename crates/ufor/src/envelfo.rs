@@ -424,6 +424,22 @@ impl Lfo {
         &self.markers
     }
 }
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnvelopePhase {
+    On,
+    Release,
+}
+
+/// Signed additions from normalized part controls, sampled at stage entry.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EnvelopeStageControls {
+    pub phase: EnvelopePhase,
+    pub segment_index: usize,
+    pub duration_depths: BTreeMap<Identifier, Rational>,
+    pub target_depths: BTreeMap<Identifier, f64>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Envelope {
     initial: Initial,
@@ -438,6 +454,7 @@ pub struct Envelope {
     loop_start: Option<Identifier>,
     loop_end: Option<Identifier>,
     repeat_count: Option<i64>,
+    stage_controls: Vec<EnvelopeStageControls>,
 }
 impl Envelope {
     pub fn initial(&self) -> &Initial {
@@ -475,6 +492,9 @@ impl Envelope {
     }
     pub fn repeat_count(&self) -> Option<i64> {
         self.repeat_count
+    }
+    pub fn stage_controls(&self) -> &[EnvelopeStageControls] {
+        &self.stage_controls
     }
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -1112,8 +1132,8 @@ pub fn preparation_records(value: &Value, limits: PreparationLimits) -> Result<u
                 }
                 "segments" | "release" | "markers" | "stages" | "transitions" | "events"
                 | "event_connections" | "bindings" | "sources" | "routes" | "points"
-                | "progress_table" | "parameters" | "equalizer" | "filters" | "operators"
-                | "edges" | "processors" | "kernels" | "connections"
+                | "progress_table" | "stage_controls" | "parameters" | "equalizer" | "filters"
+                | "operators" | "edges" | "processors" | "kernels" | "connections"
                     if child.is_array() =>
                 {
                     count = count
@@ -1127,7 +1147,9 @@ pub fn preparation_records(value: &Value, limits: PreparationLimits) -> Result<u
                         .checked_add(child.as_array().map_or(0, Vec::len))
                         .ok_or(Error::ArithmeticRange)?;
                 }
-                "outputs" | "event_outputs" if child.is_object() => {
+                "outputs" | "event_outputs" | "duration_depths" | "target_depths"
+                    if child.is_object() =>
+                {
                     count = count
                         .checked_add(child.as_object().map_or(0, |v| v.len()))
                         .ok_or(Error::ArithmeticRange)?;

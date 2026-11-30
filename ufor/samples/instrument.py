@@ -469,9 +469,11 @@ class SampleInstrument(Model):
         microphone_sets: dict[tuple[str, enums.TriggerKind], set[str]] = {}
         linked_takes: dict[tuple[str, enums.TriggerKind, str], list[str]] = {}
         take_modes: dict[tuple[str, enums.TriggerKind], set[bool]] = {}
-        self.settings.validate_controls(self.settings.controls)
+        self.settings.validate_controls(
+            self.settings.controls, allow_stage_controls=True
+        )
         for group in self.groups:
-            group.validate_controls(self.settings.controls)
+            group.validate_controls(self.settings.controls, allow_stage_controls=True)
             if group.selection is not None and group.selection not in selections:
                 raise ValueError(
                     f'Slot group {group.name}: unknown selection {group.selection}'
@@ -487,9 +489,14 @@ class SampleInstrument(Model):
                 )
             group = slot_groups.get(slot.group) if slot.group is not None else None
             effective = effective_settings(slot, group)
+            envelope = effective.envelope or self.settings.envelope
+            if envelope.stage_controls and slot.trigger != enums.TriggerKind.start:
+                raise ValueError(
+                    'Stage-controlled amplitude requires a note-on sampler slot'
+                )
             end_hold = slot.playback.end_hold_release_time_constant_seconds is not None
             if end_hold or slot.choke_group in timed_choke_groups:
-                release = (effective.envelope or self.settings.envelope).release
+                release = envelope.release
                 if not release or not isinstance(release[0], ExponentialApproach):
                     reason = 'Held sample end' if end_hold else 'Choke release override'
                     raise ValueError(
@@ -497,7 +504,9 @@ class SampleInstrument(Model):
                     )
             if maximum is not None:
                 _check_layer_records(effective, maximum)
-            effective.validate_controls(self.settings.controls)
+            effective.validate_controls(
+                self.settings.controls, allow_stage_controls=True
+            )
             if (
                 effective.processing.filters
                 and self.settings.processing.filters

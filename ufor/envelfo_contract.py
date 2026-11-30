@@ -212,11 +212,12 @@ SEQUENCE_RECORDS = (
     'routes',
     'points',
     'progress_table',
+    'stage_controls',
     'parameters',
     'equalizer',
     'filters',
 )
 REFERENCE_LISTS = ('inputs', 'from', 'from_stages')
-REFERENCE_MAPS = ('outputs', 'event_outputs')
+REFERENCE_MAPS = ('outputs', 'event_outputs', 'duration_depths', 'target_depths')
 SOUND_CHILD_RECORDS = ('processing', 'envelope', 'tolerance', 'modulation')
 CHILD_RECORDS = ('body', 'envelfo', *SOUND_CHILD_RECORDS)

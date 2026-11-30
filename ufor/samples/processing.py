@@ -793,6 +793,18 @@ class SoundSettings(ModulationSettings):
             or self.envelope.polarity != control.Polarity.unipolar
         ):
             raise ValueError('Amplitude envelope must be unipolar and voice scoped')
+        if any(
+            isinstance(v, Envelope) and v.stage_controls for v in self.envelfos.values()
+        ):
+            raise ValueError('Stage controls require a sampler amplitude envelope')
+        if (
+            self.envelope is not None
+            and self.envelope.stage_controls
+            and any(p.target.name == 'envelope' for p in self.modulation.parameters)
+        ):
+            raise ValueError(
+                'Stage controls cannot use latched envelope duration modulation'
+            )
         for parameter in self.modulation.parameters:
             target = parameter.target
             if target.is_lfo_parameter():
@@ -853,7 +865,12 @@ class SoundSettings(ModulationSettings):
         """Resolve processing targets with source-specific extension support."""
         return parameter_definition(self, target)
 
-    def validate_controls(self, controls: dict[str, ControlDeclaration]) -> None:
+    def validate_controls(
+        self,
+        controls: dict[str, ControlDeclaration],
+        *,
+        allow_stage_controls: bool = False,
+    ) -> None:
         sources = {s.name: s for s in self.modulation.sources}
         for binding in self.bindings:
             if isinstance(binding, ControlBinding):
@@ -862,6 +879,19 @@ class SoundSettings(ModulationSettings):
                 _validate_control_source(
                     sources[binding.name], controls[binding.control]
                 )
+        if self.envelope is None or not self.envelope.stage_controls:
+            return
+        if not allow_stage_controls:
+            raise ValueError('Stage controls require a sampler amplitude envelope')
+        for stage in self.envelope.stage_controls:
+            for name in sorted(
+                stage.duration_depths.keys() | stage.target_depths.keys()
+            ):
+                declaration = controls.get(name)
+                if declaration is None:
+                    raise ValueError(f'Unknown envelope stage control: {name}')
+                if declaration.polarity != control.Polarity.unipolar:
+                    raise ValueError(f'Envelope stage control must be unipolar: {name}')
 
     def resolve_target(
         self, target: Target

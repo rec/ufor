@@ -118,7 +118,7 @@ pub(super) fn generator(value: &mut Generator) -> Result<(), Error> {
                 return Err(invalid("LFO marker must be less than one"));
             }
         }
-        Body::Envelope(v) => envelope(v, s.clock)?,
+        Body::Envelope(v) => envelope(v, s)?,
         Body::SampleHold(v) => {
             finite(v.minimum)?;
             finite(v.maximum)?;
@@ -169,7 +169,8 @@ fn inherited(child: &Generator, parent: &Settings) -> Result<(), Error> {
     }
     Ok(())
 }
-fn envelope(v: &Envelope, clock: Clock) -> Result<(), Error> {
+fn envelope(v: &Envelope, settings: &Settings) -> Result<(), Error> {
+    let clock = settings.clock;
     if v.segments.is_empty() {
         return Err(invalid("envelope requires segments"));
     }
@@ -232,6 +233,86 @@ fn envelope(v: &Envelope, clock: Clock) -> Result<(), Error> {
             .position;
         if a >= b || v.markers.iter().any(|m| m.position > b) {
             return Err(invalid("invalid loop marker order"));
+        }
+    }
+    if !v.stage_controls.is_empty() {
+        envelope_stage_controls(v, settings)?;
+    }
+    Ok(())
+}
+
+fn envelope_stage_controls(value: &Envelope, settings: &Settings) -> Result<(), Error> {
+    if settings.scope != Scope::Voice
+        || settings.clock != Clock::Seconds
+        || value.polarity != Polarity::Unipolar
+        || value.start != Start::Activation
+        || !matches!(value.initial, Initial::Number(_))
+        || !value.hold
+        || value.playback != PlaybackMode::Once
+        || !value.markers.is_empty()
+        || value.release.is_empty()
+        || value
+            .segments
+            .iter()
+            .chain(&value.release)
+            .any(|part| !matches!(part, EnvelopeSegment::Definite(v) if matches!(v.to, Endpoint::Number(_))))
+    {
+        return Err(invalid(
+            "Stage controls require a finite, held, unipolar voice envelope on the seconds clock with explicit release",
+        ));
+    }
+    if !matches!(value.release.last(), Some(EnvelopeSegment::Definite(part)) if part.to.value() == 0.0)
+    {
+        return Err(invalid(
+            "Stage-controlled envelope release must end at zero",
+        ));
+    }
+    let mut addressed = BTreeSet::new();
+    for depths in &value.stage_controls {
+        if !addressed.insert((depths.phase, depths.segment_index)) {
+            return Err(invalid("Duplicate stage controls"));
+        }
+        if depths.duration_depths.is_empty() && depths.target_depths.is_empty() {
+            return Err(invalid("Stage controls require at least one control depth"));
+        }
+        let parts = match depths.phase {
+            EnvelopePhase::On => &value.segments,
+            EnvelopePhase::Release => &value.release,
+        };
+        let Some(EnvelopeSegment::Definite(part)) = parts.get(depths.segment_index) else {
+            return Err(invalid("Stage control segment index is out of range"));
+        };
+        let (mut low_time, mut high_time) = (part.duration, part.duration);
+        for &depth in depths.duration_depths.values() {
+            if depth < 0.into() {
+                low_time = low_time.checked_add(depth)?;
+            } else {
+                high_time = high_time.checked_add(depth)?;
+            }
+        }
+        if low_time < 0.into() {
+            return Err(invalid("Stage controls can produce a negative duration"));
+        }
+        let (mut low_level, mut high_level) = (part.to.value(), part.to.value());
+        for &depth in depths.target_depths.values() {
+            if finite(depth)? < 0.0 {
+                low_level += depth;
+            } else {
+                high_level += depth;
+            }
+        }
+        if !(0.0 <= low_level && low_level <= high_level && high_level <= 1.0) {
+            return Err(invalid(
+                "Stage controls can produce a target outside [0, 1]",
+            ));
+        }
+        if depths.phase == EnvelopePhase::Release
+            && depths.segment_index == parts.len() - 1
+            && (low_level != 0.0 || high_level != 0.0)
+        {
+            return Err(invalid(
+                "Stage-controlled envelope release must end at zero",
+            ));
         }
     }
     Ok(())

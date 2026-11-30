@@ -413,6 +413,22 @@ false` explicitly disables it, and a name selects that set. An explicit null
 amplitude envelope overrides the group and falls back to the instrument envelope;
 its TOML spelling is `envelope = false`. JSON and Python also accept that spelling.
 
+For a note-on sampler amplitude envelope, `stage_controls` can add to a
+finite segment's duration and target at entry. Each record selects the
+`on` or `release` phase and a zero-based `segment_index` within that phase.
+`duration_depths` maps declared controls to signed exact seconds and
+`target_depths` maps them to signed level differences. The host samples the
+voice part's retained control values at entry and adds each depth multiplied by
+its value to the corresponding authored segment field. These controls are
+unipolar and use their declared default before a part change. Values captured
+for one segment stay fixed until that segment ends.
+
+The envelope uses finite seconds-clock stages, a held sustain, and an explicit
+release ending at zero. Every combination of declared control values must keep
+the duration nonnegative and the target within [0, 1]. A controlled envelope
+may include sampled progress curves. Latched key or velocity duration modulation,
+looping envelopes, and named generators have separate stage semantics.
+
 Linked microphone captures use `selection`, `take`, and `microphone` on each
 slot. A selection chooses one take ID, then activates every eligible slot with
 that ID, so close, room, and ambient captures remain synchronized. Every linked

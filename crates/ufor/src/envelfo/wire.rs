@@ -147,6 +147,58 @@ fn initial() -> InitialWire {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(super) struct StageControlsWire {
+    phase: EnvelopePhase,
+    segment_index: usize,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    duration_depths: BTreeMap<Identifier, Exact>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    target_depths: BTreeMap<Identifier, f64>,
+}
+
+impl StageControlsWire {
+    fn prepare(self) -> Result<EnvelopeStageControls, Error> {
+        let duration_depths = self
+            .duration_depths
+            .into_iter()
+            .map(|(name, depth)| {
+                let value = match depth {
+                    Exact::Integer(n) => Rational::from(n),
+                    Exact::Text(text) => {
+                        let (value, unit) = quantity::duration(&text)?;
+                        if unit != "seconds" {
+                            return Err(invalid("Stage control duration depths must use seconds"));
+                        }
+                        value
+                    }
+                };
+                Ok((name, value))
+            })
+            .collect::<Result<_, Error>>()?;
+        Ok(EnvelopeStageControls {
+            phase: self.phase,
+            segment_index: self.segment_index,
+            duration_depths,
+            target_depths: self.target_depths,
+        })
+    }
+
+    fn from_prepared(value: &EnvelopeStageControls) -> Self {
+        Self {
+            phase: value.phase,
+            segment_index: value.segment_index,
+            duration_depths: value
+                .duration_depths
+                .iter()
+                .map(|(name, depth)| (name.clone(), Exact::Text(format!("{depth} s"))))
+                .collect(),
+            target_depths: value.target_depths.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct SegmentWire {
     duration: Exact,
     to: Endpoint,
@@ -393,6 +445,8 @@ pub(super) enum Raw {
         loop_end: Option<Identifier>,
         #[serde(default)]
         repeat_count: Option<i64>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        stage_controls: Vec<StageControlsWire>,
     },
     Stages {
         #[serde(default, skip_serializing_if = "Authored::absent")]
@@ -585,7 +639,13 @@ impl Raw {
                 loop_start,
                 loop_end,
                 repeat_count,
+                stage_controls,
             } => {
+                if parent.is_some() && !stage_controls.is_empty() {
+                    return Err(invalid(
+                        "Stage controls require a sampler amplitude envelope",
+                    ));
+                }
                 let initial = match initial {
                     InitialWire::Number(v) => Initial::Number(v),
                     InitialWire::Current(v) if v == "current" => Initial::Current,
@@ -615,6 +675,10 @@ impl Raw {
                         loop_start,
                         loop_end,
                         repeat_count,
+                        stage_controls: stage_controls
+                            .into_iter()
+                            .map(StageControlsWire::prepare)
+                            .collect::<Result<_, _>>()?,
                     }),
                 )
             }
@@ -967,6 +1031,11 @@ pub(super) fn definition(value: &Generator, inherited: bool) -> Raw {
             loop_start: v.loop_start.clone(),
             loop_end: v.loop_end.clone(),
             repeat_count: v.repeat_count,
+            stage_controls: v
+                .stage_controls
+                .iter()
+                .map(StageControlsWire::from_prepared)
+                .collect(),
         },
         Body::SampleHold(v) => Raw::SampleHold {
             scope,

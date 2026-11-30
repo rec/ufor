@@ -20,7 +20,7 @@ from pydantic import (
 )
 from reccy.configuration import units
 
-from . import control, envelfo_contract, modulation_contract
+from . import control, envelfo_contract, modulation_contract, number
 from .approach import ExponentialApproach
 from .base import FiniteScalar, Identifier, Model, UnitInterval, UnitScalar, unique
 from .envelope import Retrigger
@@ -29,7 +29,7 @@ from .lfo import Reset
 from .modulation import Unit, unit_fields, unit_number
 from .oscillator import Waveform
 from .score import Score
-from .segments import IndefiniteSegment, Segment
+from .segments import DurationUnit, IndefiniteSegment, Segment
 
 
 class ParameterReference(envelfo_contract.Definition):
@@ -323,6 +323,45 @@ class LFO(EnveLFO):
         return self
 
 
+class EnvelopeStageControls(envelfo_contract.Definition):
+    """Signed additions from normalized part controls, sampled at stage entry."""
+
+    phase: Literal['on', 'release']
+    segment_index: int = Field(strict=True, ge=0, le=number.MAX_INTEGER)
+    duration_depths: dict[modulation_contract.Identifier, Fraction] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
+    target_depths: dict[modulation_contract.Identifier, FiniteScalar] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
+
+    @field_validator('duration_depths', mode='before')
+    @classmethod
+    def exact_seconds(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        result = {}
+        for name, depth in value.items():
+            if isinstance(depth, Fraction):
+                result[name] = number.checked_fraction(*depth.as_integer_ratio())
+            else:
+                duration, unit = envelfo_contract.duration_quantity(depth)
+                if unit != 'seconds':
+                    raise ValueError('Stage control duration depths must use seconds')
+                result[name] = duration
+        return result
+
+    @pydantic.field_serializer('duration_depths')
+    def seconds_text(self, value: dict[str, Fraction]) -> dict[str, str]:
+        return {k: f'{v} s' for k, v in value.items()}
+
+    @model_validator(mode='after')
+    def has_depths(self) -> Self:
+        if not (self.duration_depths or self.target_depths):
+            raise ValueError('Stage controls require at least one control depth')
+        return self
+
+
 class Envelope(EnveLFO):
     kind: Literal['envelope'] = 'envelope'
     initial: FiniteScalar | Literal['current'] = 0.0
@@ -341,6 +380,9 @@ class Envelope(EnveLFO):
     loop_start: modulation_contract.Identifier | None = None
     loop_end: modulation_contract.Identifier | None = None
     repeat_count: int | None = Field(default=None, ge=1)
+    stage_controls: list[EnvelopeStageControls] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
 
     @model_validator(mode='after')
     def levels_match_polarity(self) -> Self:
@@ -397,6 +439,69 @@ class Envelope(EnveLFO):
                 raise ValueError('envelope markers cannot follow its loop end')
         if self.repeat_count is not None and self.playback == PlaybackMode.once:
             raise ValueError('repeat count requires loop or ping-pong playback')
+        return self
+
+    @model_validator(mode='after')
+    def bounded_stage_controls(self) -> Self:
+        if not self.stage_controls:
+            return self
+        if (
+            self.scope != control.Scope.voice
+            or self.clock != control.Clock.seconds
+            or self.polarity != control.Polarity.unipolar
+            or self.start != 'activation'
+            or not isinstance(self.initial, float)
+            or not self.hold
+            or self.playback != PlaybackMode.once
+            or self.markers
+            or not self.release
+            or any(
+                not isinstance(s, Segment)
+                or s.duration_unit != DurationUnit.seconds
+                or type(s.to) is bool
+                for s in [*self.segments, *self.release]
+            )
+        ):
+            raise ValueError(
+                'Stage controls require a finite, held, unipolar voice '
+                'envelope on the seconds clock with explicit release'
+            )
+        unique(
+            ((s.phase, s.segment_index) for s in self.stage_controls), 'stage controls'
+        )
+        last = self.release[-1]
+        assert isinstance(last, Segment)
+        if last.to != 0:
+            raise ValueError('Stage-controlled envelope release must end at zero')
+        for depths in self.stage_controls:
+            parts = self.segments if depths.phase == 'on' else self.release
+            if depths.segment_index >= len(parts):
+                raise ValueError('Stage control segment index is out of range')
+            part = parts[depths.segment_index]
+            assert isinstance(part, Segment)
+            low_time = high_time = part.duration
+            for name in sorted(depths.duration_depths):
+                depth = depths.duration_depths[name]
+                if depth < 0:
+                    low_time = number.checked_add(low_time, depth)
+                else:
+                    high_time = number.checked_add(high_time, depth)
+            if low_time < 0:
+                raise ValueError('Stage controls can produce a negative duration')
+            low_level = high_level = float(part.to)
+            for name in sorted(depths.target_depths):
+                depth = depths.target_depths[name]
+                if depth < 0:
+                    low_level += depth
+                else:
+                    high_level += depth
+            if not 0 <= low_level <= high_level <= 1:
+                raise ValueError('Stage controls can produce a target outside [0, 1]')
+            if depths.phase == 'release' and depths.segment_index == len(parts) - 1:
+                if low_level != 0 or high_level != 0:
+                    raise ValueError(
+                        'Stage-controlled envelope release must end at zero'
+                    )
         return self
 
 
@@ -932,6 +1037,8 @@ def _inherit_child(value: object, clock: object, scope: object) -> object:
         if isinstance(value, EnveLFO)
         else dict(value)
     )
+    if data.get('stage_controls'):
+        raise ValueError('Stage controls require a sampler amplitude envelope')
     return data | {'clock': clock, 'scope': scope}
 
 

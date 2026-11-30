@@ -410,6 +410,11 @@ impl SynthVoices {
             let settings = settings.prepare(remaining, controls, false, |target| {
                 source.resolve_target(target)
             })?;
+            if !settings.amplitude_stage_controls().is_empty() {
+                return Err(invalid(
+                    "Stage controls require a sampler amplitude envelope",
+                ));
+            }
             if settings
                 .modulation()
                 .parameters()

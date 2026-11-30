@@ -362,6 +362,11 @@ impl OperatorDefinition {
         {
             return Err(invalid("FM operator amplitude Envelopes must be unipolar"));
         }
+        if matches!(envelope.body(), Body::Envelope(body) if !body.stage_controls().is_empty()) {
+            return Err(invalid(
+                "Stage controls require a sampler amplitude envelope",
+            ));
+        }
         Ok(Operator {
             name: self.name,
             ratio: self.ratio,

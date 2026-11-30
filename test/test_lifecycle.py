@@ -22,6 +22,35 @@ CASES = json.loads(
 )
 
 
+def test_sampler_amplitude_stage_controls_require_declared_unipolar_sources() -> None:
+    fixture = Path(__file__).parents[1] / 'conformance/sample-stage-controls.json'
+    document = json.loads(fixture.read_text())
+    instrument = SampleInstrument.model_validate(document)
+    envelope = instrument.groups[0].envelope
+    assert envelope is not None
+    assert envelope.stage_controls[0].duration_depths == {'shorten': Fraction(-1, 32)}
+    assert 'stage_controls' not in instrument.settings.envelope.model_dump()
+    assert (
+        SampleInstrument.model_validate_json(instrument.model_dump_json()) == instrument
+    )
+
+    del document['settings']['controls']['shorten']
+    with pytest.raises(ValueError, match='Unknown envelope stage control: shorten'):
+        SampleInstrument.model_validate(document)
+    document['settings']['controls']['shorten'] = {'polarity': 'bipolar'}
+    with pytest.raises(
+        ValueError, match='Envelope stage control must be unipolar: shorten'
+    ):
+        SampleInstrument.model_validate(document)
+    document['settings']['controls']['shorten'] = {}
+    document['slots'][0]['trigger'] = 'release'
+    document['slots'][0]['playback'] = {'mode': 'one_shot'}
+    with pytest.raises(
+        ValueError, match='Stage-controlled amplitude requires a note-on'
+    ):
+        SampleInstrument.model_validate(document)
+
+
 def test_sample_trace_carries_the_captured_choke_release_override() -> None:
     case = json.loads(
         (
