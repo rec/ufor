@@ -8,6 +8,7 @@ use crate::envelfo::{
 };
 use crate::error::Error;
 use crate::identifier::Identifier;
+use crate::modulation::math::{add_partial, sum_partials};
 use crate::modulation::{Modulation, ModulationDefinition, Operation, Parameter, Target, Unit};
 use crate::number::Rational;
 use crate::quantity;
@@ -529,6 +530,21 @@ impl SoundSettings {
     pub fn resolve_target(&self, target: &Target) -> Result<TargetResolution, Error> {
         let name = target.name().as_str();
         let field = target.parameter().as_str();
+        if route_depth_name(target).is_some() {
+            let parameter = self
+                .modulation()
+                .parameters()
+                .iter()
+                .find(|&p| p.target() == target)
+                .ok_or_else(|| unknown(target))?;
+            return Ok(TargetResolution::Resolved(ResolvedTarget {
+                unit: Unit::Ratio,
+                default_value: parameter.default_value(),
+                duration: None,
+                scope: Some(Scope::Voice),
+                minimum: TargetMinimum::Unrestricted,
+            }));
+        }
         let p = self.processing();
         let ordinary = match name {
             "processing" => match field {
@@ -786,6 +802,7 @@ impl SoundSettings {
                 ));
             }
         }
+        self.validate_route_depths(&control_sources)?;
         generator_checks.unresolved_targets = outstanding;
         let unresolved_controls = if controls.is_none() {
             self.bindings
@@ -804,6 +821,103 @@ impl SoundSettings {
         })
     }
 
+    fn validate_route_depths(&self, control_sources: &BTreeSet<&Identifier>) -> Result<(), Error> {
+        let definition = self.modulation();
+        let depths: BTreeMap<_, _> = definition
+            .parameters()
+            .iter()
+            .filter_map(|p| route_depth_name(p.target()).map(|name| (p.target(), (name, p))))
+            .collect();
+        if depths.is_empty() {
+            return Ok(());
+        }
+        let routes: BTreeMap<_, _> = definition
+            .routes()
+            .iter()
+            .map(|r| (r.name().as_str(), r))
+            .collect();
+        let parameters: BTreeMap<_, _> = definition
+            .parameters()
+            .iter()
+            .map(|p| (p.target(), p))
+            .collect();
+        let generators: BTreeMap<_, _> = self.envelfos().iter().map(|(n, g)| (n, g)).collect();
+        let lfos: BTreeMap<_, _> = self
+            .bindings()
+            .iter()
+            .filter_map(|b| match b {
+                Binding::Generator(b) => generators.get(b.reference()).map(|g| (b.name(), *g)),
+                _ => None,
+            })
+            .collect();
+        let mut bounds: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for route in definition.routes() {
+            if !depths.contains_key(route.target()) {
+                continue;
+            }
+            if route.operation() != Operation::Add || !control_sources.contains(route.source()) {
+                return Err(invalid("Route depth requires additive control bindings"));
+            }
+            let amounts = route.points().iter().map(|p| p.amount());
+            let lower = amounts.clone().fold(0.0, f64::min);
+            let upper = amounts.fold(0.0, f64::max);
+            bounds
+                .entry(route.target())
+                .or_default()
+                .push([lower, upper]);
+        }
+        for (target, (name, depth)) in depths {
+            if depth.scope() != Scope::Voice || depth.minimum() < -1.0 || depth.maximum() > 1.0 {
+                return Err(invalid(
+                    "Route depth requires voice scope and bounds within [-1, 1]",
+                ));
+            }
+            let route = routes
+                .get(name)
+                .filter(|r| {
+                    r.target().name().as_str() == "processing"
+                        && matches!(
+                            r.target().parameter().as_str(),
+                            "amplitude" | "tuning_cents"
+                        )
+                        && parameters[r.target()].scope() == Scope::Voice
+                })
+                .ok_or_else(|| invalid("Route depth requires a voice pitch or amplitude route"))?;
+            if !lfos.get(route.source()).is_some_and(|g| {
+                matches!(g.body(), Body::Lfo(lfo) if lfo.center() == 0.0)
+                    && g.settings().scope() == Scope::Voice
+                    && g.settings().clock() == Clock::Seconds
+                    && g.settings().position_driver() == PositionDriver::Elapsed
+            }) {
+                return Err(invalid(
+                    "Route depth requires a centered voice LFO on a seconds clock",
+                ));
+            }
+            let bounds = bounds.get(target).map_or(&[][..], Vec::as_slice);
+            if bounds.iter().flatten().any(|v| v.abs() > 2.0) {
+                return Err(invalid(
+                    "Route depth control range exceeds its declared domain",
+                ));
+            }
+            let mut partials = vec![0.0; bounds.len()];
+            for (i, limit) in [depth.minimum(), depth.maximum()].into_iter().enumerate() {
+                let mut count = 0;
+                for bound in bounds {
+                    add_partial(&mut partials, &mut count, bound[i])
+                        .map_err(|_| Error::ArithmeticRange)?;
+                }
+                let extreme = depth.default_value()
+                    + sum_partials(&partials[..count]).map_err(|_| Error::ArithmeticRange)?;
+                if (i == 0 && extreme < limit) || (i == 1 && extreme > limit) {
+                    return Err(invalid(
+                        "Route depth control range exceeds its declared domain",
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn decode<'de, D: Deserializer<'de>>(
         d: D,
         limits: PreparationLimits,
@@ -820,6 +934,14 @@ impl SoundSettings {
             .prepare(limits, None, engine)
             .map_err(serde::de::Error::custom)
     }
+}
+
+/// Return the consumer route ID of a sampler route depth address.
+pub fn route_depth_name(target: &Target) -> Option<&str> {
+    if target.parameter().as_str() == "depth" {
+        return target.name().as_str().strip_prefix("route-");
+    }
+    None
 }
 
 impl<'de> Deserialize<'de> for SoundSettings {

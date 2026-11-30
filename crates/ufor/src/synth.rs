@@ -15,6 +15,7 @@ use crate::samples::eligibility::{Trigger, VoiceMapping};
 use crate::samples::playback::Mapping;
 use crate::samples::processing::{
     Binding, EventKind, ResolvedTarget, SoundSettings, SoundWire, TargetMinimum, TargetResolution,
+    route_depth_name,
 };
 use crate::samples::routing::ChannelRoute;
 use crate::voice_admission::{Choke, VoicePolicy};
@@ -408,6 +409,14 @@ impl SynthVoices {
             let remaining = PreparationLimits::new(limits.max_records() - records + 1)?;
             let settings =
                 settings.prepare(remaining, controls, |target| source.resolve_target(target))?;
+            if settings
+                .modulation()
+                .parameters()
+                .iter()
+                .any(|p| route_depth_name(p.target()).is_some())
+            {
+                return Err(invalid("Route depth requires a sampler instrument"));
+            }
             if matches!(source, VoiceSource::Yamaha { .. })
                 && settings.modulation().parameters().iter().any(|parameter| {
                     let target = parameter.target();

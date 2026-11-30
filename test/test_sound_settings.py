@@ -20,6 +20,7 @@ from ufor.samples.processing import (
     SoundSettings,
     biquad_coefficients,
 )
+from ufor.synth import SynthVoice
 
 CORPUS = Path(__file__).resolve().parents[1] / 'conformance'
 CASES = json.loads((CORPUS / 'sound-settings.json').read_text())
@@ -232,6 +233,49 @@ def test_toml_keeps_authored_generator_order() -> None:
         (CORPUS / 'sound-settings-order.toml').read_text(), 'toml'
     )
     assert list(settings.envelfos) == ['z-beat', 'a-held']
+
+
+def test_route_depth_is_sampler_specific() -> None:
+    settings = next(
+        c['input']
+        for c in CASES['accepted']
+        if c['id'] == 'independent-sampler-route-depths'
+    )
+    document = json.loads((CORPUS / 'instrument.json').read_text())
+    layer = document['body']['settings']
+    layer.update(settings)
+    layer['controls'].update({'pitch-cc': {}, 'volume-cc': {}})
+    score = parse_score(json.dumps(document), 'json')
+    assert isinstance(score, SampleInstrumentScore)
+    score.body.settings.validate_context(
+        score.body.settings.controls
+    ).require_complete()
+
+    synth = json.loads((CORPUS / 'synth-voice-sources.json').read_text())
+    with pytest.raises(ValueError, match='Route depth requires a sampler instrument'):
+        SynthVoice.model_validate(synth['template'] | synth['sources'][0] | settings)
+
+
+def test_route_depth_rejects_an_unbounded_or_nongenerator_dependency() -> None:
+    settings = next(
+        c['input']
+        for c in CASES['accepted']
+        if c['id'] == 'independent-sampler-route-depths'
+    )
+    document = json.loads(json.dumps(settings))
+    document['modulation']['routes'][2]['points'][1]['amount'] = 1.6
+    with pytest.raises(ValueError, match='Route depth control range exceeds'):
+        parse_sound_settings(json.dumps(document), 'json')
+    document = json.loads(json.dumps(settings))
+    document['modulation']['routes'][2]['source'] = 'wobble'
+    with pytest.raises(
+        ValueError, match='Route depth requires additive control bindings'
+    ):
+        parse_sound_settings(json.dumps(document), 'json')
+    document = json.loads(json.dumps(settings))
+    document['envelfos']['wobble'].update(center=0.25, depth=0.5)
+    with pytest.raises(ValueError, match='Route depth requires a centered voice LFO'):
+        parse_sound_settings(json.dumps(document), 'json')
 
 
 def test_portable_validation_rechecks_existing_settings() -> None:

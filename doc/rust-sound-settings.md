@@ -51,12 +51,19 @@ the scalar default. The supported address families are:
 | `filter-<name>` | `cutoff_hz`, `q` |
 | `envelope`, `envelfo-<name>` | `on-<index>-duration`, `release-<index>-duration`, and the corresponding `time_constant` fields |
 | `envelfo-<name>` | `rate` (Hz) and `depth` (ratio) for seconds-clock voice LFOs with elapsed position |
+| `route-<name>` | `depth` (signed ratio) for a centered sampler LFO's voice pitch or amplitude route |
 
 Envelope indices start at zero. Finite segment duration units follow the
 Envelope clock. Captured approaches expose a time constant in seconds.
 Indefinite holds have no duration target. Amplitude needs a nonnegative
 domain, resonance and Q need positive domains, and multiplicative route points
 must be nonnegative. Envelope timing routes latch from key or velocity.
+Sampler route depth uses the default in its parameter declaration and accepts
+only additive control bindings with combined values in the declared domain
+within `[-1, 1]`. Multiply the centered oscillator sample by this depth before
+evaluating the named route's mapping. Then apply the oscillator's usual
+activity weight. Routes sharing one generator can use different depth values.
+
 LFO routes also accept control bindings, with a nonnegative rate domain and
 depth bounded by `1 - abs(center)`. The instrument contract specifies
 [frame ordering and phase advance](instrument-format.md#source-bindings-and-parameter-addresses).

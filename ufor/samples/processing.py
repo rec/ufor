@@ -2,7 +2,7 @@
 
 from enum import StrEnum, auto
 from fractions import Fraction
-from math import cos, isfinite, log, pi, sin, sinh
+from math import cos, fsum, isfinite, log, pi, sin, sinh
 from typing import Annotated, ClassVar, Literal, Self
 
 import pydantic
@@ -803,6 +803,7 @@ class SoundSettings(ModulationSettings):
                     raise ValueError(
                         'Envelope durations are latched from key or velocity'
                     )
+        _validate_route_depths(self)
         return self
 
     def parameter_definition(self, target: Target) -> tuple[Unit, float]:
@@ -839,6 +840,7 @@ class SoundSettings(ModulationSettings):
         return ResolvedTarget(
             unit=unit,
             default_value=default,
+            scope=control.Scope.voice if route_depth_name(target) else None,
             minimum=TargetMinimum.for_field(target.parameter),
         )
 
@@ -884,10 +886,21 @@ class SoundSettings(ModulationSettings):
         )
 
 
+def route_depth_name(target: Target) -> str | None:
+    """Return the consumer route ID of a sampler route depth address."""
+    if target.parameter == 'depth' and target.name.startswith('route-'):
+        return target.name.removeprefix('route-')
+    return None
+
+
 def parameter_definition(
     settings: SoundSettings, target: modulation.Target
 ) -> tuple[modulation.Unit, float]:
     """Resolve native parameter addresses without a second route vocabulary."""
+    if route_depth_name(target) is not None:
+        for parameter in settings.modulation.parameters:
+            if parameter.target == target:
+                return Unit.ratio, parameter.default
     if target.name == 'processing':
         if target.parameter == 'amplitude':
             return modulation.Unit.ratio, 1.0
@@ -971,6 +984,68 @@ def _envelope_target(settings: SoundSettings, target: Target) -> ResolvedTarget 
                         scope=definition.scope,
                     )
     return None
+
+
+def _validate_route_depths(settings: SoundSettings) -> None:
+    definition = settings.modulation
+    depths = {
+        p.target: (n, p)
+        for p in definition.parameters
+        if (n := route_depth_name(p.target)) is not None
+    }
+    if not depths:
+        return
+    bindings = {b.name: b for b in settings.bindings}
+    routes = {r.name: r for r in definition.routes}
+    parameters = {p.target: p for p in definition.parameters}
+    lower: dict[Target, list[float]] = {t: [] for t in depths}
+    upper: dict[Target, list[float]] = {t: [] for t in depths}
+    for route in definition.routes:
+        if route.target not in depths:
+            continue
+        if route.operation != modulation.Operation.add or not isinstance(
+            bindings[route.source], ControlBinding
+        ):
+            raise ValueError('Route depth requires additive control bindings')
+        lower[route.target].append(min(0.0, *(p.amount for p in route.points)))
+        upper[route.target].append(max(0.0, *(p.amount for p in route.points)))
+    for target, (name, depth) in depths.items():
+        if (
+            depth.scope != control.Scope.voice
+            or not -1 <= depth.minimum <= depth.maximum <= 1
+        ):
+            raise ValueError(
+                'Route depth requires voice scope and bounds within [-1, 1]'
+            )
+        route = routes.get(name)
+        if (
+            route is None
+            or route.target.name != 'processing'
+            or route.target.parameter not in ('tuning_cents', 'amplitude')
+            or parameters[route.target].scope != control.Scope.voice
+        ):
+            raise ValueError('Route depth requires a voice pitch or amplitude route')
+        binding = bindings[route.source]
+        generator = (
+            settings.envelfos.get(binding.reference)
+            if isinstance(binding, GeneratorBinding)
+            else None
+        )
+        if not (
+            isinstance(generator, LFO)
+            and generator.scope == control.Scope.voice
+            and generator.clock == control.Clock.seconds
+            and generator.position_driver == envelfo.PositionDriver.elapsed
+            and generator.center == 0
+        ):
+            raise ValueError(
+                'Route depth requires a centered voice LFO on a seconds clock'
+            )
+        if any(abs(v) > 2 for v in (*lower[target], *upper[target])) or not (
+            depth.minimum <= depth.default + fsum(lower[target])
+            and depth.default + fsum(upper[target]) <= depth.maximum
+        ):
+            raise ValueError('Route depth control range exceeds its declared domain')
 
 
 def _lfo_target(settings: SoundSettings, target: Target) -> ResolvedTarget:

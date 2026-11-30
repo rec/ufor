@@ -12,7 +12,7 @@ pub(crate) use settings::SoundWire;
 pub use settings::{
     BiquadCoefficients, EqualizerBand, EqualizerResponse, FilterBoundary, FilterOrder,
     FilterResponse, FilterTolerance, Processing, ResolvedTarget, ResonantFilter, SoundSettings,
-    SoundValidation, TargetMinimum, TargetResolution, biquad_coefficients,
+    SoundValidation, TargetMinimum, TargetResolution, biquad_coefficients, route_depth_name,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
