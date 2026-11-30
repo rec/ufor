@@ -46,6 +46,8 @@ final level after the last segment, including after a release.
 `envelope::ResolvedPhase::beat_samples` evaluates an active one-shot envelope
 on the exact host beat clock. It observes stops and subframe tempo changes,
 and the elapsed driver ignores transport seeks.
+`envelope::ResolvedPhase::value_at` supplies the stationary value and whether
+the phase has completed. An indefinite hold remains active.
 
 `envelfo::lfo_block::sample` evaluates forward seconds-clock LFO blocks from
 an exact event anchor. It resolves duty and activation boundaries before
