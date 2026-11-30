@@ -426,16 +426,15 @@ impl TryFrom<SlotDefinition<'_>> for SlotPlayback {
                     "An explicit repeat span requires multiple directional plays without end fade",
                 ));
             }
-        } else if value.end_hold_release_time_constant_seconds.is_some() {
-            if value.end_fade_seconds > 0.0
+        } else if value.end_hold_release_time_constant_seconds.is_some()
+            && (value.end_fade_seconds > 0.0
                 || additional_plays.is_some_and(|plays| plays > 0)
                 || value.mode == Some(PlaybackMode::WhileHeld)
-                || value.direction == Some(Direction::Mirror)
-            {
-                return Err(invalid(
-                    "Held sample end requires a single non-mirrored one_shot without end fade",
-                ));
-            }
+                || value.direction == Some(Direction::Mirror))
+        {
+            return Err(invalid(
+                "Held sample end requires a single non-mirrored one_shot without end fade",
+            ));
         }
         Ok(Self {
             direction: value.direction,
