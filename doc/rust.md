@@ -1,10 +1,10 @@
 # Rust implementation
 
-The Cargo workspace implements checked pitch numbers, expression evaluation,
-`Computed`, `RatioTable`, `IntervalPattern`, `FrequencyTable`, `Tuning`, and the
-`TuningScore` envelope in `crates/ufor`. JSON/TOML interchange supports those
-definitions. Python bindings and WebAssembly remain
-outside this implementation.
+The `ufor` crate in `crates/ufor` reads and writes all 18 version 4 score kinds
+in JSON and TOML. It also provides checked pitch arithmetic, tuning and
+generator definitions, modulation and target resolution, and portable
+instrument preparation. Python and Rust use independent implementations with
+shared conformance fixtures. Rust hosts can use the crate directly.
 
 ## Score coverage
 
@@ -811,6 +811,8 @@ that those hosted jobs have passed.
 Python and Rust pass the same shared definition, expression, preparation, unit
 and document cases. The [score interchange fixtures](../conformance/score-interchange.json)
 cover JSON and TOML round trips for every current score kind in both languages.
+Fixtures with a record count also exercise the exact acceptance boundary.
+See [portable validation](validation.md) for the sampler and synth budget rules.
 Python uses `model_validate` or `model_validate_json` with
 `context={'portable': True}` for strict portable input; the score codec applies
 that context automatically. Ordinary Python construction retains authoring
