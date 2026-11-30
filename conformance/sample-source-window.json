@@ -1,0 +1,58 @@
+{
+  "instrument": {
+    "settings": {"controls": {
+      "offset": {}, "end": {}, "trim": {"polarity": "bipolar"},
+      "small-a": {"default": 0.75}, "small-b": {"default": 0.75},
+      "extension": {"default": 0.25}
+    }},
+    "slices": [{"name": "sample", "asset": "sample", "start_frame": 100, "end_frame": 4200}],
+    "slots": [
+      {
+        "name": "up", "slice": "sample",
+        "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}],
+        "source_window": {
+          "offset_frames": 924,
+          "offset_depths": {"offset": 129, "trim": -3, "small-a": 1, "small-b": 1},
+          "end_depths": {"end": -513, "extension": 50}
+        }
+      },
+      {
+        "name": "back", "slice": "sample", "playback": {"direction": "backward"},
+        "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}],
+        "source_window": {
+          "offset_frames": 924,
+          "offset_depths": {"offset": 129, "trim": -3, "small-a": 1, "small-b": 1},
+          "end_depths": {"end": -513, "extension": 50}
+        }
+      },
+      {
+        "name": "fixed", "slice": "sample",
+        "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+      }
+    ]
+  },
+  "events": [
+    {"kind": "control_change", "tick": 0, "ordinal": 0, "scope": "part", "part": "other", "control": "offset", "value": 1},
+    {"kind": "control_change", "tick": 0, "ordinal": 1, "scope": "part", "part": "main", "control": "offset", "value": 0.5039370078740157},
+    {"kind": "control_change", "tick": 0, "ordinal": 2, "scope": "part", "part": "main", "control": "end", "value": 0.5039370078740157},
+    {"kind": "trigger", "tick": 256, "ordinal": 0, "part": "main", "trigger_id": "first", "key": 60},
+    {"kind": "control_change", "tick": 512, "ordinal": 0, "scope": "part", "part": "main", "control": "offset", "value": 0},
+    {"kind": "control_change", "tick": 512, "ordinal": 1, "scope": "part", "part": "main", "control": "end", "value": 1},
+    {"kind": "trigger", "tick": 1024, "ordinal": 0, "part": "main", "trigger_id": "second", "key": 60, "controls": {"offset": 1, "end": 0, "trim": -1}},
+    {"kind": "trigger", "tick": 2048, "ordinal": 0, "part": "main", "trigger_id": "third", "key": 60}
+  ],
+  "windows": [
+    [256, "up", {"start_frame": 1088, "end_frame": 3954}],
+    [256, "back", {"start_frame": 346, "end_frame": 3212}],
+    [256, "fixed", null],
+    [1024, "up", {"start_frame": 1153, "end_frame": 4200}],
+    [1024, "back", {"start_frame": 100, "end_frame": 3147}],
+    [1024, "fixed", null],
+    [2048, "up", {"start_frame": 1023, "end_frame": 3699}],
+    [2048, "back", {"start_frame": 601, "end_frame": 3277}],
+    [2048, "fixed", null]
+  ]
+}

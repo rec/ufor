@@ -230,6 +230,28 @@ playback defaults do not apply to generated slots. A generated-only score
 can declare empty `assets` and `slices` lists. A mixed score declares
 decoded assets for its file slices.
 
+A file slot can capture a controller-dependent interval with `source_window`.
+The slice sets the maximum allowed extent. `offset_frames` is a nonnegative
+distance from the slice's playback head, with zero as the default.
+`offset_depths` and `end_depths` map declared control names to signed integer
+source-frame depths of magnitude at most 2^53. The current part's retained
+values override the instrument defaults. The note's control values override
+both for that onset only.
+
+Unipolar values already lie in [0, 1]. A bipolar value `v` contributes at
+`(v + 1) / 2`. Multiply each normalized value by its depth in binary64 and
+truncate toward zero before summing. Add the offset contributions to
+`offset_frames` and floor the result at the slice's playback head. Add the
+end contributions to the slice length and cap the result at that length.
+Backward traversal measures both distances from the slice's exclusive high
+frame. The captured `window` reports the resulting physical half-open interval
+in either direction.
+
+This profile requires a directional, unlooped note-on slot without repeats,
+sample-end processing, alignment, or randomized offset. The possible start and
+end ranges are checked independently so every supported setting leaves a
+nonempty interval. Later controller changes affect subsequent voice starts.
+
 This complete example uses synthetic asset metadata for illustration. Its zero
 hash is not a claim about an existing file. Real scores require measured
 asset facts, as supplied by Recs' importer.

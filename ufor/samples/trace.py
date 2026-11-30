@@ -64,6 +64,7 @@ from .selection import (
 )
 from .source import GeneratedSource
 from .variation import ResolvedVariation, Variation, resolve
+from .window import SourceWindow
 
 
 class VoiceStart(LifecycleVoiceStart):
@@ -76,6 +77,7 @@ class VoiceStart(LifecycleVoiceStart):
         default=None, exclude_if=lambda v: v is None
     )
     source: GeneratedSource | None = Field(default=None, exclude_if=lambda v: v is None)
+    window: SourceWindow | None = Field(default=None, exclude_if=lambda v: v is None)
     channels: list[ChannelRoute]
     settings: SoundSettings
     parameters: list[ParameterValue] = Field(default_factory=list)
@@ -86,7 +88,9 @@ class VoiceStart(LifecycleVoiceStart):
         coordinates = (self.slice, self.start_frame, self.alignment_frames)
         if self.source is None and any(v is None for v in coordinates):
             raise ValueError('File voice starts require slice and frame coordinates')
-        if self.source is not None and any(v is not None for v in coordinates):
+        if self.source is not None and any(
+            v is not None for v in (*coordinates, self.window)
+        ):
             raise ValueError('Generated voice starts do not use file coordinates')
         return self
 
@@ -277,6 +281,12 @@ def prepare(
         for s in instrument.slots
     }
 
+    def controls_at(
+        part: Identifier, event: PerformanceEvent
+    ) -> dict[Identifier, float]:
+        controls = control_defaults | state.controls.get(part, {})
+        return controls | event.controls if isinstance(event, Trigger) else controls
+
     def selected_slots(
         part: Identifier,
         kind: enums.TriggerKind,
@@ -290,9 +300,6 @@ def prepare(
             if articulations is not None
             else None
         )
-        controls = state.controls.get(part, {})
-        if isinstance(event, Trigger):
-            controls = controls | event.controls
         context = EligibilityContext(
             trigger=kind,
             key=key,
@@ -300,7 +307,7 @@ def prepare(
             active_articulation=active,
             held_keys=list(state.held_keys.get(part, {}).values()),
             previous_key=state.previous_keys.get(part),
-            controls=control_defaults | controls,
+            controls=controls_at(part, event),
             control_event=(event.control, event.value)
             if isinstance(event, ControlChange)
             else None,
@@ -371,6 +378,13 @@ def prepare(
         velocity: float = 1,
     ) -> None:
         nonlocal next_voice
+        window_values = (
+            controls_at(part, event)
+            if any(
+                isinstance(s, SampleSlot) and s.source_window is not None for s in slots
+            )
+            else {}
+        )
         if slots and requires_admission:
             retirements = admit_voices(
                 VoiceAdmission(
@@ -421,6 +435,15 @@ def prepare(
                 seed, voice_id, voice_pitch, 0.0, False
             )
             sample_slice = slices[slot.slice] if isinstance(slot, SampleSlot) else None
+            window = None
+            if isinstance(slot, SampleSlot) and slot.source_window is not None:
+                assert sample_slice is not None
+                window = slot.source_window.capture(
+                    sample_slice,
+                    slot.playback.direction or instrument.settings.playback.direction,
+                    instrument.settings.controls,
+                    window_values,
+                )
             resolved_variation = resolve_variation(
                 slot.variation,
                 seed,
@@ -453,6 +476,7 @@ def prepare(
                     if sample_slice is not None
                     else None,
                     source=None if isinstance(slot, SampleSlot) else slot.source,
+                    window=window,
                     channels=slot.channels,
                     settings=resolved_slots[slot.name].settings,
                     variation=resolved_variation,

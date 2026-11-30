@@ -60,6 +60,7 @@ from .selection import (
 )
 from .source import GeneratedSource, SineSource
 from .variation import Variation
+from .window import SourceWindowControls
 
 
 class _SamplerLayer(SoundSettings):
@@ -315,6 +316,9 @@ class _Slot(_SamplerLayer):
 
 class SampleSlot(_Slot):
     slice: Identifier
+    source_window: SourceWindowControls | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class GeneratedSampleSlot(_Slot):
@@ -589,6 +593,25 @@ class SampleInstrument(Model):
                 ):
                     raise ValueError(f'Slot {slot.name}: play_count requires one_shot')
                 repeat_span = slot.playback.repeat_span_frames
+                if slot.source_window is not None:
+                    if (
+                        slot.trigger != enums.TriggerKind.start
+                        or direction == enums.Direction.mirror
+                        or sample_slice.loop is not None
+                        or slot.playback.play_count not in (None, 1)
+                        or end_hold
+                        or slot.playback.end_fade_seconds
+                        or slot.alignment_frames
+                        or slot.variation.offset_frames
+                    ):
+                        raise ValueError(
+                            'Source window controls require directional unlooped '
+                            'note-on slots without repeats, end processing or other '
+                            'onset offsets'
+                        )
+                    slot.source_window.validate_slice(
+                        sample_slice, self.settings.controls
+                    )
                 if repeat_span is not None and (
                     repeat_span >= sample_slice.end_frame - sample_slice.start_frame
                     or direction == enums.Direction.mirror

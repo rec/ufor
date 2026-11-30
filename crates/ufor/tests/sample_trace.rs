@@ -4,6 +4,55 @@ use ufor::events::PerformanceEvent;
 use ufor::samples::{slots::PreparedSlots, trace};
 
 #[test]
+fn sample_trace_freezes_each_note_source_window() {
+    let mut case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/sample-source-window.json"
+    ))
+    .unwrap();
+    let result = run(&case);
+    let actions = result["actions"].as_array().unwrap();
+    let windows: Vec<_> = actions
+        .iter()
+        .filter(|a| a["kind"] == "voice_start")
+        .map(|a| {
+            assert_eq!(a["start_frame"], 100);
+            if a["template"] == "fixed" {
+                assert!(a.get("window").is_none());
+            }
+            json!([a["tick"], a["template"], a["window"]])
+        })
+        .collect();
+    assert_eq!(json!(windows), case["windows"]);
+    let mut prefix = case.clone();
+    prefix["events"].as_array_mut().unwrap().truncate(4);
+    assert_eq!(run(&prefix)["actions"].as_array().unwrap(), &actions[..7]);
+
+    for (depths, message) in [
+        (json!({"unbound": -1}), "Unknown source window control"),
+        (json!({"end": -4000}), "can produce an empty interval"),
+    ] {
+        let mut invalid = case.clone();
+        invalid["instrument"]["slots"][0]["source_window"]["end_depths"] = depths;
+        let error = PreparedSlots::from_json(
+            &invalid["instrument"].to_string(),
+            PreparationLimits::default(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains(message), "{error}");
+    }
+    case["instrument"]["slices"][0]["loop"] = json!({"start_frame":1500,"end_frame":2000});
+    let error = PreparedSlots::from_json(
+        &case["instrument"].to_string(),
+        PreparationLimits::default(),
+    )
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("require directional unlooped"),
+        "{error}"
+    );
+}
+
+#[test]
 fn sample_trace_carries_the_captured_choke_release_override() {
     let mut case: Value = serde_json::from_str(include_str!(
         "../../../conformance/sample-choke-release.json"

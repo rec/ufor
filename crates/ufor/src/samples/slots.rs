@@ -5,12 +5,15 @@ use super::controls::ControlDeclaration;
 use super::crossfade::Crossfade;
 use super::eligibility::{Eligibility, Slot, Trigger};
 use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
-use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
+use super::playback::{
+    Direction, Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback,
+};
 use super::processing::{Processing, SoundSettings};
 use super::routing::{ChannelRoute, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
 use super::source::{GeneratedSource, PreparedSource, SlotSource};
 use super::variation::Variation;
+use super::window::{PreparedSourceWindow, SourceWindowControls};
 use crate::envelfo::{Body, EnvelopeSegment, PreparationLimits};
 use crate::modulation::Parameter;
 use crate::voice_admission::{Choke, NoteVoicePool, VoicePolicy, VoicePool};
@@ -55,6 +58,7 @@ pub struct PreparedSlots {
 #[derive(Debug)]
 pub(super) struct TraceSlot {
     pub(super) source: PreparedSource,
+    pub(super) source_window: Option<PreparedSourceWindow>,
     // Standalone slot settings can be resolved without complete audio routes.
     pub(super) channels: Result<Vec<ChannelRoute>, String>,
     pub(super) trigger: Trigger,
@@ -235,7 +239,8 @@ impl PreparedSlots {
                     slot.predicate.name.as_str()
                 )));
             }
-            let (source, traversal) = slot.prepare_source(&slices, authored_settings.playback)?;
+            let (source, traversal, source_window) =
+                slot.prepare_source(&slices, authored_settings.playback, controls)?;
             let end_hold = traversal.end_hold_release_time_constant_seconds.is_some();
             let group = slot
                 .group
@@ -307,6 +312,7 @@ impl PreparedSlots {
                 slot.predicate.name.clone(),
                 TraceSlot {
                     source,
+                    source_window,
                     channels,
                     trigger: slot.predicate.trigger,
                     event_key: slot.predicate.mapping.event_key(),
@@ -504,6 +510,7 @@ struct GroupIdentity {
 struct SlotDeclaration {
     #[serde(flatten)]
     source: SlotSource,
+    source_window: Option<SourceWindowControls>,
     group: Option<Identifier>,
     #[serde(default)]
     playback: SlotPlayback,
@@ -529,13 +536,24 @@ impl SlotDeclaration {
         &self,
         slices: &BTreeMap<&Identifier, &Slice>,
         defaults: Playback,
-    ) -> Result<(PreparedSource, ResolvedSlotPlayback), Error> {
+        controls: &BTreeMap<Identifier, ControlDeclaration>,
+    ) -> Result<
+        (
+            PreparedSource,
+            ResolvedSlotPlayback,
+            Option<PreparedSourceWindow>,
+        ),
+        Error,
+    > {
         let Some(slice_name) = self.source.file_slice()? else {
             let generated = self.source.generated.expect("validated generated slot");
             if self.predicate.trigger != Trigger::Start {
                 return Err(invalid("Generated sources require a note-on slot"));
             }
-            if self.alignment_frames != 0 || self.variation.offset_frames != 0 {
+            if self.alignment_frames != 0
+                || self.variation.offset_frames != 0
+                || self.source_window.is_some()
+            {
                 return Err(invalid(
                     "Generated sources do not use file traversal or offsets",
                 ));
@@ -552,12 +570,32 @@ impl SlotDeclaration {
             return Ok((
                 PreparedSource::Generated(generated),
                 self.playback.resolve_generated()?,
+                None,
             ));
         };
         let slice = slices
             .get(slice_name)
             .ok_or_else(|| invalid(format!("Unknown slice: {}", slice_name.as_str())))?;
         let traversal = self.playback.resolve(defaults)?;
+        let window = if let Some(window) = &self.source_window {
+            if self.predicate.trigger != Trigger::Start
+                || traversal.playback.direction == Direction::Mirror
+                || slice.loop_settings().is_some()
+                || traversal.additional_plays != 0
+                || traversal.end_hold_release_time_constant_seconds.is_some()
+                || traversal.end_fade_seconds != 0.0
+                || self.alignment_frames != 0
+                || self.variation.offset_frames != 0
+            {
+                return Err(invalid(
+                    "Source window controls require directional unlooped note-on slots \
+                    without repeats, end processing or other onset offsets",
+                ));
+            }
+            Some(window.prepare(slice, traversal.playback.direction, controls)?)
+        } else {
+            None
+        };
         if self.predicate.trigger != Trigger::Start
             && traversal.playback.mode != PlaybackMode::OneShot
         {
@@ -589,6 +627,7 @@ impl SlotDeclaration {
                 alignment_frames: self.alignment_frames,
             },
             traversal,
+            window,
         ))
     }
 }

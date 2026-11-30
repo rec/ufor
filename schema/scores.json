@@ -17287,6 +17287,17 @@
         "slice": {
           "title": "Slice",
           "type": "string"
+        },
+        "source_window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceWindowControls"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -18648,6 +18659,47 @@
         }
       },
       "title": "SourceRhythm",
+      "type": "object"
+    },
+    "SourceWindowControls": {
+      "additionalProperties": false,
+      "description": "Offset and end depths in playback-order frames, relative to the slice.",
+      "properties": {
+        "offset_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Offset Frames"
+        },
+        "offset_depths": {
+          "additionalProperties": {
+            "maximum": 9007199254740992,
+            "minimum": -9007199254740992,
+            "type": "integer"
+          },
+          "title": "Offset Depths",
+          "type": "object"
+        },
+        "end_depths": {
+          "additionalProperties": {
+            "maximum": 9007199254740992,
+            "minimum": -9007199254740992,
+            "type": "integer"
+          },
+          "title": "End Depths",
+          "type": "object"
+        }
+      },
+      "title": "SourceWindowControls",
       "type": "object"
     },
     "Stage": {

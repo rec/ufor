@@ -1,0 +1,83 @@
+"""Resolve the file interval captured by a sampler note-on."""
+
+from typing import Annotated, Self
+
+from pydantic import Field, model_validator
+
+from ..base import Frame, Identifier, Model
+from ..control import Polarity
+from ..number import MAX_INTEGER
+from .controls import ControlDeclaration
+from .enums import Direction
+from .playback import Slice
+
+
+class SourceWindow(Model):
+    """An absolute half-open interval in physical source frames."""
+
+    start_frame: Frame
+    end_frame: Frame
+
+    @model_validator(mode='after')
+    def ordered(self) -> Self:
+        if self.start_frame >= self.end_frame:
+            raise ValueError('Source window end must exceed its start')
+        return self
+
+
+class SourceWindowControls(Model):
+    """Offset and end depths in playback-order frames, relative to the slice."""
+
+    offset_frames: Frame = Field(default=0, le=MAX_INTEGER)
+    offset_depths: dict[
+        Identifier, Annotated[int, Field(strict=True, ge=-(2**53), le=2**53)]
+    ] = Field(default_factory=dict)
+    end_depths: dict[
+        Identifier, Annotated[int, Field(strict=True, ge=-(2**53), le=2**53)]
+    ] = Field(default_factory=dict)
+
+    def validate_slice(
+        self, source: Slice, declarations: dict[Identifier, ControlDeclaration]
+    ) -> None:
+        for name in self.offset_depths.keys() | self.end_depths.keys():
+            if name not in declarations:
+                raise ValueError(f'Unknown source window control: {name}')
+        extent = source.end_frame - source.start_frame
+        latest_start = self.offset_frames + sum(
+            max(0, d) for d in self.offset_depths.values()
+        )
+        earliest_end = extent + sum(min(0, d) for d in self.end_depths.values())
+        if latest_start >= earliest_end:
+            raise ValueError('Source window controls can produce an empty interval')
+
+    def capture(
+        self,
+        source: Slice,
+        direction: Direction,
+        declarations: dict[Identifier, ControlDeclaration],
+        controls: dict[Identifier, float],
+    ) -> SourceWindow:
+        """Capture validated onset controls using independently truncated depths."""
+
+        def contribution(name: Identifier, depth: int) -> int:
+            value = controls[name]
+            if declarations[name].polarity == Polarity.bipolar:
+                value = (value + 1) / 2
+            return int(depth * value)
+
+        extent = source.end_frame - source.start_frame
+        start = max(
+            0,
+            self.offset_frames
+            + sum(contribution(n, d) for n, d in self.offset_depths.items()),
+        )
+        end = min(
+            extent, extent + sum(contribution(n, d) for n, d in self.end_depths.items())
+        )
+        if direction == Direction.backward:
+            return SourceWindow(
+                start_frame=source.end_frame - end, end_frame=source.end_frame - start
+            )
+        return SourceWindow(
+            start_frame=source.start_frame + start, end_frame=source.start_frame + end
+        )

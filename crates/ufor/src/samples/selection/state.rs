@@ -135,15 +135,11 @@ impl<'a> SelectionState<'a> {
             .unwrap_or_default()
     }
 
-    /// Match slots and advance take choice using the source event's identity and coordinates.
-    pub fn select(
-        &mut self,
+    pub(in crate::samples) fn controls_at(
+        &self,
         event: &PerformanceEvent,
         part: &Identifier,
-        trigger: Trigger,
-        key: Option<i64>,
-        velocity: f64,
-    ) -> Result<Vec<Identifier>, Error> {
+    ) -> BTreeMap<Identifier, f64> {
         let mut controls: BTreeMap<_, _> = self
             .slots
             .controls()
@@ -157,15 +153,27 @@ impl<'a> SelectionState<'a> {
                     .map(|(name, value)| (name.clone(), *value)),
             );
         }
+        if let Action::Trigger {
+            controls: overrides,
+            ..
+        } = event.payload.action()
+        {
+            controls.extend(overrides.iter().map(|(name, value)| (name.clone(), *value)));
+        }
+        controls
+    }
+
+    /// Match slots and advance take choice using the source event's identity and coordinates.
+    pub fn select(
+        &mut self,
+        event: &PerformanceEvent,
+        part: &Identifier,
+        trigger: Trigger,
+        key: Option<i64>,
+        velocity: f64,
+    ) -> Result<Vec<Identifier>, Error> {
         let (trigger_id, control_event) = match event.payload.action() {
-            Action::Trigger {
-                controls: overrides,
-                trigger_id,
-                ..
-            } => {
-                controls.extend(overrides.iter().map(|(name, value)| (name.clone(), *value)));
-                (Some(trigger_id), None)
-            }
+            Action::Trigger { trigger_id, .. } => (Some(trigger_id), None),
             Action::ControlChange {
                 control,
                 value,
@@ -202,7 +210,7 @@ impl<'a> SelectionState<'a> {
                 .flat_map(|keys| keys.values().copied())
                 .collect(),
             previous_key: self.state.previous_keys.get(part).copied(),
-            controls,
+            controls: self.controls_at(event, part),
             control_event,
             note_on_count: self
                 .state
