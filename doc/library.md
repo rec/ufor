@@ -36,7 +36,9 @@ Only regular files ending in `.toml` or `.py` are score candidates. The reader
 skips symbolic links and Windows directory junctions and reports them with
 diagnostic code `symlink`. Registration also rejects linked roots.
 The configuration itself is excluded from discovery. Configuration and TOML
-score files use UTF-8 on every platform; stored addresses use `/` separators.
+score files use UTF-8 on every platform. Score TOML uses the
+[portable document limits](validation.md), including signed 64-bit integers.
+Stored addresses use `/` separators.
 Library roots must be trusted local directories. Links are skipped during
 discovery, but concurrent filesystem changes can replace a checked path before
 it is read; the reader does not provide a security boundary against a process

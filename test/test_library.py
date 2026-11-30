@@ -441,6 +441,19 @@ def test_ambiguity_does_not_fall_back_after_a_body_is_rejected(tmp_path: Path) -
     assert result.entries['local:/ref.toml'].state == State.rejected
 
 
+def test_library_rejects_out_of_range_toml_integers(tmp_path: Path) -> None:
+    config = setup_library(tmp_path)
+    score = Path('conformance/composition/sequences/piano.toml').read_text()
+    (tmp_path / 'scores/bad.toml').write_text(
+        score.replace('ordinal = 1', 'ordinal = 9223372036854775808')
+    )
+    save(tmp_path / 'scores/good.toml', oscillator('good'))
+    result = library_files.read_library(config)
+    assert result.resolve('good').state == State.ready
+    assert result.entries['local:/bad.toml'].state == State.rejected
+    assert 'signed 64-bit range' in result.diagnostics[0].message
+
+
 def test_extensionless_address_reserves_failed_python_candidates(
     tmp_path: Path,
 ) -> None:
