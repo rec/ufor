@@ -67,6 +67,28 @@ fn fast_lfo_wraps_exactly_at_large_frame_coordinates() {
 }
 
 #[test]
+fn transport_shape_wraps_large_products_before_evaluating_duty() {
+    let generator = codec::parse_generator(
+        r#"{"kind":"lfo","shape":"square","rate":1,"duty_cycle":"1/3","phase":"1/8"}"#,
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let Body::Lfo(lfo) = generator.body() else {
+        panic!("expected LFO");
+    };
+    for frame in -32..=32 {
+        let position = Rational::new(frame, 48_000).unwrap();
+        let phase = (6_000 + i128::from(frame) * i128::from(i64::MAX)).rem_euclid(48_000);
+        let expected = if phase < 16_000 { 1.0 } else { -1.0 };
+        assert_eq!(
+            lfo_block::shape_at_position(lfo, position, i64::MAX.into()).unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
 fn paused_lfo_holds_activation_and_reverse_lfo_advances_it() {
     let definition = codec::parse_generator(
         r#"{"kind":"lfo","shape":"triangle","rate":"1","delay":"1/4 s","fade_in":"1/2 s"}"#,
