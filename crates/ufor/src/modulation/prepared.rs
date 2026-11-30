@@ -95,8 +95,23 @@ impl<M: Borrow<Modulation>> PreparedEvaluation<M> {
         output: &mut [f64],
         partials: &mut [f64],
     ) -> Result<(), Error> {
+        self.evaluate_frame_scaled(sources, &[], bases, output, partials)
+    }
+
+    /// Scale selected route inputs before mapping while retaining the authored
+    /// source order and activation weights. Scales follow route declaration order;
+    /// an empty slice or a missing scale leaves a route input unchanged.
+    pub fn evaluate_frame_scaled(
+        &self,
+        sources: &[Option<SourceValue>],
+        route_scales: &[Option<f64>],
+        bases: &[Option<f64>],
+        output: &mut [f64],
+        partials: &mut [f64],
+    ) -> Result<(), Error> {
         let definition = self.definition();
         if sources.len() != definition.sources.len()
+            || (!route_scales.is_empty() && route_scales.len() != definition.routes.len())
             || bases.len() != definition.parameters.len()
             || output.len() != definition.parameters.len()
             || partials.len() < self.scratch_len
@@ -118,15 +133,26 @@ impl<M: Borrow<Modulation>> PreparedEvaluation<M> {
                 return Err(invalid("base value outside domain"));
             }
             let mut sum = math::Accumulation::new(partials);
-            for &(route, source) in &self.routes[index] {
-                let route = &definition.routes[route];
-                let source = sources[source].ok_or_else(|| {
+            for &(route_index, source_index) in &self.routes[index] {
+                let route = &definition.routes[route_index];
+                let source = sources[source_index].ok_or_else(|| {
                     Error::Invalid(format!(
                         "missing modulation source {}",
                         route.source.as_str()
                     ))
                 })?;
-                let amount = map_value(route, source.value)?;
+                let mut input = source.value;
+                if let Some(scale) = route_scales.get(route_index).copied().flatten() {
+                    if !(-1.0..=1.0).contains(&scale) {
+                        return Err(invalid("route input scale outside [-1, 1]"));
+                    }
+                    input *= scale;
+                    let declared = &definition.sources[source_index];
+                    if !(declared.minimum..=declared.maximum).contains(&input) {
+                        return Err(invalid("scaled route input outside source domain"));
+                    }
+                }
+                let amount = map_value(route, input)?;
                 let weighted = math::weighted_amount(route.operation, amount, source.weight)
                     .map_err(|_| Error::ArithmeticRange)?;
                 sum.push(route.operation, weighted)
