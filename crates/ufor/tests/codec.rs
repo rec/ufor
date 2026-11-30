@@ -146,3 +146,19 @@ fn score_writers_reject_documents_above_the_character_limit() {
         ));
     }
 }
+
+#[test]
+fn score_writers_reject_documents_above_the_value_limit() {
+    let body = codec::parse_tuning("[source]", Format::Toml).unwrap();
+    let tags = (0..codec::MAX_DOCUMENT_VALUES)
+        .map(|index| format!("#tag{index}"))
+        .collect();
+    let score =
+        Score::Tuning(TuningScore::new("large".into(), "Large score".into(), tags, body).unwrap());
+    for format in [Format::Json, Format::Toml] {
+        assert!(matches!(
+            codec::score_text(&score, format),
+            Err(Error::Limit("document values or depth"))
+        ));
+    }
+}
