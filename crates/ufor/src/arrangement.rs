@@ -2,7 +2,7 @@
 
 pub mod ports;
 pub(crate) mod resolved;
-pub use resolved::{EventDelivery, ResolvedArrangement};
+pub use resolved::{EventDelivery, PortContract, PortStream, ResolvedArrangement};
 
 use crate::{
     automation::placement::ControlClip,

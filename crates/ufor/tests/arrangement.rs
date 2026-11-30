@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::{
-    arrangement::PartScore,
+    arrangement::{PartScore, PortStream},
     codec::{Format, parse_score, score_text},
     envelfo::PreparationLimits,
     error::Error,
@@ -9,7 +9,7 @@ use ufor::{
     identifier::Identifier,
     interface::ParameterValue,
     score::Score,
-    time::TickRange,
+    time::{Rate, TickRange},
 };
 
 const CONCERT: &str = include_str!("../../../conformance/composition/concert.toml");
@@ -24,9 +24,10 @@ fn performance_trace_follows_forwarded_inputs_and_orders_native_clocks() {
     let piano = parse_score(PIANO, Format::Toml, limits).unwrap();
     let notes = parse_score(NOTES, Format::Toml, limits).unwrap();
     let mut faster = toml_json(PIANO);
-    faster["timebases"].as_array_mut().unwrap().push(json!({
-        "name":"fast", "rate":{"numerator":96000}
-    }));
+    faster["timebases"].as_array_mut().unwrap().extend([
+        json!({"name":"fast", "rate":{"numerator":96000}}),
+        json!({"name":"unused", "rate":{"numerator":30000,"denominator":1001}}),
+    ]);
     faster["inputs"][0]["stream"]["timebase"] = json!("fast");
     let wrapper = json!({
         "kind":"arrangement","name":"wrapper","title":"Wrapped piano",
@@ -73,6 +74,25 @@ fn performance_trace_follows_forwarded_inputs_and_orders_native_clocks() {
             }
         })
         .unwrap();
+    let id = |name: &str| Identifier::new(name.into()).unwrap();
+    let wrapped = [id("wrapped")];
+    let inside = [id("wrapped"), id("inside")];
+    let outward_input = graph.input(&wrapped, &id("incoming")).unwrap();
+    let native_input = graph.input(&inside, &id("performance")).unwrap();
+    assert_eq!(outward_input.rate, Rate::new(48000, 1).unwrap());
+    assert_eq!(native_input.rate, Rate::new(96000, 1).unwrap());
+    assert!(
+        matches!(native_input.stream, PortStream::Event(stream) if stream.timebase == id("fast"))
+    );
+    let audio = graph.output(&inside, &id("audio")).unwrap();
+    assert!(matches!(audio.stream, PortStream::Audio(stream) if stream.channels.len() == 2));
+    assert_eq!(
+        graph.timebase(&inside, &id("unused")).unwrap().rate(),
+        Rate::new(30000, 1001).unwrap()
+    );
+    assert!(graph.input(&wrapped, &id("performance")).is_err());
+    assert!(graph.output(&[id("missing")], &id("audio")).is_err());
+    assert!(graph.timebase(&wrapped, &id("unused")).is_err());
     let range = |start, end| TickRange::new(start, end).unwrap();
     let deliveries = graph.performance_trace(range(48, 480_000), None).unwrap();
     let positions: Vec<_> = deliveries
@@ -177,6 +197,13 @@ fn arrangement_configures_exported_parameters_and_validates_automation_endpoints
         })
         .unwrap();
     let contract = prepared.parameter_contract(&[], &level).unwrap();
+    let id = |name: &str| Identifier::new(name.into()).unwrap();
+    let control = prepared
+        .output(&[id("nested"), id("fade")], &id("control"))
+        .unwrap();
+    assert!(
+        matches!(control.stream, PortStream::Control(stream) if stream.timebase == id("milliseconds"))
+    );
     assert_eq!(
         (contract.minimum, contract.default, contract.maximum),
         (-12.0, -6.0, 0.0)
@@ -250,6 +277,14 @@ fn forwarded_event_windows_use_exact_native_ticks() {
         range(10, 20)
     );
     let sequence = [Identifier::new("sequence".into()).unwrap()];
+    assert_eq!(
+        graph.output(&[], &port).unwrap().rate,
+        Rate::new(96000, 1).unwrap()
+    );
+    assert_eq!(
+        graph.output(&sequence, &port).unwrap().rate,
+        Rate::new(48000, 1).unwrap()
+    );
     assert_eq!(graph.extent(&sequence, &port).unwrap(), (0, Some(480_000)));
     assert_eq!(graph.extent(&[], &port).unwrap(), (0, Some(960_000)));
     let native = graph.events(&sequence, &port).unwrap().unwrap();
