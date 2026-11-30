@@ -32,9 +32,9 @@ replaces the configuration, so interrupted writes leave the previous version
 readable. The lock file remains beside the configuration.
 
 Files are visited in configuration order, then sorted relative address order.
-Only `.toml` and `.py` files are candidates. Symbolic links and Windows directory
-junctions are skipped and reported with diagnostic code `symlink`; other files
-can be assets. Linked roots are also rejected when creating a registration.
+Only regular files ending in `.toml` or `.py` are score candidates. The reader
+skips symbolic links and Windows directory junctions and reports them with
+diagnostic code `symlink`. Registration also rejects linked roots.
 The configuration itself is excluded from discovery. Configuration and TOML
 score files use UTF-8 on every platform; stored addresses use `/` separators.
 Library roots must be trusted local directories. Links are skipped during
