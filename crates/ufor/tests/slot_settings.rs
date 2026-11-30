@@ -1,10 +1,39 @@
 use serde_json::{Value, json};
 use ufor::codec::{self, Format};
 use ufor::envelfo::PreparationLimits;
+use ufor::identifier::Identifier;
 use ufor::modulation::Target;
 use ufor::samples::inheritance::resolve_slot_settings;
 use ufor::samples::processing::{SoundSettings, TargetResolution};
 use ufor::samples::slots::PreparedSlots;
+use ufor::samples::source::PreparedSource;
+
+#[test]
+fn sampler_prepares_exact_frame_quantities_and_signed_alignment() {
+    let body = json!({
+        "slices": [{
+            "name": "audio", "asset": "clip",
+            "start_frame": "2 frames", "end_frame": "16 frames",
+            "loop": {"start_frame": "4 frames", "end_frame": "12 frames", "crossfade_frames": "2 frames"}
+        }],
+        "slots": [{
+            "name": "voice", "slice": "audio", "alignment_frames": "-3 frames",
+            "selection": "takes", "take": "first", "microphone": "close",
+            "variation": {"offset_frames": "2 frames"},
+            "mapping": {"lowest_key": 60, "highest_key": 72, "reference_pitch_hz": 440}
+        }],
+        "settings": {"selections": [{"name": "takes", "mode": "cycle"}]}
+    });
+    let slots = PreparedSlots::from_json(&body.to_string(), PreparationLimits::default()).unwrap();
+    assert!(matches!(
+        slots.source(&Identifier::new("voice".into()).unwrap()),
+        Some(PreparedSource::File {
+            slice_start: 2,
+            alignment_frames: -3,
+            ..
+        })
+    ));
+}
 
 #[test]
 fn slot_categories_and_selection_match_shared_vectors() {

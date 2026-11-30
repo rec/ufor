@@ -2,7 +2,7 @@
 
 use super::controls::ControlDeclaration;
 use super::playback::{Direction, LoopMode, Slice};
-use crate::{control::Polarity, error::Error, identifier::Identifier};
+use crate::{control::Polarity, error::Error, identifier::Identifier, time::deserialize_frame};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -16,7 +16,7 @@ pub struct SourceWindow {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SourceWindowControls {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_frame")]
     offset_frames: i64,
     #[serde(default)]
     offset_depths: BTreeMap<Identifier, i64>,

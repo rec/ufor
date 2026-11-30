@@ -9,6 +9,7 @@ fn sample_trace_freezes_each_note_source_window() {
         "../../../conformance/sample-source-window.json"
     ))
     .unwrap();
+    case["instrument"]["slots"][0]["source_window"]["offset_frames"] = json!("924 frames");
     let result = run(&case);
     let actions = result["actions"].as_array().unwrap();
     let windows: Vec<_> = actions

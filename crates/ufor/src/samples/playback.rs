@@ -1,6 +1,7 @@
 //! Portable sample traversal declarations in native asset frames.
 use super::crossfade::Crossfade;
 use crate::modulation::Parameter;
+use crate::time::deserialize_frame;
 use crate::{error::Error, identifier::Identifier, number::Rational, quantity};
 use serde::{Deserialize, Serialize, Serializer, ser::SerializeStruct};
 use serde_json::value::RawValue;
@@ -581,8 +582,9 @@ impl Loop {
 struct SliceDefinition {
     name: Identifier,
     asset: Identifier,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_frame")]
     start_frame: i64,
+    #[serde(deserialize_with = "deserialize_frame")]
     end_frame: i64,
     #[serde(rename = "loop", default, skip_serializing_if = "Option::is_none")]
     loop_settings: Option<Loop>,
@@ -613,13 +615,15 @@ impl From<Slice> for SliceDefinition {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct LoopDefinition {
+    #[serde(deserialize_with = "deserialize_frame")]
     start_frame: i64,
+    #[serde(deserialize_with = "deserialize_frame")]
     end_frame: i64,
     #[serde(default)]
     mode: LoopMode,
     #[serde(default)]
     direction: Direction,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_frame")]
     crossfade_frames: i64,
     #[serde(default, skip_serializing_if = "LoopCrossfadeMode::is_overlap")]
     crossfade_mode: LoopCrossfadeMode,

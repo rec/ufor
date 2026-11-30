@@ -15,12 +15,12 @@ const INVENTORY: &str = r#"{
         {"name":"unused","rate":{"numerator":96000,"denominator":2}}
     ],
     "assets": [
-        {"name":"clip","audio":{"timebase":"native","channels":["left","right"],"frames":12}},
+        {"name":"clip","audio":{"timebase":"native","channels":["left","right"],"frames":"12 frames"}},
         {"name":"unused","audio":{"timebase":"unused","channels":["mono"],"frames":4}}
     ],
     "slices": [
         {"name":"start","asset":"clip","end_frame":4},
-        {"name":"tail","asset":"clip","start_frame":4,"end_frame":12}
+        {"name":"tail","asset":"clip","start_frame":"4 frames","end_frame":"24 frames / 2"}
     ],
     "output": {"timebase":"output","channels":["left","right"]}
 }"#;
@@ -64,6 +64,7 @@ fn inventory_checks_timebases_slice_extents_and_channel_names() {
         ("/timebases/1/name", json!("output")),
         ("/timebases/1/rate/numerator", json!(0)),
         ("/slices/1/end_frame", json!(13)),
+        ("/slices/1/start_frame", json!("1/2 frame")),
         ("/slices/1/asset", json!("missing")),
         ("/assets/0/audio/channels", json!(["left", "left"])),
         ("/output/channels", json!([""])),
