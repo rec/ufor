@@ -104,34 +104,19 @@ class TempoMap(Model):
         return self
 
     def beat_at(self, seconds: Fraction) -> Fraction:
-        number.bounded_number(seconds)
-        if seconds < 0:
-            raise ValueError('clock time must be nonnegative')
-        point = self.points[0]
-        for candidate in self.points[1:]:
-            if candidate.at_seconds > seconds:
-                break
-            point = candidate
-        return point._beat_at(seconds)
+        return self._point_at(seconds)._beat_at(seconds)
+
+    def running_at(self, seconds: Fraction) -> bool:
+        """Return the host playback state at this exact time."""
+        return self._point_at(seconds).running
 
     def elapsed_beats(self, start: Fraction, end: Fraction) -> Fraction:
         """Integrate running musical time without counting transport jumps."""
-        number.bounded_number(start)
-        number.bounded_number(end)
-        if start < 0 or end < start:
-            raise ValueError('clock interval must be ordered and nonnegative')
-        elapsed = Fraction(0)
-        for index, point in enumerate(self.points):
-            following = self.points[index + 1] if index + 1 < len(self.points) else None
-            left = max(start, point.at_seconds)
-            right = min(end, following.at_seconds) if following else end
-            if point.running and right > left:
-                elapsed = number.checked_add(
-                    elapsed, point._elapsed(number.checked_subtract(right, left))
-                )
-            if following is None or following.at_seconds >= end:
-                break
-        return elapsed
+        return self._elapsed(start, end, running=True)
+
+    def stopped_duration(self, start: Fraction, end: Fraction) -> Fraction:
+        """Measure seconds spent stopped, independently of tempo and seeks."""
+        return self._elapsed(start, end, running=False)
 
     def time_for_elapsed_beat(self, beat: Fraction) -> Fraction | None:
         """Find the first host time reaching a local running-beat position."""
@@ -197,6 +182,36 @@ class TempoMap(Model):
             if reached == following.at_seconds:
                 return reached
         return None
+
+    def _point_at(self, seconds: Fraction) -> TempoPoint:
+        number.bounded_number(seconds)
+        if seconds < 0:
+            raise ValueError('clock time must be nonnegative')
+        point = self.points[0]
+        for candidate in self.points[1:]:
+            if candidate.at_seconds > seconds:
+                break
+            point = candidate
+        return point
+
+    def _elapsed(self, start: Fraction, end: Fraction, *, running: bool) -> Fraction:
+        number.bounded_number(start)
+        number.bounded_number(end)
+        if start < 0 or end < start:
+            raise ValueError('clock interval must be ordered and nonnegative')
+        elapsed = Fraction(0)
+        for index, point in enumerate(self.points):
+            following = self.points[index + 1] if index + 1 < len(self.points) else None
+            left = max(start, point.at_seconds)
+            right = min(end, following.at_seconds) if following else end
+            if point.running == running and right > left:
+                duration = number.checked_subtract(right, left)
+                elapsed = number.checked_add(
+                    elapsed, point._elapsed(duration) if running else duration
+                )
+            if following is None or following.at_seconds >= end:
+                break
+        return elapsed
 
 
 class ControlEvent(Model):

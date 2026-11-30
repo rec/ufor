@@ -103,6 +103,37 @@ fn transport_and_elapsed_beats_match_the_shared_tempo_map() {
 }
 
 #[test]
+fn stopped_duration_ignores_tempo_and_seeks() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/tempo-map.json")).unwrap();
+    let data = &data["transport_lfo"];
+    let clock = codec::parse_tempo_map(
+        &data["map"].to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let rate = data["sample_rate"].as_i64().unwrap();
+    for (frame, expected) in data["running"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(
+            clock
+                .running_at(Rational::new(frame as i64, rate).unwrap())
+                .unwrap(),
+            expected.as_bool().unwrap()
+        );
+    }
+    for row in data["stopped_intervals"].as_array().unwrap() {
+        assert_eq!(
+            clock
+                .stopped_duration(ratio(&row[0]), ratio(&row[1]))
+                .unwrap(),
+            ratio(&row[2])
+        );
+    }
+    assert!(clock.stopped_duration(1.into(), 0.into()).is_err());
+}
+
+#[test]
 fn tempo_preparation_checks_bounds_and_preserves_fractional_frames() {
     let limits = PreparationLimits::default();
     for map in [

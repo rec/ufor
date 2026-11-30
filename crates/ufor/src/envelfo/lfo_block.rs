@@ -33,6 +33,11 @@ pub fn sample_exact(
     let Body::Lfo(lfo) = definition.body() else {
         return Err(Error::Invalid("expected an LFO definition".into()));
     };
+    if lfo.stopped_rate_hz().is_some() {
+        return Err(Error::Invalid(
+            "stopped-rate LFO requires transport sampling with a voice onset".into(),
+        ));
+    }
     if rate <= 0 || anchor.rate < 0.into() || anchor.age < 0.into() {
         return Err(Error::Invalid("invalid LFO block clock".into()));
     }
@@ -118,6 +123,72 @@ pub fn sample_exact(
     Ok(output)
 }
 
+/// Sample a fixed-period transport LFO with voice-local Hz fallback.
+///
+/// `onset` is the voice's absolute activation time in seconds. While the host
+/// plays, phase follows its beat position. While it is stopped, phase advances
+/// by the physical time spent stopped since onset, ignoring seeks.
+pub fn sample_transport_exact(
+    definition: &Generator,
+    onset: Rational,
+    start: i64,
+    frames: usize,
+    rate: i64,
+    tempo: &TempoMap,
+) -> Result<Vec<[f64; 2]>, Error> {
+    let Body::Lfo(lfo) = definition.body() else {
+        return Err(Error::Invalid("expected an LFO definition".into()));
+    };
+    let (Some(stopped_rate), Rate::Literal(beat_rate)) = (lfo.stopped_rate_hz(), lfo.rate()) else {
+        return Err(Error::Invalid(
+            "expected a fixed-period stopped-rate LFO".into(),
+        ));
+    };
+    if rate <= 0 || onset < 0.into() || Rational::new(start, rate)? < onset {
+        return Err(Error::Invalid("invalid transport LFO block clock".into()));
+    }
+    let points = tempo.frame_points(rate)?;
+    let onset_frame = onset.checked_mul(rate.into())?;
+    let mut point = points.partition_point(|p| p.frame <= onset_frame) - 1;
+    let mut stopped_frames = Rational::from(0);
+    let mut output = values(frames)?;
+    for (offset, sample) in output.iter_mut().enumerate() {
+        let frame = Rational::from(
+            start
+                .checked_add(i64::try_from(offset).map_err(|_| Error::ArithmeticRange)?)
+                .ok_or(Error::ArithmeticRange)?,
+        );
+        while let Some(next) = points.get(point + 1).filter(|p| p.frame <= frame) {
+            let current = points[point];
+            if current.beats_per_frame == 0.into() {
+                stopped_frames = stopped_frames
+                    .checked_add(next.frame.checked_sub(current.frame.max(onset_frame))?)?;
+            }
+            point += 1;
+        }
+        let current = points[point];
+        let shift = if current.beats_per_frame == 0.into() {
+            let stopped = stopped_frames
+                .checked_add(frame.checked_sub(current.frame.max(onset_frame))?)?
+                .checked_div(rate.into())?;
+            wrapped_product(stopped_rate, stopped)?
+        } else {
+            let beat = current.transport_beat.checked_add(
+                frame
+                    .checked_sub(current.frame)?
+                    .checked_mul(current.beats_per_frame)?,
+            )?;
+            wrapped_product(*beat_rate, beat)?
+        };
+        let phase = wrapped_sum(lfo.phase(), shift)?;
+        *sample = [
+            lfo.depth() * oscillator::shape_value(lfo.shape(), phase, lfo.duty_cycle())?,
+            1.0,
+        ];
+    }
+    Ok(output)
+}
+
 /// Return value and activation columns for a seconds-clock LFO.
 /// Sine interpolation uses knots aligned to the last event's first frame.
 pub fn sample(
@@ -128,6 +199,11 @@ pub fn sample(
     rate: i64,
     interval: i64,
 ) -> Result<Vec<[f64; 2]>, Error> {
+    if definition.stopped_rate_hz().is_some() {
+        return Err(Error::Invalid(
+            "stopped-rate LFO requires transport sampling with a voice onset".into(),
+        ));
+    }
     if rate <= 0 || interval <= 0 || anchor.rate < 0.into() || anchor.age < 0.into() {
         return Err(Error::Invalid("invalid forward LFO block clock".into()));
     }

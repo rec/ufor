@@ -59,8 +59,22 @@ impl TempoMap {
         self.points[index].beat_at(seconds)
     }
 
+    /// Return the host playback state at this exact time.
+    pub fn running_at(&self, seconds: Rational) -> Result<bool, Error> {
+        Ok(self.points[self.index_at(seconds)?].running)
+    }
+
     /// Integrate running beats across the interval, ignoring transport seeks.
     pub fn elapsed_beats(&self, start: Rational, end: Rational) -> Result<Rational, Error> {
+        self.elapsed(start, end, true)
+    }
+
+    /// Measure seconds spent stopped, independently of tempo and seeks.
+    pub fn stopped_duration(&self, start: Rational, end: Rational) -> Result<Rational, Error> {
+        self.elapsed(start, end, false)
+    }
+
+    fn elapsed(&self, start: Rational, end: Rational, running: bool) -> Result<Rational, Error> {
         if end < start || start < 0.into() {
             return Err(invalid("clock interval must be ordered and nonnegative"));
         }
@@ -71,8 +85,14 @@ impl TempoMap {
                 .points
                 .get(index + 1)
                 .map_or(end, |p| end.min(p.at_seconds));
-            if point.running && right > left {
-                elapsed = elapsed.checked_add(point.elapsed(right.checked_sub(left)?)?)?;
+            if point.running == running && right > left {
+                let duration = right.checked_sub(left)?;
+                let amount = if running {
+                    point.elapsed(duration)?
+                } else {
+                    duration
+                };
+                elapsed = elapsed.checked_add(amount)?;
             }
             if right == end {
                 break;

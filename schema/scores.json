@@ -8153,6 +8153,20 @@
           ],
           "title": "Rate"
         },
+        "stopped_rate_hz": {
+          "anyOf": [
+            {
+              "format": "fraction",
+              "ge": 0,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stopped Rate Hz"
+        },
         "phase": {
           "anyOf": [
             {

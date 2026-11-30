@@ -89,6 +89,78 @@ fn paused_lfo_holds_activation_and_reverse_lfo_advances_it() {
 }
 
 #[test]
+fn transport_lfo_follows_song_phase_and_accumulates_only_stopped_voice_time() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/tempo-map.json")).unwrap();
+    let data = &data["transport_lfo"];
+    let limits = PreparationLimits::default();
+    let tempo = codec::parse_tempo_map(&data["map"].to_string(), Format::Json, limits).unwrap();
+    let definition =
+        codec::parse_generator(&data["definition"].to_string(), Format::Json, limits).unwrap();
+    let rate = data["sample_rate"].as_i64().unwrap();
+    for voice in data["voices"].as_array().unwrap() {
+        let first = voice["onset_frame"].as_i64().unwrap();
+        let onset = Rational::new(first, rate).unwrap();
+        let expected: Vec<_> = voice["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| [v.as_f64().unwrap(), 1.0])
+            .collect();
+        let whole = lfo_block::sample_transport_exact(
+            &definition,
+            onset,
+            first,
+            expected.len(),
+            rate,
+            &tempo,
+        )
+        .unwrap();
+        assert_eq!(whole, expected);
+        let chunk =
+            lfo_block::sample_transport_exact(&definition, onset, first + 3, 4, rate, &tempo)
+                .unwrap();
+        assert_eq!(chunk, whole[3..7]);
+        assert!(
+            lfo_block::sample_transport_exact(&definition, onset, first - 1, 1, rate, &tempo)
+                .is_err()
+        );
+    }
+    let anchor = Anchor {
+        at: 0.into(),
+        coordinate: 0.into(),
+        age: 0.into(),
+        rate: 1.into(),
+    };
+    assert!(
+        lfo_block::sample_exact(
+            &definition,
+            anchor,
+            Motion::Forward,
+            0,
+            1,
+            rate,
+            Some(&tempo)
+        )
+        .is_err()
+    );
+    let Body::Lfo(body) = definition.body() else {
+        panic!("expected LFO");
+    };
+    assert!(lfo_block::sample(body, anchor, 0, 1, rate, 1).is_err());
+
+    let mut raw = data["definition"].clone();
+    raw.as_object_mut().unwrap().remove("stopped_rate_hz");
+    let legacy = codec::parse_generator(&raw.to_string(), Format::Json, limits).unwrap();
+    let stored = codec::generator_text(&legacy, Format::Json).unwrap();
+    assert!(!stored.contains("stopped_rate_hz"));
+    let stopped =
+        lfo_block::sample_exact(&legacy, anchor, Motion::Forward, 0, 3, rate, Some(&tempo))
+            .unwrap();
+    assert_eq!(stopped, [[0.0, 1.0]; 3]);
+}
+
+#[test]
 fn exact_generator_quantities_share_the_python_contract() {
     for case in cases()["quantities"].as_array().unwrap() {
         let result = match case["input"].as_str() {

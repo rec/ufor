@@ -275,6 +275,20 @@ source that should keep running needs a continuously advancing host clock.
 coordinates, and beat-quantization queries. This does not add musical-time
 placement to `Composition`. A `position_driver = "transport"` LFO requires a
 beat clock, transport reset, and no onset delay or fade.
+With no `stopped_rate_hz`, a transport-position LFO continues to observe song
+phase while stopped. The optional exact nonnegative rate selects a separate
+voice-local phase while stopped. It applies to centered voice LFOs with a
+fixed positive beat rate, transport reset, and no markers, delay, or fade.
+While playing, phase is the authored phase plus the song beat multiplied by
+the beat rate. While stopped, phase is the authored phase plus
+`stopped_rate_hz` multiplied by the duration spent stopped since that voice
+began. Both phases wrap modulo one. Seeks change the next running phase and
+leave the stopped duration intact. An explicit zero stopped rate holds the
+authored phase during stopped intervals. Hosts need the immutable tempo map
+and the voice's absolute activation time to evaluate or restore this profile.
+The ordinary scalar and block interfaces that take a single clock coordinate
+must reject the stopped-rate profile.
+
 Absolute song-grid alignment is obtained by starting at the designated origin
 and replaying its rate/reset events, not by resetting at the requested seek
 position. Scope and reset policy are independent: joining a shared instrument
