@@ -58,6 +58,13 @@ fn every_score_kind_round_trips_in_json_and_toml() {
         }
         let score = codec::parse_score(&input, format, limits)
             .unwrap_or_else(|error| panic!("{kind} fixture: {error}"));
+        if let Some(count) = case["records"].as_u64() {
+            let maximum = usize::try_from(count).unwrap();
+            let exact = PreparationLimits::new(maximum).unwrap();
+            let short = PreparationLimits::new(maximum - 1).unwrap();
+            assert!(codec::parse_score(&input, format, exact).is_ok(), "{kind}");
+            assert!(codec::parse_score(&input, format, short).is_err(), "{kind}");
+        }
         for output_format in [Format::Json, Format::Toml] {
             let text = codec::score_text(&score, output_format)
                 .unwrap_or_else(|error| panic!("{kind} {output_format:?} export: {error}"));

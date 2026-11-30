@@ -8,7 +8,7 @@ from typing import Literal
 import tomlkit
 from pydantic import TypeAdapter
 
-from .envelfo_contract import omits_default_record
+from .envelfo_contract import omits_default_record, record_limit
 from .number import MAX_INTEGER, MIN_INTEGER
 from .samples.processing import SoundSettings
 from .score_types import ScoreValue
@@ -16,7 +16,9 @@ from .score_types import ScoreValue
 MAX_SCORE_CHARACTERS = 16 * 1024 * 1024
 
 
-def migrate_score_v3(value: dict[str, object]) -> ScoreValue:
+def migrate_score_v3(
+    value: dict[str, object], *, max_records: int = 10000
+) -> ScoreValue:
     """Convert one decoded version 3 score to the version 4 asset representation."""
     if value.get('format') != 'recs' or type(value.get('version')) is not int:
         raise ValueError('migration requires a recs version 3 score')
@@ -32,13 +34,15 @@ def migrate_score_v3(value: dict[str, object]) -> ScoreValue:
         if not isinstance(body, dict):
             raise ValueError('version 3 slideshow body must be an object')
         _migrate_assets(body.get('assets'))
-    return TypeAdapter(ScoreValue).validate_python(data, context={'portable': True})
+    return _portable_score(data, max_records)
 
 
-def parse_score(text: str, format: Literal['json', 'toml'] = 'toml') -> ScoreValue:
+def parse_score(
+    text: str, format: Literal['json', 'toml'] = 'toml', *, max_records: int = 10000
+) -> ScoreValue:
     """Decode and validate a portable score, defaulting to TOML."""
     data = parse_toml_document(text) if format == 'toml' else _parse_json_document(text)
-    return TypeAdapter(ScoreValue).validate_python(data, context={'portable': True})
+    return _portable_score(data, max_records)
 
 
 def parse_toml_document(text: str) -> dict[str, object]:
@@ -53,17 +57,17 @@ def parse_toml_document(text: str) -> dict[str, object]:
     return data
 
 
-def score_toml(value: ScoreValue) -> str:
-    data = _score_data(value, exclude_none=True)
+def score_toml(value: ScoreValue, *, max_records: int = 10000) -> str:
+    data = _score_data(value, max_records, exclude_none=True)
     _check_toml_values(data)
     text = tomlkit.dumps(data)
     _check_score_characters(text)
     return text
 
 
-def score_json(value: ScoreValue) -> str:
+def score_json(value: ScoreValue, *, max_records: int = 10000) -> str:
     """Revalidate and write a portable score as JSON."""
-    data = _score_data(value, exclude_none=False)
+    data = _score_data(value, max_records, exclude_none=False)
     text = dumps(data, ensure_ascii=False, allow_nan=False)
     _check_score_characters(text)
     return text
@@ -125,10 +129,16 @@ def _finite_json_float(text: str) -> float:
     return value
 
 
-def _score_data(value: ScoreValue, *, exclude_none: bool) -> dict[str, object]:
-    validated = TypeAdapter(ScoreValue).validate_python(
-        value.model_dump(), context={'portable': True}
+def _portable_score(value: object, max_records: int) -> ScoreValue:
+    return TypeAdapter(ScoreValue).validate_python(
+        value, context={'portable': True, 'max_records': record_limit(max_records)}
     )
+
+
+def _score_data(
+    value: ScoreValue, max_records: int, *, exclude_none: bool
+) -> dict[str, object]:
+    validated = _portable_score(value.model_dump(), max_records)
     data = validated.model_dump(mode='json', exclude_none=exclude_none)
     _check_document_budget(data)
     return data
