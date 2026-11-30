@@ -6,6 +6,12 @@
     "pitch_cents": 12,
     "gain_db": 3
   },
+  "rejected": [
+    {"delay_seconds": -0.5},
+    {"offset_frames": -1},
+    {"pitch_cents": -1},
+    {"gain_db": -1}
+  ],
   "cases": [
     {
       "part": "piano",

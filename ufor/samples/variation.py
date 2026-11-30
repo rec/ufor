@@ -12,13 +12,13 @@ from ..base import Frame, Identifier, Model, Seconds
 class Variation(Model):
     """Maximum independent variation applied when one voice starts."""
 
-    delay_seconds: Seconds = 0
+    delay_seconds: Seconds = Field(default=0, allow_inf_nan=False)
     offset_frames: Frame = 0
     pitch_cents: Annotated[float, units.unit_validator('musical_cent')] = Field(
-        default=0, strict=True, ge=0
+        default=0, strict=True, ge=0, allow_inf_nan=False
     )
     gain_db: Annotated[float, units.unit_validator('decibel')] = Field(
-        default=0, strict=True, ge=0
+        default=0, strict=True, ge=0, allow_inf_nan=False
     )
 
 

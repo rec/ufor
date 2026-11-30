@@ -3,6 +3,8 @@ use ufor::codec::{self, Format};
 use ufor::identifier::Identifier;
 use ufor::samples::variation::{DrawEvent, Variation};
 
+const VARIATIONS: &str = include_str!("../../../conformance/variation.json");
+
 #[test]
 fn sampler_draws_match_shared_vectors() {
     let ranges: Value =
@@ -15,8 +17,7 @@ fn sampler_draws_match_shared_vectors() {
         );
     }
 
-    let variations: Value =
-        serde_json::from_str(include_str!("../../../conformance/variation.json")).unwrap();
+    let variations: Value = serde_json::from_str(VARIATIONS).unwrap();
     let variation =
         codec::parse_sample_variation(&variations["variation"].to_string(), Format::Json).unwrap();
     for case in variations["cases"].as_array().unwrap() {
@@ -36,6 +37,14 @@ fn sampler_draws_match_shared_vectors() {
                 .offset_frames
                 >= 0
         );
+    }
+}
+
+#[test]
+fn sampler_variation_rejects_negative_bounds_during_decode() {
+    let variations: Value = serde_json::from_str(VARIATIONS).unwrap();
+    for case in variations["rejected"].as_array().unwrap() {
+        assert!(codec::parse_sample_variation(&case.to_string(), Format::Json).is_err());
     }
 }
 

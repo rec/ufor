@@ -42,7 +42,7 @@ impl DrawEvent {
 
 /// Canonical variation bounds in seconds, sample frames, cents and decibels.
 #[derive(Debug, Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(try_from = "VariationDefinition")]
 pub struct Variation {
     pub delay_seconds: f64,
     pub offset_frames: i64,
@@ -65,15 +65,7 @@ impl Variation {
         event: &DrawEvent,
         identity: &Identifier,
     ) -> Result<ResolvedVariation, Error> {
-        if self.offset_frames < 0
-            || [self.delay_seconds, self.pitch_cents, self.gain_db]
-                .iter()
-                .any(|value| !value.is_finite() || *value < 0.0)
-        {
-            return Err(Error::Invalid(
-                "sample variation bounds must be finite and nonnegative".into(),
-            ));
-        }
+        self.validate()?;
         let mut digest = event.digest("sample-variation-v1");
         hash_field(&mut digest, identity.as_str());
         let mut offset = digest.clone();
@@ -85,6 +77,43 @@ impl Variation {
             pitch_cents: self.pitch_cents * (2.0 * unit_interval(&digest, "pitch_cents") - 1.0),
             gain_db: self.gain_db * (2.0 * unit_interval(&digest, "gain_db") - 1.0),
         })
+    }
+
+    fn validate(&self) -> Result<(), Error> {
+        if self.offset_frames < 0
+            || [self.delay_seconds, self.pitch_cents, self.gain_db]
+                .iter()
+                .any(|value| !value.is_finite() || *value < 0.0)
+        {
+            return Err(Error::Invalid(
+                "sample variation bounds must be finite and nonnegative".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct VariationDefinition {
+    delay_seconds: f64,
+    offset_frames: i64,
+    pitch_cents: f64,
+    gain_db: f64,
+}
+
+impl TryFrom<VariationDefinition> for Variation {
+    type Error = Error;
+
+    fn try_from(value: VariationDefinition) -> Result<Self, Error> {
+        let variation = Self {
+            delay_seconds: value.delay_seconds,
+            offset_frames: value.offset_frames,
+            pitch_cents: value.pitch_cents,
+            gain_db: value.gain_db,
+        };
+        variation.validate()?;
+        Ok(variation)
     }
 }
 

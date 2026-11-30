@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from ufor.samples.variation import ResolvedVariation, Variation, resolve
 
@@ -29,3 +30,15 @@ def test_variation_is_independent_of_unrelated_voices() -> None:
     first = resolve(variation, 42, 'piano', 'note-a', 100, 3, 'take-a')
     resolve(variation, 42, 'drums', 'note-b', 100, 3, 'take-b')
     assert resolve(variation, 42, 'piano', 'note-a', 100, 3, 'take-a') == first
+
+
+@pytest.mark.parametrize('case', CASES['rejected'])
+def test_variation_rejects_negative_bounds(case: dict[str, float]) -> None:
+    with pytest.raises(ValidationError):
+        Variation.model_validate(case)
+
+
+@pytest.mark.parametrize('field', ['delay_seconds', 'pitch_cents', 'gain_db'])
+def test_variation_rejects_infinite_bounds(field: str) -> None:
+    with pytest.raises(ValidationError):
+        Variation.model_validate({field: float('inf')})
