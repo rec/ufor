@@ -673,7 +673,7 @@ pub fn score_text(value: &Score, format: Format) -> Result<String, Error> {
         (Format::Toml, Score::Animation(animation)) => write(&animation.to_toml()?, format),
         _ => write(value, format),
     }?;
-    check_score_characters(&text)?;
+    parse_value(&text, format)?;
     Ok(text)
 }
 

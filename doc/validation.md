@@ -136,10 +136,9 @@ credential-free. Provider modules are dotted Python names, functions are Python
 identifiers, and arguments contain recursive finite JSON values only. Provider
 arguments are limited to 10000 values and 64 nesting levels. `parse_score`
 accepts at most 16777216 TOML characters, 100000 decoded values, and 64 decoded
-nesting levels; larger documents fail validation. The score writers also
-reject output beyond the character limit. Portable TOML integer
-values must fit in signed 64-bit storage. Use JSON for fields that permit a
-wider integer, such as an unsigned event ordinal.
+nesting levels. Score writers enforce the same limits on their output.
+Portable TOML integer values must fit in signed 64-bit storage. Use JSON for
+fields that permit a wider integer, such as an unsigned event ordinal.
 
 Validation grants no authority to read a volume, open a network connection,
 contact Git, import Python, or decode media. Hosts resolve those declarations

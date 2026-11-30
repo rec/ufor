@@ -96,6 +96,17 @@ def test_score_toml_rejects_output_above_the_character_limit() -> None:
         score_toml(score)
 
 
+def test_score_toml_rejects_output_above_the_value_limit() -> None:
+    score = OscillatorScore(
+        name='large',
+        title='Large score',
+        tags=[f'#tag{i}' for i in range(100_000)],
+        body=Oscillator(),
+    )
+    with pytest.raises(ValueError, match='score document exceeds 100000 values'):
+        score_toml(score)
+
+
 @pytest.mark.parametrize('name', ['a:b', 'a#b', 'a/b', 'a.*b', ' a', 'a '])
 def test_reserved_name_characters_are_rejected(name: str) -> None:
     with pytest.raises(ValidationError):

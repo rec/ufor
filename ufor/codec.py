@@ -57,6 +57,7 @@ def score_toml(value: ScoreValue) -> str:
         value.model_dump(), context={'portable': True}
     )
     data = validated.model_dump(mode='json', exclude_none=True)
+    _check_document_budget(data)
     _check_toml_values(data)
     text = tomlkit.dumps(data)
     _check_score_characters(text)
