@@ -17,8 +17,9 @@ from reccy.configuration import units
 
 from .. import base, control, envelfo_contract
 from ..approach import ExponentialApproach
-from ..assets import Asset, AudioDescription, is_finite_audio_source
-from ..base import Identifier, Model, Text, unique
+from ..assets import AudioAsset, is_finite_audio_source
+from ..audio_effects import AttachmentScope, EffectGraph
+from ..base import FiniteScalar, Identifier, Model, Text, unique
 from ..envelfo import Envelope
 from ..events import ControlChange, LFOChange, PerformanceEvent, Trigger
 from ..interface import (
@@ -136,10 +137,44 @@ class ResolvedSlotSettings(Model):
     selection: Identifier | None
 
 
+class EffectSend(Model):
+    bus: Identifier
+    gain: FiniteScalar = Field(ge=0)
+
+
+class EffectBus(Model):
+    """Process the sum of slot sends from an ordered pair of output channels."""
+
+    name: Identifier
+    input_channels: list[str] = Field(min_length=2, max_length=2)
+    graph: EffectGraph
+    returns: list[ChannelRoute] = Field(min_length=1)
+
+    @model_validator(mode='after')
+    def stereo_graph(self) -> Self:
+        unique(self.input_channels, 'effect bus input channel')
+        outputs = self.graph.output_channels()
+        if (
+            self.graph.scope != AttachmentScope.instrument
+            or len(self.graph.inputs) != 1
+            or len(self.graph.inputs[0].channels) != 2
+            or len(outputs) != 2
+        ):
+            raise ValueError(
+                'Effect bus requires a stereo instrument graph with one input'
+            )
+        unique(((r.input, r.output) for r in self.returns), 'effect bus return route')
+        if any(r.input not in outputs for r in self.returns):
+            raise ValueError('Effect bus return input must name a graph output channel')
+        return self
+
+
 class _Slot(_SamplerLayer):
     name: Identifier
     mapping: Mapping
     channels: list[ChannelRoute] = Field(min_length=1)
+    direct_gain: FiniteScalar = Field(default=1.0, ge=0, exclude_if=lambda v: v == 1.0)
+    sends: list[EffectSend] = Field(default_factory=list, exclude_if=lambda v: not v)
     title: Text | None = None
     description: str | None = None
     tags: list[Text] = Field(default_factory=list)
@@ -348,6 +383,9 @@ class SampleInstrument(Model):
     )
     slices: list[Slice]
     settings: SampleSettings
+    effect_buses: list[EffectBus] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     groups: list[SlotGroup] = Field(default_factory=list)
     voice_pools: list[VoicePool] = Field(default_factory=list)
     note_voice_pools: list[NoteVoicePool] = Field(
@@ -363,11 +401,23 @@ class SampleInstrument(Model):
                 info.context.get('max_records', 10000)
             )
             envelfo_contract.check_records(len(self.slots), maximum)
+            if self.effect_buses:
+                envelfo_contract.check_records(
+                    sum(1 + len(b.returns) for b in self.effect_buses)
+                    + sum(len(s.sends) for s in self.slots),
+                    maximum,
+                )
         unique((s.name for s in self.slots), 'slot ID')
         unique((s.name for s in self.slices), 'slice ID')
         unique((g.name for g in self.groups), 'slot group ID')
         unique((p.name for p in self.voice_pools), 'voice pool ID')
         unique((p.name for p in self.note_voice_pools), 'note voice pool ID')
+        unique((b.name for b in self.effect_buses), 'effect bus ID')
+        bus_names = {b.name for b in self.effect_buses}
+        for slot in self.slots:
+            unique((s.bus for s in slot.sends), 'slot effect send')
+            if any(s.bus not in bus_names for s in slot.sends):
+                raise ValueError(f'Slot {slot.name}: unknown effect bus')
         unique(
             (n for p in self.note_voice_pools for n in p.templates), 'note voice slot'
         )
@@ -627,16 +677,6 @@ class SampleInstrument(Model):
                 )
 
 
-class AudioAsset(Asset):
-    audio: AudioDescription
-
-    @model_validator(mode='after')
-    def audio_extent(self) -> Self:
-        if is_finite_audio_source(self.location) and self.audio.frames is None:
-            raise ValueError(f'{self.location.kind} requires a finite audio extent')
-        return self
-
-
 def resolve_slots(
     instrument: SampleInstrument,
 ) -> dict[Identifier, ResolvedSlotSettings]:
@@ -687,6 +727,15 @@ class SampleInstrumentScore(InterfaceScore):
         output = audio[0].stream
         if not isinstance(output, AudioType):
             raise ValueError('instrument audio must be an audio output')
+        for bus in self.body.effect_buses:
+            if bus.graph.owner != self.name:
+                raise ValueError(
+                    f'Effect bus {bus.name}: graph must be owned by the sampler'
+                )
+            if any(c not in output.channels for c in bus.input_channels):
+                raise ValueError(f'Effect bus {bus.name}: unknown input channel')
+            if any(r.output not in output.channels for r in bus.returns):
+                raise ValueError(f'Effect bus {bus.name}: unknown return channel')
         events = performance[0].stream
         standard_events = {
             'trigger',

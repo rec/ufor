@@ -187,6 +187,16 @@ class AudioDescription(Model):
         return self
 
 
+class AudioAsset(Asset):
+    audio: AudioDescription
+
+    @model_validator(mode='after')
+    def audio_extent(self) -> Self:
+        if is_finite_audio_source(self.location) and self.audio.frames is None:
+            raise ValueError(f'{self.location.kind} requires a finite audio extent')
+        return self
+
+
 def is_finite_audio_source(location: AssetLocation) -> bool:
     return not isinstance(location, StreamLocation) and not (
         isinstance(location, PythonProviderLocation)

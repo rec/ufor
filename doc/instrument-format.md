@@ -185,6 +185,17 @@ gains. Pan/balance modulation uses the same law when supported by the consumer.
 The selection is
 serialized in the document so playback does not depend on a host-wide switch.
 
+`body.effect_buses` declares named, instrument-local stereo effect graphs.
+Each bus reads its ordered `input_channels` from the routed, post-pan slot
+signal and maps the pair by position to the graph input's channels. File and
+generated slots can contribute `sends` by bus name. Apply each send's
+nonnegative linear `gain` and sum the contributions before
+processing a single shared graph. The graph's `owner` is the score name. It
+has one stereo main input and a stereo output. `returns` route each named
+graph output channel to a declared instrument output with a linear gain.
+Each slot's nonnegative linear `direct_gain` scales its dry output separately
+from the sends. The default is unity with no sends or buses.
+
 | Owner | Fields |
 | --- | --- |
 | Root | `name`, `title`, optional `description`, `tags`, native `timebases`, declared `assets`, public `inputs`, `outputs` and `parameters`, `body` |

@@ -284,8 +284,9 @@ placement to `Composition`. A `position_driver = "transport"` LFO requires a
 beat clock, transport reset, and no onset delay or fade.
 With no `stopped_rate_hz`, a transport-position LFO continues to observe song
 phase while stopped. The optional exact nonnegative rate selects a separate
-voice-local phase while stopped. It applies to centered voice LFOs with a
+voice-local phase while stopped. It applies to voice LFOs with a
 fixed positive beat rate, transport reset, and no markers, delay, or fade.
+The waveform uses the authored center and depth in both transport states.
 While playing, phase is the authored phase plus the song beat multiplied by
 the beat rate. While stopped, phase is the authored phase plus
 `stopped_rate_hz` multiplied by the duration spent stopped since that voice

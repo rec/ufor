@@ -304,7 +304,7 @@
               "fill": "#/$defs/Fill",
               "fire_and_embers": "#/$defs/FireAndEmbers",
               "fire_flies": "#/$defs/FireFlies",
-              "gain": "#/$defs/Gain",
+              "gain": "#/$defs/ufor__light_animation__Gain",
               "grey_code": "#/$defs/GreyCode",
               "halves_rainbow": "#/$defs/HalvesRainbow",
               "hamiltonian": "#/$defs/Hamiltonian",
@@ -480,7 +480,7 @@
               "$ref": "#/$defs/Crossfade"
             },
             {
-              "$ref": "#/$defs/Gain"
+              "$ref": "#/$defs/ufor__light_animation__Gain"
             },
             {
               "$ref": "#/$defs/Cues"
@@ -994,7 +994,7 @@
         },
         "connections": {
           "items": {
-            "$ref": "#/$defs/Connection"
+            "$ref": "#/$defs/ufor__interface__Connection"
           },
           "title": "Connections",
           "type": "array"
@@ -1302,6 +1302,16 @@
       ],
       "title": "Asset",
       "type": "object"
+    },
+    "AttachmentScope": {
+      "enum": [
+        "voice",
+        "instrument",
+        "master",
+        "host"
+      ],
+      "title": "AttachmentScope",
+      "type": "string"
     },
     "AudioAsset": {
       "additionalProperties": false,
@@ -2086,6 +2096,71 @@
       "title": "BindingScore",
       "type": "object"
     },
+    "Bitcrusher": {
+      "additionalProperties": false,
+      "description": "Signed quantization with an integer, capture-latched sample hold.",
+      "properties": {
+        "kind": {
+          "const": "bitcrusher",
+          "default": "bitcrusher",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "bits": {
+          "default": 8,
+          "maximum": 24,
+          "minimum": 1,
+          "title": "Bits",
+          "type": "integer"
+        },
+        "hold_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1,
+          "title": "Hold Frames"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Bitcrusher",
+      "type": "object"
+    },
     "Broadcast": {
       "additionalProperties": false,
       "properties": {
@@ -2484,6 +2559,87 @@
       "title": "CaptionTrack",
       "type": "object"
     },
+    "CapturedBuffer": {
+      "additionalProperties": false,
+      "description": "Triggered reverse, direct-position scrub or repeating captured input.",
+      "properties": {
+        "kind": {
+          "const": "captured_buffer",
+          "default": "captured_buffer",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "reverse",
+            "scrub",
+            "stutter"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "window_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.25,
+          "title": "Window Seconds"
+        },
+        "position": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Position",
+          "type": "number"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "maximum_pending_actions": {
+          "default": 64,
+          "minimum": 1,
+          "title": "Maximum Pending Actions",
+          "type": "integer"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name",
+        "mode"
+      ],
+      "title": "CapturedBuffer",
+      "type": "object"
+    },
     "CellularAutomaton": {
       "additionalProperties": false,
       "properties": {
@@ -2667,6 +2823,57 @@
         "slots"
       ],
       "title": "ChannelEncoding",
+      "type": "object"
+    },
+    "ChannelMatrix": {
+      "additionalProperties": false,
+      "description": "Always-applied named-channel routing with explicit linear coefficients.",
+      "properties": {
+        "kind": {
+          "const": "matrix",
+          "default": "matrix",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "input_channels": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Input Channels",
+          "type": "array"
+        },
+        "output_channels": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Output Channels",
+          "type": "array"
+        },
+        "coefficients": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "minItems": 1,
+          "title": "Coefficients",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "input_channels",
+        "output_channels",
+        "coefficients"
+      ],
+      "title": "ChannelMatrix",
       "type": "object"
     },
     "ChannelRoute": {
@@ -3422,6 +3629,219 @@
       "title": "Compositor",
       "type": "object"
     },
+    "Compressor": {
+      "additionalProperties": false,
+      "description": "Linked peak, feed-forward compression with an explicit detector port.",
+      "properties": {
+        "kind": {
+          "const": "compressor",
+          "default": "compressor",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "threshold_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": -18.0,
+          "title": "Threshold Db"
+        },
+        "ratio": {
+          "default": 4.0,
+          "minimum": 1,
+          "title": "Ratio",
+          "type": "number"
+        },
+        "knee_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 6.0,
+          "title": "Knee Db"
+        },
+        "attack_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.01,
+          "title": "Attack Seconds"
+        },
+        "release_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.1,
+          "title": "Release Seconds"
+        },
+        "makeup_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Makeup Db"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Compressor",
+      "type": "object"
+    },
+    "CompressorBand": {
+      "additionalProperties": false,
+      "description": "Neutral-by-default linked peak compression for one crossover band.",
+      "properties": {
+        "threshold_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": -18.0,
+          "title": "Threshold Db"
+        },
+        "ratio": {
+          "default": 1.0,
+          "minimum": 1,
+          "title": "Ratio",
+          "type": "number"
+        },
+        "knee_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 6.0,
+          "title": "Knee Db"
+        },
+        "attack_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.01,
+          "title": "Attack Seconds"
+        },
+        "release_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.1,
+          "title": "Release Seconds"
+        },
+        "makeup_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Makeup Db"
+        }
+      },
+      "title": "CompressorBand",
+      "type": "object"
+    },
     "Computed": {
       "additionalProperties": false,
       "properties": {
@@ -3559,23 +3979,6 @@
         }
       },
       "title": "ConfettiWithDecay",
-      "type": "object"
-    },
-    "Connection": {
-      "additionalProperties": false,
-      "properties": {
-        "source": {
-          "$ref": "#/$defs/OutputSelection"
-        },
-        "destination": {
-          "$ref": "#/$defs/InputSelection"
-        }
-      },
-      "required": [
-        "source",
-        "destination"
-      ],
-      "title": "Connection",
       "type": "object"
     },
     "ContentIdentity": {
@@ -4046,6 +4449,98 @@
       "title": "Conversion",
       "type": "string"
     },
+    "Convolution": {
+      "additionalProperties": false,
+      "description": "Always-wet named matrix FIR with uniform partition latency.",
+      "properties": {
+        "kind": {
+          "const": "convolution",
+          "default": "convolution",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "input_channels": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Input Channels",
+          "type": "array"
+        },
+        "output_channels": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Output Channels",
+          "type": "array"
+        },
+        "kernels": {
+          "items": {
+            "$ref": "#/$defs/ConvolutionKernel"
+          },
+          "minItems": 1,
+          "title": "Kernels",
+          "type": "array"
+        },
+        "partition_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 256,
+          "title": "Partition Frames"
+        }
+      },
+      "required": [
+        "name",
+        "input_channels",
+        "output_channels",
+        "kernels"
+      ],
+      "title": "Convolution",
+      "type": "object"
+    },
+    "ConvolutionKernel": {
+      "additionalProperties": false,
+      "properties": {
+        "input_channel": {
+          "title": "Input Channel",
+          "type": "string"
+        },
+        "output_channel": {
+          "title": "Output Channel",
+          "type": "string"
+        },
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "channel": {
+          "title": "Channel",
+          "type": "string"
+        }
+      },
+      "required": [
+        "input_channel",
+        "output_channel",
+        "asset",
+        "channel"
+      ],
+      "title": "ConvolutionKernel",
+      "type": "object"
+    },
     "Crop": {
       "additionalProperties": false,
       "properties": {
@@ -4108,6 +4603,42 @@
         "fade"
       ],
       "title": "Crossfade",
+      "type": "object"
+    },
+    "Crossfader": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "crossfader",
+          "default": "crossfader",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "law": {
+          "enum": [
+            "linear",
+            "equal_power"
+          ],
+          "title": "Law",
+          "type": "string"
+        },
+        "position": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Position",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "law"
+      ],
+      "title": "Crossfader",
       "type": "object"
     },
     "Cue": {
@@ -4369,6 +4900,581 @@
       ],
       "title": "DurationUnit",
       "type": "string"
+    },
+    "DynamicEQ": {
+      "additionalProperties": false,
+      "description": "One normalized bell band with linked peak-driven downward dynamics.",
+      "properties": {
+        "kind": {
+          "const": "dynamic_eq",
+          "default": "dynamic_eq",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "center_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1000.0,
+          "title": "Center Hz"
+        },
+        "q": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Q",
+          "type": "number"
+        },
+        "threshold_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": -18.0,
+          "title": "Threshold Db"
+        },
+        "ratio": {
+          "default": 1.0,
+          "minimum": 1,
+          "title": "Ratio",
+          "type": "number"
+        },
+        "knee_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 6.0,
+          "title": "Knee Db"
+        },
+        "attack_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.01,
+          "title": "Attack Seconds"
+        },
+        "release_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.1,
+          "title": "Release Seconds"
+        },
+        "maximum_cut_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 12.0,
+          "title": "Maximum Cut Db"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "DynamicEQ",
+      "type": "object"
+    },
+    "EffectBus": {
+      "additionalProperties": false,
+      "description": "Process the sum of slot sends from an ordered pair of output channels.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "input_channels": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Input Channels",
+          "type": "array"
+        },
+        "graph": {
+          "$ref": "#/$defs/EffectGraph"
+        },
+        "returns": {
+          "items": {
+            "$ref": "#/$defs/ChannelRoute"
+          },
+          "minItems": 1,
+          "title": "Returns",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "input_channels",
+        "graph",
+        "returns"
+      ],
+      "title": "EffectBus",
+      "type": "object"
+    },
+    "EffectGraph": {
+      "additionalProperties": false,
+      "properties": {
+        "envelfos": {
+          "additionalProperties": {
+            "discriminator": {
+              "mapping": {
+                "envelope": "#/$defs/Envelope",
+                "lfo": "#/$defs/LFO",
+                "patch": "#/$defs/Patch",
+                "reference": "#/$defs/EnveLFOReference",
+                "sample_hold": "#/$defs/SampleHold",
+                "stages": "#/$defs/Stages"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/LFO"
+              },
+              {
+                "$ref": "#/$defs/Envelope"
+              },
+              {
+                "$ref": "#/$defs/Stages"
+              },
+              {
+                "$ref": "#/$defs/SampleHold"
+              },
+              {
+                "$ref": "#/$defs/Patch"
+              },
+              {
+                "$ref": "#/$defs/EnveLFOReference"
+              }
+            ]
+          },
+          "title": "Envelfos",
+          "type": "object"
+        },
+        "modulation": {
+          "$ref": "#/$defs/Modulation",
+          "default": {
+            "parameters": [],
+            "sources": [],
+            "routes": []
+          }
+        },
+        "bindings": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "control": "#/$defs/ufor__samples__processing__ControlBinding",
+                "envelfo": "#/$defs/GeneratorBinding",
+                "follower": "#/$defs/FollowerBinding",
+                "key": "#/$defs/EventBinding",
+                "velocity": "#/$defs/EventBinding"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/EventBinding"
+              },
+              {
+                "$ref": "#/$defs/ufor__samples__processing__ControlBinding"
+              },
+              {
+                "$ref": "#/$defs/GeneratorBinding"
+              },
+              {
+                "$ref": "#/$defs/FollowerBinding"
+              }
+            ]
+          },
+          "title": "Bindings",
+          "type": "array"
+        },
+        "event_connections": {
+          "items": {
+            "$ref": "#/$defs/EnvelfoEventConnection"
+          },
+          "title": "Event Connections",
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/$defs/AttachmentScope"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/GraphInput"
+          },
+          "minItems": 1,
+          "title": "Inputs",
+          "type": "array"
+        },
+        "processors": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "bitcrusher": "#/$defs/Bitcrusher",
+                "captured_buffer": "#/$defs/CapturedBuffer",
+                "compressor": "#/$defs/Compressor",
+                "convolution": "#/$defs/Convolution",
+                "crossfader": "#/$defs/Crossfader",
+                "dynamic_eq": "#/$defs/DynamicEQ",
+                "expander": "#/$defs/Expander",
+                "filter": "#/$defs/Filter",
+                "follower": "#/$defs/Follower",
+                "frequency_shifter": "#/$defs/FrequencyShifter",
+                "gain": "#/$defs/ufor__audio_effects__Gain",
+                "gate": "#/$defs/Gate",
+                "granulator": "#/$defs/Granulator",
+                "highpass": "#/$defs/Highpass",
+                "limiter": "#/$defs/Limiter",
+                "matrix": "#/$defs/ChannelMatrix",
+                "matrix_delay": "#/$defs/MatrixDelay",
+                "mixer": "#/$defs/Mixer",
+                "modulated_delay": "#/$defs/ModulatedDelay",
+                "multiband_compressor": "#/$defs/MultibandCompressor",
+                "multiply": "#/$defs/Multiply",
+                "octave_divider": "#/$defs/OctaveDivider",
+                "phaser": "#/$defs/Phaser",
+                "resonant_delay": "#/$defs/ResonantDelay",
+                "reverb": "#/$defs/Reverb",
+                "tap_delay": "#/$defs/TapDelay",
+                "transient_shaper": "#/$defs/TransientShaper",
+                "waveshaper": "#/$defs/Waveshaper"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ufor__audio_effects__Gain"
+              },
+              {
+                "$ref": "#/$defs/CapturedBuffer"
+              },
+              {
+                "$ref": "#/$defs/Waveshaper"
+              },
+              {
+                "$ref": "#/$defs/FrequencyShifter"
+              },
+              {
+                "$ref": "#/$defs/Bitcrusher"
+              },
+              {
+                "$ref": "#/$defs/OctaveDivider"
+              },
+              {
+                "$ref": "#/$defs/Limiter"
+              },
+              {
+                "$ref": "#/$defs/TransientShaper"
+              },
+              {
+                "$ref": "#/$defs/Phaser"
+              },
+              {
+                "$ref": "#/$defs/Highpass"
+              },
+              {
+                "$ref": "#/$defs/ChannelMatrix"
+              },
+              {
+                "$ref": "#/$defs/Convolution"
+              },
+              {
+                "$ref": "#/$defs/Mixer"
+              },
+              {
+                "$ref": "#/$defs/Crossfader"
+              },
+              {
+                "$ref": "#/$defs/Follower"
+              },
+              {
+                "$ref": "#/$defs/Compressor"
+              },
+              {
+                "$ref": "#/$defs/MultibandCompressor"
+              },
+              {
+                "$ref": "#/$defs/DynamicEQ"
+              },
+              {
+                "$ref": "#/$defs/Gate"
+              },
+              {
+                "$ref": "#/$defs/Expander"
+              },
+              {
+                "$ref": "#/$defs/Reverb"
+              },
+              {
+                "$ref": "#/$defs/TapDelay"
+              },
+              {
+                "$ref": "#/$defs/MatrixDelay"
+              },
+              {
+                "$ref": "#/$defs/ResonantDelay"
+              },
+              {
+                "$ref": "#/$defs/ModulatedDelay"
+              },
+              {
+                "$ref": "#/$defs/Filter"
+              },
+              {
+                "$ref": "#/$defs/Multiply"
+              },
+              {
+                "$ref": "#/$defs/Granulator"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Processors",
+          "type": "array"
+        },
+        "connections": {
+          "items": {
+            "$ref": "#/$defs/ufor__audio_effects__Connection"
+          },
+          "minItems": 1,
+          "title": "Connections",
+          "type": "array"
+        },
+        "output": {
+          "discriminator": {
+            "mapping": {
+              "input": "#/$defs/InputSource",
+              "processor": "#/$defs/ProcessorSource"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/InputSource"
+            },
+            {
+              "$ref": "#/$defs/ProcessorSource"
+            }
+          ],
+          "title": "Output"
+        },
+        "timebases": {
+          "items": {
+            "$ref": "#/$defs/Timebase"
+          },
+          "title": "Timebases",
+          "type": "array"
+        },
+        "assets": {
+          "items": {
+            "$ref": "#/$defs/AudioAsset"
+          },
+          "title": "Assets",
+          "type": "array"
+        },
+        "maximum_block_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Maximum Block Frames"
+        },
+        "maximum_voices": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Maximum Voices",
+          "type": "integer"
+        },
+        "maximum_tails": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Maximum Tails",
+          "type": "integer"
+        },
+        "maximum_action_batches": {
+          "default": 64,
+          "minimum": 1,
+          "title": "Maximum Action Batches",
+          "type": "integer"
+        },
+        "maximum_actions_per_batch": {
+          "default": 16,
+          "minimum": 1,
+          "title": "Maximum Actions Per Batch",
+          "type": "integer"
+        },
+        "maximum_actions_per_frame": {
+          "default": 64,
+          "minimum": 1,
+          "title": "Maximum Actions Per Frame",
+          "type": "integer"
+        },
+        "scheduling_lead_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1,
+          "title": "Scheduling Lead Frames"
+        },
+        "tail_retirement_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Tail Retirement Fade Frames"
+        }
+      },
+      "required": [
+        "scope",
+        "inputs",
+        "processors",
+        "connections",
+        "output",
+        "maximum_block_frames"
+      ],
+      "title": "EffectGraph",
+      "type": "object"
+    },
+    "EffectSend": {
+      "additionalProperties": false,
+      "properties": {
+        "bus": {
+          "title": "Bus",
+          "type": "string"
+        },
+        "gain": {
+          "minimum": 0,
+          "title": "Gain",
+          "type": "number"
+        }
+      },
+      "required": [
+        "bus",
+        "gain"
+      ],
+      "title": "EffectSend",
+      "type": "object"
     },
     "EndKind": {
       "enum": [
@@ -5615,6 +6721,100 @@
       "title": "EventType",
       "type": "object"
     },
+    "Expander": {
+      "additionalProperties": false,
+      "description": "Linked peak, hard-knee downward expansion without look-ahead.",
+      "properties": {
+        "kind": {
+          "const": "expander",
+          "default": "expander",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "threshold_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": -40.0,
+          "title": "Threshold Db"
+        },
+        "ratio": {
+          "default": 2.0,
+          "minimum": 1,
+          "title": "Ratio",
+          "type": "number"
+        },
+        "attack_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.001,
+          "title": "Attack Seconds"
+        },
+        "release_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.05,
+          "title": "Release Seconds"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Expander",
+      "type": "object"
+    },
     "ExpandingRipples": {
       "additionalProperties": false,
       "properties": {
@@ -6302,6 +7502,69 @@
       "title": "Fill",
       "type": "object"
     },
+    "Filter": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "filter",
+          "default": "filter",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "filters": {
+          "items": {
+            "$ref": "#/$defs/ResonantFilter"
+          },
+          "minItems": 1,
+          "title": "Filters",
+          "type": "array"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "filters"
+      ],
+      "title": "Filter",
+      "type": "object"
+    },
     "FilterBoundary": {
       "enum": [
         "error",
@@ -6871,6 +8134,69 @@
       "title": "FixtureShow",
       "type": "object"
     },
+    "Follower": {
+      "additionalProperties": false,
+      "description": "Linked peak analysis with frame-invariant attack/release smoothing.",
+      "properties": {
+        "kind": {
+          "const": "follower",
+          "default": "follower",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "attack_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.01,
+          "title": "Attack Seconds"
+        },
+        "release_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.1,
+          "title": "Release Seconds"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Follower",
+      "type": "object"
+    },
     "FollowerBinding": {
       "additionalProperties": false,
       "properties": {
@@ -6911,6 +8237,64 @@
       "title": "Format",
       "type": "string"
     },
+    "FrequencyShifter": {
+      "additionalProperties": false,
+      "description": "Fixed 1,025-tap Blackman Hilbert FIR with continuous shared phase.",
+      "properties": {
+        "kind": {
+          "const": "frequency_shifter",
+          "default": "frequency_shifter",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "shift_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Shift Hz"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "FrequencyShifter",
+      "type": "object"
+    },
     "FrequencyTable": {
       "additionalProperties": false,
       "description": "Absolute hertz values over a finite contiguous note range. Never wraps.",
@@ -6936,30 +8320,6 @@
         "frequencies"
       ],
       "title": "FrequencyTable",
-      "type": "object"
-    },
-    "Gain": {
-      "additionalProperties": false,
-      "properties": {
-        "effect": {
-          "const": "gain",
-          "default": "gain",
-          "title": "Effect",
-          "type": "string"
-        },
-        "source": {
-          "$ref": "#/$defs/OutputSelection"
-        },
-        "amount": {
-          "default": 1,
-          "title": "Amount",
-          "type": "number"
-        }
-      },
-      "required": [
-        "source"
-      ],
-      "title": "Gain",
       "type": "object"
     },
     "Gap": {
@@ -7015,6 +8375,124 @@
       ],
       "title": "GapReason",
       "type": "string"
+    },
+    "Gate": {
+      "additionalProperties": false,
+      "description": "Linked peak gate with hysteresis, frame-ceiled hold and no look-ahead.",
+      "properties": {
+        "kind": {
+          "const": "gate",
+          "default": "gate",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "threshold_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": -40.0,
+          "title": "Threshold Db"
+        },
+        "hysteresis_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 6.0,
+          "title": "Hysteresis Db"
+        },
+        "hold_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.01,
+          "title": "Hold Seconds"
+        },
+        "attack_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.001,
+          "title": "Attack Seconds"
+        },
+        "release_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.05,
+          "title": "Release Seconds"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Gate",
+      "type": "object"
     },
     "GeneratedSampleSlot": {
       "additionalProperties": false,
@@ -7142,6 +8620,19 @@
           },
           "minItems": 1,
           "title": "Channels",
+          "type": "array"
+        },
+        "direct_gain": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "Direct Gain",
+          "type": "number"
+        },
+        "sends": {
+          "items": {
+            "$ref": "#/$defs/EffectSend"
+          },
+          "title": "Sends",
           "type": "array"
         },
         "title": {
@@ -7571,6 +9062,210 @@
       "title": "Grammar",
       "type": "object"
     },
+    "Granulator": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "granulator",
+          "default": "granulator",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Duration Seconds"
+        },
+        "density_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Density Hz"
+        },
+        "lookback_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Lookback Seconds"
+        },
+        "playback_ratio": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Playback Ratio",
+          "type": "number"
+        },
+        "position_jitter_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Position Jitter Seconds"
+        },
+        "history_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "History Seconds"
+        },
+        "maximum_duration_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Maximum Duration Seconds"
+        },
+        "maximum_grains": {
+          "minimum": 1,
+          "title": "Maximum Grains",
+          "type": "integer"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "freeze_crossfade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Freeze Crossfade Frames"
+        }
+      },
+      "required": [
+        "name",
+        "duration_seconds",
+        "density_hz",
+        "history_seconds",
+        "maximum_grains"
+      ],
+      "title": "Granulator",
+      "type": "object"
+    },
+    "GraphInput": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "channels": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Channels",
+          "type": "array"
+        },
+        "source": {
+          "discriminator": {
+            "mapping": {
+              "host": "#/$defs/HostStream",
+              "instrument": "#/$defs/InstrumentStream",
+              "main": "#/$defs/MainStream"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/MainStream"
+            },
+            {
+              "$ref": "#/$defs/HostStream"
+            },
+            {
+              "$ref": "#/$defs/InstrumentStream"
+            }
+          ],
+          "title": "Source"
+        }
+      },
+      "required": [
+        "name",
+        "channels",
+        "source"
+      ],
+      "title": "GraphInput",
+      "type": "object"
+    },
     "GreyCode": {
       "additionalProperties": false,
       "properties": {
@@ -7789,6 +9484,76 @@
       "title": "HeldBank",
       "type": "object"
     },
+    "Highpass": {
+      "additionalProperties": false,
+      "description": "One-pole highpass and DC removal, normalized at Nyquist.",
+      "properties": {
+        "kind": {
+          "const": "highpass",
+          "default": "highpass",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "cutoff_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 20.0,
+          "title": "Cutoff Hz"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Highpass",
+      "type": "object"
+    },
     "HistoryBank": {
       "additionalProperties": false,
       "properties": {
@@ -7849,6 +9614,26 @@
         "duration"
       ],
       "title": "HitStep",
+      "type": "object"
+    },
+    "HostStream": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "host",
+          "default": "host",
+          "title": "Kind",
+          "type": "string"
+        },
+        "stream": {
+          "title": "Stream",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stream"
+      ],
+      "title": "HostStream",
       "type": "object"
     },
     "IndefiniteSegment": {
@@ -8032,6 +9817,26 @@
       "title": "InputSelection",
       "type": "object"
     },
+    "InputSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "input",
+          "default": "input",
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "title": "Input",
+          "type": "string"
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "title": "InputSource",
+      "type": "object"
+    },
     "InsideOut": {
       "additionalProperties": false,
       "properties": {
@@ -8043,6 +9848,35 @@
         }
       },
       "title": "InsideOut",
+      "type": "object"
+    },
+    "InstrumentStream": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "instrument",
+          "default": "instrument",
+          "title": "Kind",
+          "type": "string"
+        },
+        "instrument": {
+          "title": "Instrument",
+          "type": "string"
+        },
+        "tap": {
+          "enum": [
+            "pre_effect",
+            "post_effect"
+          ],
+          "title": "Tap",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instrument",
+        "tap"
+      ],
+      "title": "InstrumentStream",
       "type": "object"
     },
     "Interference": {
@@ -9111,6 +10945,94 @@
       "title": "LightningStorm",
       "type": "object"
     },
+    "Limiter": {
+      "additionalProperties": false,
+      "description": "Linked sample-peak ceiling with fixed prepared look-ahead.",
+      "properties": {
+        "kind": {
+          "const": "limiter",
+          "default": "limiter",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "ceiling_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": -1.0,
+          "title": "Ceiling Db"
+        },
+        "lookahead_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.005,
+          "title": "Lookahead Seconds"
+        },
+        "release_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.05,
+          "title": "Release Seconds"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Limiter",
+      "type": "object"
+    },
     "LinearGradient": {
       "additionalProperties": false,
       "properties": {
@@ -9334,6 +11256,19 @@
       "title": "LoopMode",
       "type": "string"
     },
+    "MainStream": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "main",
+          "default": "main",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "MainStream",
+      "type": "object"
+    },
     "ManualAudioPolicy": {
       "enum": [
         "continue",
@@ -9458,6 +11393,145 @@
         "position"
       ],
       "title": "Marker",
+      "type": "object"
+    },
+    "MatrixDelay": {
+      "additionalProperties": false,
+      "description": "Fixed taps with static cross-channel feedback, rows as destinations.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "delay_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Delay Seconds"
+        },
+        "maximum_delay_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Maximum Delay Seconds"
+        },
+        "feedback": {
+          "default": 0.0,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Feedback",
+          "type": "number"
+        },
+        "damping_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Damping Hz"
+        },
+        "retime_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Retime Fade Frames"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        },
+        "kind": {
+          "const": "matrix_delay",
+          "default": "matrix_delay",
+          "title": "Kind",
+          "type": "string"
+        },
+        "feedback_matrix": {
+          "items": {
+            "items": {
+              "maximum": 1,
+              "minimum": -1,
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "minItems": 1,
+          "title": "Feedback Matrix",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "delay_seconds",
+        "maximum_delay_seconds",
+        "feedback_matrix"
+      ],
+      "title": "MatrixDelay",
       "type": "object"
     },
     "MidiController": {
@@ -9749,6 +11823,225 @@
       "title": "MixBinding",
       "type": "object"
     },
+    "Mixer": {
+      "additionalProperties": false,
+      "description": "Explicit named inputs, with continuously retimed mute/solo fades.",
+      "properties": {
+        "kind": {
+          "const": "mixer",
+          "default": "mixer",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/MixerInput"
+          },
+          "minItems": 1,
+          "title": "Inputs",
+          "type": "array"
+        },
+        "switch_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Switch Fade Frames"
+        }
+      },
+      "required": [
+        "name",
+        "inputs"
+      ],
+      "title": "Mixer",
+      "type": "object"
+    },
+    "MixerInput": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "gain_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Gain Db"
+        },
+        "muted": {
+          "default": false,
+          "title": "Muted",
+          "type": "boolean"
+        },
+        "solo": {
+          "default": false,
+          "title": "Solo",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "MixerInput",
+      "type": "object"
+    },
+    "ModulatedDelay": {
+      "additionalProperties": false,
+      "description": "One bounded, linearly interpolated moving read for chorus and flanger.",
+      "properties": {
+        "kind": {
+          "const": "modulated_delay",
+          "default": "modulated_delay",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "base_delay_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Base Delay Seconds"
+        },
+        "depth_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Depth Seconds"
+        },
+        "maximum_delay_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Maximum Delay Seconds"
+        },
+        "rate_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Rate Hz"
+        },
+        "waveform": {
+          "$ref": "#/$defs/Waveform",
+          "default": "sine"
+        },
+        "channel_phase_offsets": {
+          "items": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "title": "Channel Phase Offsets",
+          "type": "array"
+        },
+        "feedback": {
+          "default": 0.0,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Feedback",
+          "type": "number"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "base_delay_seconds",
+        "maximum_delay_seconds",
+        "rate_hz"
+      ],
+      "title": "ModulatedDelay",
+      "type": "object"
+    },
     "Modulation": {
       "additionalProperties": false,
       "properties": {
@@ -9775,6 +12068,120 @@
         }
       },
       "title": "Modulation",
+      "type": "object"
+    },
+    "MultibandCompressor": {
+      "additionalProperties": false,
+      "description": "Always-wet three-band LR4 crossover with linked peak dynamics per band.",
+      "properties": {
+        "kind": {
+          "const": "multiband_compressor",
+          "default": "multiband_compressor",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "lower_crossover_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 200.0,
+          "title": "Lower Crossover Hz"
+        },
+        "upper_crossover_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 4000.0,
+          "title": "Upper Crossover Hz"
+        },
+        "low": {
+          "$ref": "#/$defs/CompressorBand"
+        },
+        "mid": {
+          "$ref": "#/$defs/CompressorBand"
+        },
+        "high": {
+          "$ref": "#/$defs/CompressorBand"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "MultibandCompressor",
+      "type": "object"
+    },
+    "Multiply": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "multiply",
+          "default": "multiply",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Multiply",
       "type": "object"
     },
     "MusicianAssignmentObservation": {
@@ -10180,6 +12587,97 @@
         }
       },
       "title": "OceanCurrent",
+      "type": "object"
+    },
+    "OctaveDivider": {
+      "additionalProperties": false,
+      "description": "Per-channel Schmitt-trigger octave-down square with a peak envelope.",
+      "properties": {
+        "kind": {
+          "const": "octave_divider",
+          "default": "octave_divider",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "threshold": {
+          "default": 0.01,
+          "exclusiveMinimum": 0,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "attack_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.001,
+          "title": "Attack Seconds"
+        },
+        "release_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.05,
+          "title": "Release Seconds"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "OctaveDivider",
       "type": "object"
     },
     "OctaveTraversal": {
@@ -11669,6 +14167,105 @@
       "title": "PerformanceInputBinding",
       "type": "object"
     },
+    "Phaser": {
+      "additionalProperties": false,
+      "description": "Six identical all-pass stages with an external bipolar sweep control.",
+      "properties": {
+        "kind": {
+          "const": "phaser",
+          "default": "phaser",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "center_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 800.0,
+          "title": "Center Hz"
+        },
+        "depth_cents": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 2400.0,
+          "title": "Depth Cents"
+        },
+        "sweep": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Sweep",
+          "type": "number"
+        },
+        "feedback": {
+          "default": 0.0,
+          "maximum": 0.95,
+          "minimum": -0.95,
+          "title": "Feedback",
+          "type": "number"
+        },
+        "mix": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Phaser",
+      "type": "object"
+    },
     "PhraseBank": {
       "additionalProperties": false,
       "properties": {
@@ -12078,6 +14675,26 @@
         }
       },
       "title": "Processing",
+      "type": "object"
+    },
+    "ProcessorSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "processor",
+          "default": "processor",
+          "title": "Kind",
+          "type": "string"
+        },
+        "processor": {
+          "title": "Processor",
+          "type": "string"
+        }
+      },
+      "required": [
+        "processor"
+      ],
+      "title": "ProcessorSource",
       "type": "object"
     },
     "Product": {
@@ -13306,6 +15923,106 @@
       "title": "Reset",
       "type": "string"
     },
+    "ResonantDelay": {
+      "additionalProperties": false,
+      "description": "Fixed-tuning, input-excited resonator with nominal undamped T60.",
+      "properties": {
+        "kind": {
+          "const": "resonant_delay",
+          "default": "resonant_delay",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "damping_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 6000.0,
+          "title": "Damping Hz"
+        },
+        "decay_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1.0,
+          "title": "Decay Seconds"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "frequency_hz"
+      ],
+      "title": "ResonantDelay",
+      "type": "object"
+    },
     "ResonantFilter": {
       "additionalProperties": false,
       "properties": {
@@ -13415,6 +16132,136 @@
       ],
       "title": "Retrigger",
       "type": "string"
+    },
+    "Reverb": {
+      "additionalProperties": false,
+      "description": "Eight-line feedback-delay-network profile with named stereo output.",
+      "properties": {
+        "kind": {
+          "const": "reverb",
+          "default": "reverb",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "predelay_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Predelay Seconds"
+        },
+        "maximum_predelay_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.25,
+          "title": "Maximum Predelay Seconds"
+        },
+        "decay_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 2.0,
+          "title": "Decay Seconds"
+        },
+        "damping_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 6000.0,
+          "title": "Damping Hz"
+        },
+        "retime_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Retime Fade Frames"
+        },
+        "mix": {
+          "default": 0.25,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Reverb",
+      "type": "object"
     },
     "Reverse": {
       "additionalProperties": false,
@@ -13689,6 +16536,13 @@
         },
         "settings": {
           "$ref": "#/$defs/SampleSettings"
+        },
+        "effect_buses": {
+          "items": {
+            "$ref": "#/$defs/EffectBus"
+          },
+          "title": "Effect Buses",
+          "type": "array"
         },
         "groups": {
           "items": {
@@ -14162,6 +17016,19 @@
           },
           "minItems": 1,
           "title": "Channels",
+          "type": "array"
+        },
+        "direct_gain": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "Direct Gain",
+          "type": "number"
+        },
+        "sends": {
+          "items": {
+            "$ref": "#/$defs/EffectSend"
+          },
+          "title": "Sends",
           "type": "array"
         },
         "title": {
@@ -16811,6 +19678,131 @@
       "title": "TX81ZOutput",
       "type": "object"
     },
+    "TapDelay": {
+      "additionalProperties": false,
+      "description": "Fractional fixed taps with independent channel feedback.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "delay_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Delay Seconds"
+        },
+        "maximum_delay_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Maximum Delay Seconds"
+        },
+        "feedback": {
+          "default": 0.0,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Feedback",
+          "type": "number"
+        },
+        "damping_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Damping Hz"
+        },
+        "retime_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Retime Fade Frames"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        },
+        "kind": {
+          "const": "tap_delay",
+          "default": "tap_delay",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "delay_seconds",
+        "maximum_delay_seconds"
+      ],
+      "title": "TapDelay",
+      "type": "object"
+    },
     "Target": {
       "additionalProperties": false,
       "properties": {
@@ -17071,6 +20063,79 @@
         "stream"
       ],
       "title": "Track",
+      "type": "object"
+    },
+    "TransientShaper": {
+      "additionalProperties": false,
+      "description": "Linked fast/slow peak contrast with bounded attack and sustain gains.",
+      "properties": {
+        "kind": {
+          "const": "transient_shaper",
+          "default": "transient_shaper",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "attack_gain_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Attack Gain Db"
+        },
+        "sustain_gain_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Sustain Gain Db"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "TransientShaper",
       "type": "object"
     },
     "Transposition": {
@@ -17833,6 +20898,87 @@
       "title": "Waveform",
       "type": "string"
     },
+    "Waveshaper": {
+      "additionalProperties": false,
+      "description": "Four-times oversampled nonlinear curves with zero-preserving bias.",
+      "properties": {
+        "kind": {
+          "const": "waveshaper",
+          "default": "waveshaper",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "curve": {
+          "default": "soft",
+          "enum": [
+            "hard",
+            "soft",
+            "fold",
+            "half_wave",
+            "full_wave"
+          ],
+          "title": "Curve",
+          "type": "string"
+        },
+        "drive": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Drive",
+          "type": "number"
+        },
+        "bias": {
+          "default": 0.0,
+          "title": "Bias",
+          "type": "number"
+        },
+        "output_gain_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Output Gain Db"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Waveshaper",
+      "type": "object"
+    },
     "WeightedSource": {
       "additionalProperties": false,
       "properties": {
@@ -18592,6 +21738,101 @@
       "title": "Transition",
       "type": "object"
     },
+    "ufor__audio_effects__Connection": {
+      "additionalProperties": false,
+      "properties": {
+        "processor": {
+          "title": "Processor",
+          "type": "string"
+        },
+        "port": {
+          "title": "Port",
+          "type": "string"
+        },
+        "source": {
+          "discriminator": {
+            "mapping": {
+              "input": "#/$defs/InputSource",
+              "processor": "#/$defs/ProcessorSource"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/InputSource"
+            },
+            {
+              "$ref": "#/$defs/ProcessorSource"
+            }
+          ],
+          "title": "Source"
+        }
+      },
+      "required": [
+        "processor",
+        "port",
+        "source"
+      ],
+      "title": "Connection",
+      "type": "object"
+    },
+    "ufor__audio_effects__Gain": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "gain",
+          "default": "gain",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "gain_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Gain Db"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Gain",
+      "type": "object"
+    },
     "ufor__automation__Interpolation": {
       "enum": [
         "hold",
@@ -18642,6 +21883,23 @@
       "title": "PlaybackMode",
       "type": "string"
     },
+    "ufor__interface__Connection": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/OutputSelection"
+        },
+        "destination": {
+          "$ref": "#/$defs/InputSelection"
+        }
+      },
+      "required": [
+        "source",
+        "destination"
+      ],
+      "title": "Connection",
+      "type": "object"
+    },
     "ufor__interface__ControlBinding": {
       "additionalProperties": false,
       "properties": {
@@ -18653,6 +21911,30 @@
         }
       },
       "title": "ControlBinding",
+      "type": "object"
+    },
+    "ufor__light_animation__Gain": {
+      "additionalProperties": false,
+      "properties": {
+        "effect": {
+          "const": "gain",
+          "default": "gain",
+          "title": "Effect",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/OutputSelection"
+        },
+        "amount": {
+          "default": 1,
+          "title": "Amount",
+          "type": "number"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "Gain",
       "type": "object"
     },
     "ufor__modulation__Interpolation": {

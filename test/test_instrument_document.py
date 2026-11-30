@@ -78,6 +78,41 @@ def test_voice_policy_round_trips_through_toml() -> None:
     assert parse_score(score_toml(document)) == document
 
 
+def test_sampler_shared_effect_bus_round_trips_with_independent_direct_gain() -> None:
+    raw = json.loads(Path('conformance/generated-sampler-sources.json').read_text())[
+        'score'
+    ]
+    original = SampleInstrumentScore.model_validate(raw).model_dump()
+    assert 'effect_buses' not in original['body']
+    assert 'direct_gain' not in original['body']['slots'][0]
+    assert 'sends' not in original['body']['slots'][0]
+
+    raw['outputs'][0]['stream']['channels'] += ['wet-left', 'wet-right']
+    bus = json.loads(Path('conformance/sampler_effect_bus.json').read_text())
+    raw['body']['effect_buses'] = [bus]
+    slot = raw['body']['slots'][0]
+    slot['direct_gain'] = 0.0
+    slot['sends'] = [{'bus': 'wet', 'gain': 0.5}]
+    raw['body']['slots'][1]['sends'] = [{'bus': 'wet', 'gain': 0.25}]
+    document = SampleInstrumentScore.model_validate(raw)
+    assert parse_score(score_toml(document)) == document
+    assert parse_score(score_json(document), 'json') == document
+    assert document.body.effect_buses[0].input_channels == ['left', 'right']
+    assert document.body.effect_buses[0].returns[0].output == 'wet-left'
+    assert document.body.slots[0].direct_gain == 0.0
+    assert document.body.slots[0].sends[0].gain == 0.5
+    assert document.body.slots[1].direct_gain == 1.0
+    assert document.body.slots[1].sends[0].gain == 0.25
+
+    slot['sends'][0]['bus'] = 'missing'
+    with pytest.raises(ValidationError, match='unknown effect bus'):
+        SampleInstrumentScore.model_validate(raw)
+    slot['sends'][0]['bus'] = 'wet'
+    bus['returns'][0]['output'] = 'missing'
+    with pytest.raises(ValidationError, match='unknown return channel'):
+        SampleInstrumentScore.model_validate(raw)
+
+
 def test_voice_pool_round_trips_through_toml() -> None:
     raw = fixture()
     raw['body']['voice_pools'] = [{'name': 'drums', 'policy': {'maximum_voices': 2}}]

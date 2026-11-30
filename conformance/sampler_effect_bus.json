@@ -1,0 +1,17 @@
+{
+  "name": "wet",
+  "input_channels": ["left", "right"],
+  "graph": {
+    "scope": "instrument",
+    "owner": "mixed-sampler",
+    "inputs": [{"name": "send", "channels": ["left", "right"], "source": {"kind": "main"}}],
+    "processors": [{"kind": "gain", "name": "wet-gain", "gain_db": -3.0}],
+    "connections": [{"processor": "wet-gain", "port": "input", "source": {"kind": "input", "input": "send"}}],
+    "output": {"kind": "processor", "processor": "wet-gain"},
+    "maximum_block_frames": 128
+  },
+  "returns": [
+    {"input": "left", "output": "wet-left", "gain": 0.25},
+    {"input": "right", "output": "wet-right", "gain": 0.25}
+  ]
+}
