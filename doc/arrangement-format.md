@@ -68,7 +68,9 @@ Tracks and buses expose a sampled audio type, full-scale amplitude units, and
 ordered channel names. File paths and encodings live in `destinations`, outside
 the arrangement body. A render requires exactly one destination per exported
 output; an intermediate arrangement can have none.
-Clip ranges remain native half-open sample-frame intervals. Mismatched source
+Clip ranges remain native half-open sample-frame intervals. Audio clips,
+control clips, and mix output bounds accept integers or exact tick quantities
+such as `"48000 ticks"`. Writers emit integer coordinates. Mismatched source
 rates require explicit conversion and are currently rejected by preparation.
 The pure `convert_tick` operation converts exact positions and never resamples
 audio. Musical time and generalized DSP remain later capabilities.

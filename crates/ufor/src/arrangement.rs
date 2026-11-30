@@ -18,7 +18,7 @@ use crate::{
     quantity,
     samples::routing::check_layout,
     synth::score::AudioStream,
-    time::Timebase,
+    time::{Timebase, deserialize_tick},
 };
 use ports::{Input, Output, OutputBinding, Stream};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -145,8 +145,11 @@ pub struct Clip {
     pub name: Identifier,
     pub source: OutputSelection,
     pub track: Identifier,
+    #[serde(deserialize_with = "deserialize_tick")]
     pub source_start: i64,
+    #[serde(deserialize_with = "deserialize_tick")]
     pub source_end: i64,
+    #[serde(deserialize_with = "deserialize_tick")]
     pub timeline_start: i64,
     #[serde(default = "unity")]
     pub gain: f64,

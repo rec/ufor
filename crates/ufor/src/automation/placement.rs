@@ -4,7 +4,9 @@ use super::{AutomationScore, Quantity};
 use crate::control::Scope;
 use crate::error::Error;
 use crate::identifier::Identifier;
-use crate::time::{Rate, TickRange, Timebase, convert_exact_distance};
+use crate::time::{
+    Rate, TickRange, Timebase, convert_exact_distance, deserialize_signed_tick, deserialize_tick,
+};
 use serde::{Deserialize, Serialize};
 
 pub use crate::interface::OutputSelection;
@@ -118,8 +120,11 @@ impl Placement {
 struct Definition {
     name: Identifier,
     source: OutputSelection,
+    #[serde(deserialize_with = "deserialize_signed_tick")]
     source_start: i64,
+    #[serde(deserialize_with = "deserialize_signed_tick")]
     source_end: i64,
+    #[serde(deserialize_with = "deserialize_tick")]
     timeline_start: i64,
 }
 

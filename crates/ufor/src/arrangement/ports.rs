@@ -8,6 +8,7 @@ use crate::{
     samples::routing::check_layout,
     sequence::EventStream,
     synth::score::AudioStream,
+    time::deserialize_optional_tick,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -44,9 +45,17 @@ pub struct MixBinding {
     pub track: Option<Identifier>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bus: Option<Identifier>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_tick",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub start: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_tick",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub end: Option<i64>,
     #[serde(default = "super::unity")]
     pub gain: f64,
