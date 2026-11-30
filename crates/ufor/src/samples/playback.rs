@@ -78,6 +78,10 @@ impl Mapping {
         self.0.pitch_tracking
     }
 
+    pub fn reference_pitch_hz(&self) -> Option<f64> {
+        self.0.reference_pitch_hz
+    }
+
     pub(crate) fn accepts_note(&self, key: i64, velocity: f64) -> bool {
         self.note_range().contains(&key)
             && (self.0.minimum_velocity..=self.0.maximum_velocity).contains(&velocity)
@@ -289,6 +293,21 @@ pub struct ResolvedSlotPlayback {
 }
 
 impl SlotPlayback {
+    pub(super) fn resolve_generated(&self) -> Result<ResolvedSlotPlayback, Error> {
+        if self.direction.is_some()
+            || self.mode.is_some()
+            || self.additional_plays.is_some()
+            || self.repeat_span_frames.is_some()
+            || self.end_fade_seconds != 0.0
+            || self.end_hold_release_time_constant_seconds.is_some()
+        {
+            return Err(invalid(
+                "Generated sources do not use file traversal or offsets",
+            ));
+        }
+        self.resolve(Playback::default())
+    }
+
     pub(crate) fn check_toml(&self) -> Result<(), Error> {
         if self
             .additional_plays

@@ -9,6 +9,7 @@ use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotP
 use super::processing::{Processing, SoundSettings};
 use super::routing::{ChannelRoute, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
+use super::source::{GeneratedSource, PreparedSource, SlotSource};
 use super::variation::Variation;
 use crate::envelfo::{Body, EnvelopeSegment, PreparationLimits};
 use crate::modulation::Parameter;
@@ -53,10 +54,7 @@ pub struct PreparedSlots {
 
 #[derive(Debug)]
 pub(super) struct TraceSlot {
-    pub(super) slice: Identifier,
-    pub(super) asset: Identifier,
-    pub(super) slice_start: i64,
-    pub(super) alignment_frames: i64,
+    pub(super) source: PreparedSource,
     // Standalone slot settings can be resolved without complete audio routes.
     pub(super) channels: Result<Vec<ChannelRoute>, String>,
     pub(super) trigger: Trigger,
@@ -237,34 +235,8 @@ impl PreparedSlots {
                     slot.predicate.name.as_str()
                 )));
             }
-            let slice = slices
-                .get(&slot.slice)
-                .ok_or_else(|| invalid(format!("Unknown slice: {}", slot.slice.as_str())))?;
-            let traversal = slot.playback.resolve(authored_settings.playback)?;
-            if slot.predicate.trigger != Trigger::Start
-                && traversal.playback.mode != PlaybackMode::OneShot
-            {
-                return Err(invalid(
-                    "release/sustain/control slots require one_shot playback",
-                ));
-            }
+            let (source, traversal) = slot.prepare_source(&slices, authored_settings.playback)?;
             let end_hold = traversal.end_hold_release_time_constant_seconds.is_some();
-            if let Some(span) = traversal.repeat_span_frames {
-                slice.validate_repeat_span(traversal.playback, span)?;
-                if slot.alignment_frames != 0 || slot.variation.offset_frames != 0 {
-                    return Err(invalid("An explicit repeat span requires no onset offsets"));
-                }
-            } else {
-                // Asset inventory checks that the authored slice fits the decoded asset.
-                slice.validate_playback(
-                    traversal.playback,
-                    slice.end_frame(),
-                    traversal.additional_plays,
-                )?;
-                if end_hold {
-                    slice.validate_end_hold(traversal.playback)?;
-                }
-            }
             let group = slot
                 .group
                 .as_ref()
@@ -320,19 +292,22 @@ impl PreparedSlots {
             if let Some(take) = slot.take {
                 take_ids.insert(slot.predicate.name.clone(), take);
             }
+            let channels: Result<Vec<ChannelRoute>, _> = slot.channels.map_or_else(
+                || Ok(Vec::new()),
+                |routes| serde_json::from_str(routes.get()).map_err(|error| error.to_string()),
+            );
+            if matches!(source, PreparedSource::Generated(_))
+                && channels
+                    .as_ref()
+                    .is_ok_and(|routes| routes.iter().any(|r| r.input != "mono"))
+            {
+                return Err(invalid("Generated source channels must use mono input"));
+            }
             trace_slots.insert(
                 slot.predicate.name.clone(),
                 TraceSlot {
-                    slice: slot.slice,
-                    asset: slice.asset().clone(),
-                    slice_start: slice.start_frame(),
-                    alignment_frames: slot.alignment_frames,
-                    channels: slot.channels.map_or_else(
-                        || Ok(Vec::new()),
-                        |routes| {
-                            serde_json::from_str(routes.get()).map_err(|error| error.to_string())
-                        },
-                    ),
+                    source,
+                    channels,
                     trigger: slot.predicate.trigger,
                     event_key: slot.predicate.mapping.event_key(),
                     control_start: slot
@@ -396,6 +371,11 @@ impl PreparedSlots {
 
     pub fn eligibility(&self) -> &Eligibility {
         &self.eligibility
+    }
+
+    /// Resolve the file or generated source selected by a named slot.
+    pub fn source(&self, name: &Identifier) -> Option<&PreparedSource> {
+        self.trace_slots.get(name).map(|slot| &slot.source)
     }
 
     pub fn settings(&self) -> &BTreeMap<Identifier, ResolvedSlotSettings> {
@@ -522,7 +502,8 @@ struct GroupIdentity {
 
 #[derive(Deserialize)]
 struct SlotDeclaration {
-    slice: Identifier,
+    #[serde(flatten)]
+    source: SlotSource,
     group: Option<Identifier>,
     #[serde(default)]
     playback: SlotPlayback,
@@ -541,6 +522,75 @@ struct SlotDeclaration {
     variation: Variation,
     #[serde(flatten)]
     predicate: Slot,
+}
+
+impl SlotDeclaration {
+    fn prepare_source(
+        &self,
+        slices: &BTreeMap<&Identifier, &Slice>,
+        defaults: Playback,
+    ) -> Result<(PreparedSource, ResolvedSlotPlayback), Error> {
+        let Some(slice_name) = self.source.file_slice()? else {
+            let generated = self.source.generated.expect("validated generated slot");
+            if self.predicate.trigger != Trigger::Start {
+                return Err(invalid("Generated sources require a note-on slot"));
+            }
+            if self.alignment_frames != 0 || self.variation.offset_frames != 0 {
+                return Err(invalid(
+                    "Generated sources do not use file traversal or offsets",
+                ));
+            }
+            if matches!(generated, GeneratedSource::Sine { .. })
+                && self
+                    .predicate
+                    .mapping
+                    .reference_pitch_hz()
+                    .is_none_or(|hz| !hz.is_finite())
+            {
+                return Err(invalid("Sine sources require finite reference_pitch_hz"));
+            }
+            return Ok((
+                PreparedSource::Generated(generated),
+                self.playback.resolve_generated()?,
+            ));
+        };
+        let slice = slices
+            .get(slice_name)
+            .ok_or_else(|| invalid(format!("Unknown slice: {}", slice_name.as_str())))?;
+        let traversal = self.playback.resolve(defaults)?;
+        if self.predicate.trigger != Trigger::Start
+            && traversal.playback.mode != PlaybackMode::OneShot
+        {
+            return Err(invalid(
+                "release/sustain/control slots require one_shot playback",
+            ));
+        }
+        if let Some(span) = traversal.repeat_span_frames {
+            slice.validate_repeat_span(traversal.playback, span)?;
+            if self.alignment_frames != 0 || self.variation.offset_frames != 0 {
+                return Err(invalid("An explicit repeat span requires no onset offsets"));
+            }
+        } else {
+            // Asset inventory checks that the authored slice fits the decoded asset.
+            slice.validate_playback(
+                traversal.playback,
+                slice.end_frame(),
+                traversal.additional_plays,
+            )?;
+            if traversal.end_hold_release_time_constant_seconds.is_some() {
+                slice.validate_end_hold(traversal.playback)?;
+            }
+        }
+        Ok((
+            PreparedSource::File {
+                slice: slice_name.clone(),
+                asset: slice.asset().clone(),
+                slice_start: slice.start_frame(),
+                alignment_frames: self.alignment_frames,
+            },
+            traversal,
+        ))
+    }
 }
 
 fn unique_names<'a>(

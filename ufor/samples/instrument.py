@@ -1,6 +1,7 @@
 """Portable sample instrument selection and document references."""
 
 from itertools import chain
+from math import isfinite
 from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
@@ -56,6 +57,7 @@ from .selection import (
     VoicePolicy,
     VoicePool,
 )
+from .source import GeneratedSource, SineSource
 from .variation import Variation
 
 
@@ -134,9 +136,8 @@ class ResolvedSlotSettings(Model):
     selection: Identifier | None
 
 
-class SampleSlot(_SamplerLayer):
+class _Slot(_SamplerLayer):
     name: Identifier
-    slice: Identifier
     mapping: Mapping
     channels: list[ChannelRoute] = Field(min_length=1)
     title: Text | None = None
@@ -277,7 +278,43 @@ class SampleSlot(_SamplerLayer):
         return self
 
 
-def effective_settings(slot: SampleSlot, group: SlotGroup | None) -> SoundSettings:
+class SampleSlot(_Slot):
+    slice: Identifier
+
+
+class GeneratedSampleSlot(_Slot):
+    source: GeneratedSource
+
+    @model_validator(mode='after')
+    def generated_source(self) -> Self:
+        if self.trigger != enums.TriggerKind.start:
+            raise ValueError('Generated sources require a note-on slot')
+        if any(c.input != 'mono' for c in self.channels):
+            raise ValueError('Generated source channels must use mono input')
+        playback = self.playback
+        if (
+            playback.direction is not None
+            or playback.mode is not None
+            or playback.play_count is not None
+            or playback.repeat_span_frames is not None
+            or playback.end_fade_seconds
+            or playback.end_hold_release_time_constant_seconds is not None
+            or self.alignment_frames
+            or self.variation.offset_frames
+        ):
+            raise ValueError('Generated sources do not use file traversal or offsets')
+        pitch = self.mapping.reference_pitch_hz
+        if isinstance(self.source, SineSource) and (
+            pitch is None or not isfinite(pitch)
+        ):
+            raise ValueError('Sine sources require finite reference_pitch_hz')
+        return self
+
+
+Slot = SampleSlot | GeneratedSampleSlot
+
+
+def effective_settings(slot: Slot, group: SlotGroup | None) -> SoundSettings:
     """Resolve whole sound-setting categories from slot, group, then defaults."""
     values = {}
     for name in _SOUND_FIELDS:
@@ -287,7 +324,7 @@ def effective_settings(slot: SampleSlot, group: SlotGroup | None) -> SoundSettin
     return SoundSettings.model_validate(values)
 
 
-def effective_selection(slot: SampleSlot, group: SlotGroup | None) -> Identifier | None:
+def effective_selection(slot: Slot, group: SlotGroup | None) -> Identifier | None:
     if slot.selection is False:
         return None
     if slot.selection is not None:
@@ -309,14 +346,14 @@ class SampleInstrument(Model):
     release_velocity_from_latest_key: bool = Field(
         default=False, strict=True, exclude_if=lambda v: not v
     )
-    slices: list[Slice] = Field(min_length=1)
+    slices: list[Slice]
     settings: SampleSettings
     groups: list[SlotGroup] = Field(default_factory=list)
     voice_pools: list[VoicePool] = Field(default_factory=list)
     note_voice_pools: list[NoteVoicePool] = Field(
         default_factory=list, exclude_if=lambda v: not v
     )
-    slots: list[SampleSlot] = Field(min_length=1)
+    slots: list[Slot] = Field(min_length=1)
 
     @model_validator(mode='after')
     def instrument_references(self, info: ValidationInfo) -> Self:
@@ -369,9 +406,8 @@ class SampleInstrument(Model):
                     f'Slot group {group.name}: unknown selection {group.selection}'
                 )
         for slot in self.slots:
-            if slot.slice not in slices:
+            if isinstance(slot, SampleSlot) and slot.slice not in slices:
                 raise ValueError(f'Unknown slice: {slot.slice}')
-            sample_slice = slices[slot.slice]
             if slot.group is not None and slot.group not in slot_groups:
                 raise ValueError(f'Slot {slot.name}: unknown group {slot.group}')
             if slot.voice_pool is not None and slot.voice_pool not in voice_pools:
@@ -477,59 +513,63 @@ class SampleInstrument(Model):
                     raise ValueError(
                         f'Slot {slot.name}: unknown choke group {choke.group}'
                     )
-            mode = (
-                slot.playback.mode
-                if slot.playback.mode is not None
-                else self.settings.playback.mode
-            )
-            direction = (
-                slot.playback.direction
-                if slot.playback.direction is not None
-                else self.settings.playback.direction
-            )
-            if (
-                slot.trigger != enums.TriggerKind.start
-                and mode != enums.PlaybackMode.one_shot
-            ):
-                raise ValueError(
-                    f'Slot {slot.name}: release/sustain triggers require one_shot'
+            if isinstance(slot, SampleSlot):
+                sample_slice = slices[slot.slice]
+                mode = (
+                    slot.playback.mode
+                    if slot.playback.mode is not None
+                    else self.settings.playback.mode
                 )
-            if (
-                slot.playback.play_count is not None
-                and mode != enums.PlaybackMode.one_shot
-                and slot.playback.repeat_span_frames is None
-            ):
-                raise ValueError(f'Slot {slot.name}: play_count requires one_shot')
-            repeat_span = slot.playback.repeat_span_frames
-            if repeat_span is not None and (
-                repeat_span >= sample_slice.end_frame - sample_slice.start_frame
-                or direction == enums.Direction.mirror
-                or sample_slice.loop is not None
-                or slot.alignment_frames
-                or slot.variation.offset_frames
-            ):
-                raise ValueError(
-                    'An explicit repeat span requires a shorter directional '
-                    'slice span without loops or onset offsets'
+                direction = (
+                    slot.playback.direction
+                    if slot.playback.direction is not None
+                    else self.settings.playback.direction
                 )
-            if end_hold and (
-                (repeat_span is None and mode != enums.PlaybackMode.one_shot)
-                or direction == enums.Direction.mirror
-                or sample_slice.loop is not None
-                or sample_slice.end_frame - sample_slice.start_frame < 2
-            ):
-                raise ValueError(
-                    'Held sample end requires a non-mirrored one_shot '
-                    'with at least two frames and no loop'
-                )
-            if sample_slice.loop is not None:
-                if mode != enums.PlaybackMode.while_held:
-                    raise ValueError(f'Slot {slot.name}: loops require while_held')
                 if (
-                    direction == enums.Direction.mirror
-                    and sample_slice.loop.crossfade_frames
+                    slot.trigger != enums.TriggerKind.start
+                    and mode != enums.PlaybackMode.one_shot
                 ):
-                    raise ValueError(f'Slot {slot.name}: mirror loops cannot crossfade')
+                    raise ValueError(
+                        f'Slot {slot.name}: release/sustain triggers require one_shot'
+                    )
+                if (
+                    slot.playback.play_count is not None
+                    and mode != enums.PlaybackMode.one_shot
+                    and slot.playback.repeat_span_frames is None
+                ):
+                    raise ValueError(f'Slot {slot.name}: play_count requires one_shot')
+                repeat_span = slot.playback.repeat_span_frames
+                if repeat_span is not None and (
+                    repeat_span >= sample_slice.end_frame - sample_slice.start_frame
+                    or direction == enums.Direction.mirror
+                    or sample_slice.loop is not None
+                    or slot.alignment_frames
+                    or slot.variation.offset_frames
+                ):
+                    raise ValueError(
+                        'An explicit repeat span requires a shorter directional '
+                        'slice span without loops or onset offsets'
+                    )
+                if end_hold and (
+                    (repeat_span is None and mode != enums.PlaybackMode.one_shot)
+                    or direction == enums.Direction.mirror
+                    or sample_slice.loop is not None
+                    or sample_slice.end_frame - sample_slice.start_frame < 2
+                ):
+                    raise ValueError(
+                        'Held sample end requires a non-mirrored one_shot '
+                        'with at least two frames and no loop'
+                    )
+                if sample_slice.loop is not None:
+                    if mode != enums.PlaybackMode.while_held:
+                        raise ValueError(f'Slot {slot.name}: loops require while_held')
+                    if (
+                        direction == enums.Direction.mirror
+                        and sample_slice.loop.crossfade_frames
+                    ):
+                        raise ValueError(
+                            f'Slot {slot.name}: mirror loops cannot crossfade'
+                        )
             if slot.trigger in (
                 enums.TriggerKind.sustain_press,
                 enums.TriggerKind.sustain_release,
@@ -616,7 +656,7 @@ class SampleInstrumentScore(InterfaceScore):
     kind: Literal['instrument'] = 'instrument'
     description: str | None = None
     timebases: list[Timebase] = Field(min_length=1)
-    assets: list[AudioAsset] = Field(min_length=1)
+    assets: list[AudioAsset]
     body: SampleInstrument
 
     @model_validator(mode='after')
@@ -677,9 +717,13 @@ class SampleInstrumentScore(InterfaceScore):
         groups = {g.name: g for g in self.body.groups}
         for slot in self.body.slots:
             effective = effective_settings(slot, groups.get(slot.group))
-            source = assets[slices[slot.slice].asset].audio
+            channels = (
+                assets[slices[slot.slice].asset].audio.channels
+                if isinstance(slot, SampleSlot)
+                else ['mono']
+            )
             if any(
-                c.input not in source.channels or c.output not in output.channels
+                c.input not in channels or c.output not in output.channels
                 for c in slot.channels
             ):
                 raise ValueError('Unknown channel in slot channel map')
@@ -704,7 +748,7 @@ class SampleInstrumentScore(InterfaceScore):
                         if target == 'pan'
                         else output.channels == ['left', 'right']
                     )
-                    if source.channels != layout or not stereo_output:
+                    if channels != layout or not stereo_output:
                         raise ValueError(
                             f'{target} requires its native layout and stereo output'
                         )

@@ -1,0 +1,86 @@
+{
+  "score": {
+    "format": "recs",
+    "version": 4,
+    "kind": "instrument",
+    "name": "mixed-sampler",
+    "title": "Mixed sampler",
+    "timebases": [{"name":"output","rate":{"numerator":48000}}],
+    "inputs": [{
+      "name":"performance",
+      "stream":{"family":"event","timebase":"output","kinds":["trigger","release","control_change"]},
+      "binding":{"performance":true}
+    }],
+    "outputs": [{
+      "name":"audio",
+      "stream":{"family":"sampled","quantity":"audio_amplitude","unit":"full_scale","timebase":"output","channels":["left","right"]},
+      "binding":{"audio":true}
+    }],
+    "assets": [{
+      "name":"clip","encoding":"WAV/PCM_16","location":{"kind":"relative_file","path":"clip.wav"},
+      "content":{"byte_length":96044,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"},
+      "audio":{"timebase":"output","channels":["mono"],"frames":48000}
+    }],
+    "body": {
+      "kind":"sample_instrument",
+      "settings":{"playback":{"direction":"backward","mode":"one_shot"}},
+      "slices":[{"name":"excerpt","asset":"clip","start_frame":6,"end_frame":48000}],
+      "slots":[
+        {
+          "name":"sine","source":{"kind":"sine","phase_cycles":0.5},"choke_group":"tone",
+          "mapping":{"lowest_key":69,"highest_key":81,"reference_pitch_hz":440},
+          "channels":[{"input":"mono","output":"left","gain":0.7071067811865476},{"input":"mono","output":"right","gain":0.7071067811865476}],
+          "processing":{"pan":-1,"tuning_cents":12},
+          "playback":{"start_delay_seconds":"1/48000 s"}
+        },
+        {
+          "name":"file","slice":"excerpt",
+          "mapping":{"lowest_key":60,"highest_key":60,"pitch_tracking":false},
+          "channels":[{"input":"mono","output":"left","gain":1}]
+        },
+        {
+          "name":"mute","source":{"kind":"silence"},"chokes":[{"group":"tone","mode":"release"}],
+          "mapping":{"lowest_key":62,"highest_key":62,"pitch_tracking":false},
+          "channels":[{"input":"mono","output":"left","gain":1}]
+        }
+      ]
+    }
+  },
+  "events": [
+    {"kind":"trigger","tick":0,"ordinal":0,"part":"main","trigger_id":"first-sine","key":69,"pitch_hz":440},
+    {"kind":"trigger","tick":1,"ordinal":1,"part":"main","trigger_id":"file","key":60},
+    {"kind":"trigger","tick":2,"ordinal":2,"part":"main","trigger_id":"mute","key":62},
+    {"kind":"trigger","tick":3,"ordinal":3,"part":"main","trigger_id":"second-sine","key":81,"pitch_hz":880},
+    {"kind":"release","tick":4,"ordinal":4,"part":"main","trigger_id":"second-sine"},
+    {"kind":"release","tick":5,"ordinal":5,"part":"main","trigger_id":"mute"},
+    {"kind":"release","tick":6,"ordinal":6,"part":"main","trigger_id":"file"}
+  ],
+  "starts": [
+    {"template":"sine","source":{"kind":"sine","phase_cycles":0.5},"pitch_hz":440.0},
+    {"template":"file","slice":"excerpt","start_frame":6,"alignment_frames":0,"pitch_hz":null},
+    {"template":"mute","source":{"kind":"silence"},"pitch_hz":null},
+    {"template":"sine","source":{"kind":"sine","phase_cycles":0.5},"pitch_hz":880.0}
+  ],
+  "retirements": [
+    [2,"voice-0","choke","release"],
+    [4,"voice-3","logical_release","release"],
+    [5,"voice-2","logical_release","release"]
+  ],
+  "invalid_slots": [
+    {"source":{"kind":"sine"}},
+    {"source":{"kind":"sine","phase_cycles":1}},
+    {"source":{"kind":"sine","phase_cycles":"0.5"}},
+    {"source":{"kind":"sine","phase_cycles":0.5,"loop":{"start_frame":0,"end_frame":2}}},
+    {"source":{"kind":"silence","phase_cycles":0}},
+    {"slice":"excerpt"},
+    {"slice":null},
+    {"alignment_frames":1},
+    {"variation":{"offset_frames":1}},
+    {"playback":{"direction":"reverse"}},
+    {"playback":{"mode":"one_shot","play_count":2}},
+    {"playback":{"end_fade_seconds":0.01}},
+    {"trigger":"release"},
+    {"mapping":{"lowest_key":69,"highest_key":81,"pitch_tracking":false}},
+    {"channels":[{"input":"left","output":"left","gain":1}]}
+  ]
+}

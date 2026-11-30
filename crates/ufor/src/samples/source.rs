@@ -1,0 +1,60 @@
+//! Authored mono signals and resolved sampler source identity.
+
+use crate::{error::Error, identifier::Identifier};
+use serde::{Deserialize, Deserializer, Serialize, de};
+
+/// A continuous, mono source whose voice lifetime follows note release.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
+pub enum GeneratedSource {
+    Sine {
+        #[serde(deserialize_with = "phase")]
+        phase_cycles: f64,
+    },
+    Silence {},
+}
+
+/// Prepared file coordinates or a generated source, before any audio work.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PreparedSource {
+    File {
+        slice: Identifier,
+        asset: Identifier,
+        slice_start: i64,
+        alignment_frames: i64,
+    },
+    Generated(GeneratedSource),
+}
+
+#[derive(Deserialize)]
+pub(super) struct SlotSource {
+    #[serde(default, deserialize_with = "present")]
+    slice: Option<Identifier>,
+    #[serde(default, rename = "source", deserialize_with = "present")]
+    pub(super) generated: Option<GeneratedSource>,
+}
+
+impl SlotSource {
+    pub(super) fn file_slice(&self) -> Result<Option<&Identifier>, Error> {
+        match (&self.slice, self.generated) {
+            (Some(slice), None) => Ok(Some(slice)),
+            (None, Some(_)) => Ok(None),
+            _ => Err(Error::Invalid(
+                "Sampler slot requires either a file slice or a generated source".into(),
+            )),
+        }
+    }
+}
+
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+fn phase<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    let value = f64::deserialize(d)?;
+    if (0.0..1.0).contains(&value) {
+        Ok(value)
+    } else {
+        Err(de::Error::custom("Sine phase_cycles must be in [0, 1)"))
+    }
+}

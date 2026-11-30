@@ -1,0 +1,80 @@
+import json
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+from pydantic import TypeAdapter, ValidationError
+
+from ufor.codec import parse_score, score_json, score_toml
+from ufor.events import PerformanceEvent
+from ufor.instrument_trace import VoiceRetirement
+from ufor.samples.instrument import (
+    GeneratedSampleSlot,
+    SampleInstrumentScore,
+    SampleSlot,
+)
+from ufor.samples.trace import SampleTrace, VoiceStart, prepare
+
+
+def test_mixed_and_generated_only_scores_round_trip_with_the_same_source_contract() -> (
+    None
+):
+    case = _case()
+    score = parse_score(json.dumps(case['score']), 'json')
+    assert isinstance(score, SampleInstrumentScore)
+    assert [type(s) for s in score.body.slots] == [
+        GeneratedSampleSlot,
+        SampleSlot,
+        GeneratedSampleSlot,
+    ]
+    assert parse_score(score_toml(score), 'toml') == score
+    assert parse_score(score_json(score), 'json') == score
+
+    raw = case['score']
+    raw['body']['slots'].pop(1)
+    raw['body']['slices'] = []
+    raw['assets'] = []
+    generated = parse_score(json.dumps(raw), 'json')
+    assert parse_score(score_toml(generated), 'toml') == generated
+
+
+def test_generated_sampler_trace_preserves_source_and_lifecycle() -> None:
+    case = _case()
+    score = SampleInstrumentScore.model_validate(case['score'])
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    trace = prepare(score.body, events, seed=0)
+    starts = [
+        a.model_dump(
+            mode='json',
+            include={
+                'template',
+                'pitch_hz',
+                'slice',
+                'start_frame',
+                'alignment_frames',
+                'source',
+            },
+        )
+        for a in trace.actions
+        if isinstance(a, VoiceStart)
+    ]
+    assert starts == case['starts']
+    assert [
+        [a.tick, a.voice_id, a.cause, a.action]
+        for a in trace.actions
+        if isinstance(a, VoiceRetirement)
+    ] == case['retirements']
+    assert SampleTrace.model_validate_json(trace.model_dump_json()) == trace
+
+
+def test_generated_sampler_rejects_invalid_source_declarations() -> None:
+    case = _case()
+    for invalid in case['invalid_slots']:
+        raw = deepcopy(case['score'])
+        raw['body']['slots'][0].update(invalid)
+        with pytest.raises(ValidationError):
+            parse_score(json.dumps(raw), 'json')
+
+
+def _case() -> dict:
+    return json.loads(Path('conformance/generated-sampler-sources.json').read_text())
