@@ -5,6 +5,14 @@ use ufor::{
 };
 
 #[test]
+fn lifecycle_snapshot_serializes_signed_tick_units_as_an_integer() {
+    let snapshot: LifecycleSnapshot =
+        from_value(json!({"tick": "-50 ticks", "ordinal": 0})).unwrap();
+    assert_eq!(to_value(snapshot).unwrap()["tick"], -50);
+    assert!(from_value::<LifecycleSnapshot>(json!({"tick": "-1/2 tick", "ordinal": 0})).is_err());
+}
+
+#[test]
 fn active_trigger_reuse_requires_logical_release_and_retirement_in_its_part() {
     let value = json!({
         "tick": 50, "ordinal": 3,

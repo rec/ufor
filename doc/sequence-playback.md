@@ -13,6 +13,8 @@ consuming it without materializing all repetitions.
 A `SequenceSelection` has a unique clip `name`, an `interval` (`start`, `end`),
 a destination `start` (default zero), a positive `repetitions` (default one), and
 `active_notes`: `retrigger_active` (default) or `omit_active`.
+Python and Rust both accept signed, whole-tick quantities such as `"-10 ticks"`
+for the destination start and serialize the value as an integer.
 
 ## Seeking and looping
 

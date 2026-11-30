@@ -1,6 +1,9 @@
 //! Active voice and trigger state shared by sampler and synth traces.
 
-use crate::{error::Error, identifier::Identifier, quantity, samples::eligibility::Trigger};
+use crate::{
+    error::Error, identifier::Identifier, quantity, samples::eligibility::Trigger,
+    time::deserialize_signed_tick,
+};
 use serde::{Deserialize, Deserializer, Serialize, de};
 use std::collections::BTreeSet;
 
@@ -41,6 +44,7 @@ pub struct ActiveTrigger {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LifecycleSnapshot {
+    #[serde(deserialize_with = "deserialize_signed_tick")]
     pub tick: i64,
     pub ordinal: u64,
     #[serde(default, deserialize_with = "read_unique_voices")]
