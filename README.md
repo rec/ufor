@@ -33,10 +33,11 @@ and broadcast programmes. Device output, video decoding, and playback belong to
 hosts. Control voltages remain a broader ambition.
 
 The Python library provides frozen Pydantic models, validation, TOML interchange,
-JSON Schema and reference calculations. An explicit library reader loads configured local files; applications supply devices
-and audio rendering. A native [Rust library](doc/rust.md) now implements tuning
-definitions, checked pitch mathematics and tuning-only JSON/TOML documents.
-Shared conformance cases track agreement between the Python and Rust tuning implementations.
+JSON Schema and reference calculations. An explicit library reader loads
+configured local files. Applications supply devices and audio rendering. The
+native [Rust library](doc/rust.md) reads and writes all 18 score kinds in JSON
+and TOML, subject to the format's representable values. Shared conformance cases
+check portable validation and mathematics in both languages.
 Rust also supports [modulation routing and control declarations](doc/rust-modulation.md),
 with scalar evaluation and a defined local-binding validation boundary.
 Native [generator definitions](doc/rust-envelfo.md) now include LFOs, envelopes,

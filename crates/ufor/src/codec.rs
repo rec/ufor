@@ -665,18 +665,16 @@ pub fn score_text(value: &Score, format: Format) -> Result<String, Error> {
                 state.asset.check_toml()?;
             }
         }
-        (Format::Toml, Score::Instrument(instrument)) => {
-            return write(&instrument.to_toml()?, format);
-        }
-        (Format::Toml, Score::Arrangement(arrangement)) => {
-            return write(&arrangement.to_toml()?, format);
-        }
-        (Format::Toml, Score::Animation(animation)) => {
-            return write(&animation.to_toml()?, format);
-        }
         _ => (),
     }
-    write(value, format)
+    let text = match (format, value) {
+        (Format::Toml, Score::Instrument(instrument)) => write(&instrument.to_toml()?, format),
+        (Format::Toml, Score::Arrangement(arrangement)) => write(&arrangement.to_toml()?, format),
+        (Format::Toml, Score::Animation(animation)) => write(&animation.to_toml()?, format),
+        _ => write(value, format),
+    }?;
+    check_score_characters(&text)?;
+    Ok(text)
 }
 
 /// Decode a generic value with the shared character, value-count and depth limits.
@@ -685,9 +683,7 @@ pub fn score_text(value: &Score, format: Format) -> Result<String, Error> {
 /// or `parse_score` on the original text for numeric lexemes that require
 /// exact decoding.
 pub fn parse_value(text: &str, format: Format) -> Result<Value, Error> {
-    if text.chars().take(MAX_SCORE_CHARACTERS + 1).count() > MAX_SCORE_CHARACTERS {
-        return Err(Error::Limit("score characters"));
-    }
+    check_score_characters(text)?;
     let value = match format {
         Format::Json => serde_json::from_str(text).map_err(|e| Error::Invalid(e.to_string()))?,
         Format::Toml => {
@@ -714,6 +710,15 @@ pub fn parse_value(text: &str, format: Format) -> Result<Value, Error> {
         }
     }
     Ok(value)
+}
+
+fn check_score_characters(text: &str) -> Result<(), Error> {
+    if text.len() > MAX_SCORE_CHARACTERS
+        && text.chars().take(MAX_SCORE_CHARACTERS + 1).count() > MAX_SCORE_CHARACTERS
+    {
+        return Err(Error::Limit("score characters"));
+    }
+    Ok(())
 }
 
 pub(crate) fn toml_value(value: Value, arguments: bool) -> Result<toml::Value, Error> {

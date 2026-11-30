@@ -126,3 +126,23 @@ fn document_limits_reject_excessive_preparation_work() {
         Err(Error::Limit("score characters"))
     ));
 }
+
+#[test]
+fn score_writers_reject_documents_above_the_character_limit() {
+    let body = codec::parse_tuning("[source]", Format::Toml).unwrap();
+    let score = Score::Tuning(
+        TuningScore::new(
+            "large".into(),
+            "a".repeat(codec::MAX_SCORE_CHARACTERS),
+            vec![],
+            body,
+        )
+        .unwrap(),
+    );
+    for format in [Format::Json, Format::Toml] {
+        assert!(matches!(
+            codec::score_text(&score, format),
+            Err(Error::Limit("score characters"))
+        ));
+    }
+}
