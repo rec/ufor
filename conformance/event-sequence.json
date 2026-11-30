@@ -12,10 +12,10 @@
     }],
     "body": {
       "timebase": "clock",
-      "start": -4,
-      "end": 10,
+      "start": "-4 tick",
+      "end": "10 tick",
       "events": [
-        {"kind": "midi", "tick": -4, "ordinal": 10, "data": [144, 60, 127]},
+        {"kind": "midi", "tick": "-4 tick", "ordinal": 10, "data": [144, 60, 127]},
         {"kind": "ump", "tick": 0, "ordinal": 2, "words": [1073741824, 4294967295]},
         {"kind": "key", "tick": 0, "ordinal": 3, "key": "A", "action": "press", "text": "a", "modifiers": ["shift"]},
         {"kind": "osc", "tick": 2, "ordinal": 0, "direction": "in", "data_b64": "/w==", "source_time": "1/2", "endpoint": {"host": "localhost", "port": 65535}, "decoded": [
@@ -34,6 +34,8 @@
   "invalid_events": [
     {"kind": "midi", "tick": 0, "ordinal": 0, "data": []},
     {"kind": "midi", "tick": 0, "ordinal": 0, "data": [256]},
+    {"kind": "midi", "tick": "1/2 tick", "ordinal": 0, "data": [248]},
+    {"kind": "midi", "tick": "1 s", "ordinal": 0, "data": [248]},
     {"kind": "midi", "tick": 9223372036854775808, "ordinal": 0, "data": [248]},
     {"kind": "midi", "tick": 0, "ordinal": 18446744073709551616, "data": [248]},
     {"kind": "ump", "tick": 0, "ordinal": 0, "words": [1073741824]},

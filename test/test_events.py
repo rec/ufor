@@ -29,6 +29,10 @@ def test_shared_performance_events_validate_and_round_trip() -> None:
     for spec in vectors['invalid']:
         with pytest.raises(ValidationError):
             adapter.validate_python(spec)
+    trigger = vectors['valid'][0]
+    assert adapter.validate_python(
+        dict(trigger, tick=vectors['authored_trigger_tick'])
+    ) == adapter.validate_python(trigger)
 
 
 def test_shared_mixed_event_sequence_preserves_capture_and_validates_extent() -> None:
@@ -36,6 +40,7 @@ def test_shared_mixed_event_sequence_preserves_capture_and_validates_extent() ->
     vectors = loads(path.read_text())
     score = SequenceScore.model_validate(vectors['score'])
     assert score.tags == ['#test', '#sequence']
+    assert (score.body.start, score.body.end, score.body.events[0].tick) == (-4, 10, -4)
     assert SequenceScore.model_validate_json(score.model_dump_json()) == score
     with pytest.raises(ValueError, match='null array arguments'):
         score_toml(score)

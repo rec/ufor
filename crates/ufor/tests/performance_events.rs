@@ -37,6 +37,13 @@ fn shared_performance_events_validate_and_round_trip() {
             "{spec}"
         );
     }
+    let mut trigger = vectors["valid"][0].clone();
+    let expected = parse_performance_event(&trigger.to_string(), Format::Json).unwrap();
+    trigger["tick"] = vectors["authored_trigger_tick"].clone();
+    assert_eq!(
+        parse_performance_event(&trigger.to_string(), Format::Json).unwrap(),
+        expected
+    );
 }
 
 #[test]

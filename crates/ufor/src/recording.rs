@@ -252,6 +252,7 @@ impl Stream {
 #[serde(deny_unknown_fields)]
 pub struct Position {
     pub timebase: Identifier,
+    #[serde(deserialize_with = "crate::time::deserialize_signed_tick")]
     pub tick: i64,
 }
 

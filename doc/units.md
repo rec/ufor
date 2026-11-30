@@ -49,7 +49,9 @@ using `s` or `beat`. Rhythmic steps continue to require an explicit beat unit.
 
 Native tick and frame fields do not implicitly convert seconds. Such a conversion
 requires the relevant timebase and belongs to the existing timeline conversion
-operations. Large integers remain exact, and `1/3 ms` in a rational seconds field
+operations. Both codecs accept whole tick quantities such as `-4 tick` for
+sequence extents and event positions, and serialize them as integers. Large
+integers remain exact, and `1/3 ms` in a rational seconds field
 becomes exactly `1/3000`, without passing through a floating-point value.
 
 Parameter domains, modulation route amounts, and automation values use their

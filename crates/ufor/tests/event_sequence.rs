@@ -21,6 +21,7 @@ fn mixed_sequence_round_trips_without_losing_captured_arguments() {
     assert_eq!(sequence.tags(), ["#test", "#sequence"]);
     assert_eq!(sequence.body().start(), -4);
     assert_eq!(sequence.body().end(), 10);
+    assert_eq!(sequence.body().events()[0].tick, -4);
     assert_eq!(
         sequence
             .body()

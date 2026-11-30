@@ -42,7 +42,9 @@ impl TickRange {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TickRangeDefinition {
+    #[serde(deserialize_with = "deserialize_signed_tick")]
     start: i64,
+    #[serde(deserialize_with = "deserialize_signed_tick")]
     end: i64,
 }
 
@@ -230,37 +232,35 @@ fn one() -> i64 {
 }
 
 #[derive(Deserialize)]
-#[serde(try_from = "TickWire")]
+#[serde(try_from = "quantity::ExactInput")]
 struct Tick(i64);
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum TickWire {
-    Integer(i64),
-    Text(String),
-}
-
-impl TryFrom<TickWire> for Tick {
+impl TryFrom<quantity::ExactInput> for Tick {
     type Error = Error;
 
-    fn try_from(value: TickWire) -> Result<Self, Error> {
-        let value = match value {
-            TickWire::Integer(value) => value,
-            TickWire::Text(text) => {
-                let exact = quantity::exact(&text, "ticks")?;
-                if exact.denominator() != 1 {
-                    return Err(Error::Invalid(
-                        "position must be an exact integer tick".into(),
-                    ));
-                }
-                exact.numerator()
-            }
-        };
+    fn try_from(value: quantity::ExactInput) -> Result<Self, Error> {
+        let value = exact_tick(value)?;
         if value < 0 {
             return Err(Error::Invalid("tick must be nonnegative".into()));
         }
         Ok(Self(value))
     }
+}
+
+fn exact_tick(value: quantity::ExactInput) -> Result<i64, Error> {
+    let exact = value.resolve("ticks")?;
+    if exact.denominator() != 1 {
+        return Err(Error::Invalid(
+            "position must be an exact integer tick".into(),
+        ));
+    }
+    Ok(exact.numerator())
+}
+
+pub(crate) fn deserialize_signed_tick<'de, D: Deserializer<'de>>(
+    decoder: D,
+) -> Result<i64, D::Error> {
+    exact_tick(quantity::ExactInput::deserialize(decoder)?).map_err(serde::de::Error::custom)
 }
 
 pub(crate) fn deserialize_tick<'de, D: Deserializer<'de>>(decoder: D) -> Result<i64, D::Error> {

@@ -9,6 +9,7 @@ use crate::identifier::Identifier;
 use crate::number::Rational;
 use crate::quantity;
 use crate::samples::controls::ControlDeclaration;
+use crate::time::deserialize_signed_tick;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::BTreeMap;
 
@@ -16,6 +17,7 @@ use captured::{Capture, CapturedPayload};
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct StoredEvent {
+    #[serde(deserialize_with = "deserialize_signed_tick")]
     pub tick: i64,
     pub ordinal: u64,
     #[serde(flatten)]
@@ -74,6 +76,7 @@ pub enum EventKind {
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct PerformanceEvent {
+    #[serde(deserialize_with = "deserialize_signed_tick")]
     pub tick: i64,
     pub ordinal: u64,
     #[serde(flatten)]
