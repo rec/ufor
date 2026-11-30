@@ -441,6 +441,15 @@ def test_ambiguity_does_not_fall_back_after_a_body_is_rejected(tmp_path: Path) -
     assert result.entries['local:/ref.toml'].state == State.rejected
 
 
+@pytest.mark.parametrize('override', ['true', 'false', 'inf', '-inf', 'nan'])
+def test_preset_toml_rejects_nonnumeric_or_nonfinite_overrides(override: str) -> None:
+    with pytest.raises(ValidationError, match='parameters'):
+        parse_score(
+            'kind = "preset"\nname = "level"\ntitle = "Level"\n'
+            f'parameters = {{ gain = {override} }}\nscore = {{ selector = "target" }}\n'
+        )
+
+
 def test_library_rejects_out_of_range_toml_integers(tmp_path: Path) -> None:
     config = setup_library(tmp_path)
     score = Path('conformance/composition/sequences/piano.toml').read_text()

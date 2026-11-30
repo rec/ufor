@@ -88,6 +88,16 @@ fn presets_apply_envelfo_overrides_in_the_target_domain() {
 }
 
 #[test]
+fn preset_toml_rejects_nonnumeric_or_nonfinite_overrides() {
+    for value in ["true", "false", "inf", "-inf", "nan"] {
+        let text = format!(
+            "kind = \"preset\"\nname = \"level\"\ntitle = \"Level\"\nparameters = {{ gain = {value} }}\nscore = {{ selector = \"target\" }}\n"
+        );
+        assert!(parse_score(&text, Format::Toml, PreparationLimits::default()).is_err());
+    }
+}
+
+#[test]
 fn presets_narrow_sampler_defaults_without_changing_authored_slots() {
     let limits = PreparationLimits::default();
     let mut value: Value =

@@ -142,6 +142,7 @@ digest; that provenance stays with a renderer snapshot of the prepared score.
 
 Presets can select other presets. Callers can override the defaults within the
 original parameter ranges. Unknown or out-of-range parameters reject the preset.
+Overrides use finite numbers or unit text.
 The preset supplies its own metadata, including tags. An empty preset can name
 an existing tuning or other score without public parameters. Browsing a tuning
 does not make it a playable composition part.
