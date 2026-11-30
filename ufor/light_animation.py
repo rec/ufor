@@ -4,10 +4,10 @@ from collections.abc import Mapping
 from fractions import Fraction
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, model_validator
 from reccy.configuration import units
 
-from . import effects, modulation
+from . import effects, envelfo_contract, modulation
 from .base import Identifier, Model, unique
 from .control import Rational, Scope, elapsed
 from .envelfo import LFO
@@ -210,7 +210,7 @@ class AnimationScore(InterfaceScore, RecursiveModel):
     body: Animation
 
     @model_validator(mode='after')
-    def light_interface(self) -> Self:
+    def light_interface(self, info: ValidationInfo) -> Self:
         if self.inputs or len(self.outputs) != 1 or len(self.timebases) != 1:
             raise ValueError(
                 'animation requires one output, one clock and no external inputs'
@@ -222,6 +222,35 @@ class AnimationScore(InterfaceScore, RecursiveModel):
             raise ValueError('animation output requires a LightType and LightBinding')
         operation = self.body.operation
         stream = output.stream
+        if info.context and info.context.get('portable'):
+            maximum = envelfo_contract.record_limit(
+                info.context.get('max_records', 10000)
+            )
+            body = self.body
+            layout = stream.layout
+            count = (
+                5
+                + len(self.parameters)
+                + len(stream.components)
+                + len(layout.axes)
+                + sum(1 + len(p.position) for p in layout.lights)
+                + sum(1 + len(r) for r in layout.regions.values())
+                + _operation_records(operation)
+                + len(body.renderer_parameters)
+                + len(body.controls)
+                + sum(1 + len(p.parameters) for p in body.parts)
+                + len(body.modulation.parameters)
+                + len(body.modulation.sources)
+                + sum(1 + len(r.points) for r in body.modulation.routes)
+            )
+            for control in body.controls:
+                if isinstance(control.curve, LFO):
+                    count += envelfo_contract.preparation_records(
+                        control.curve, maximum
+                    )
+                else:
+                    count += 1 + len(control.curve.segments)
+            self._check_preparation_records(count, info)
         if isinstance(operation, effects.Effect) and (
             stream.components != ['red', 'green', 'blue']
             or stream.interpretation != Interpretation.drive
@@ -262,6 +291,21 @@ class AnimationScore(InterfaceScore, RecursiveModel):
         ):
             raise ValueError('export requires a local parameter or named part')
         return self
+
+
+def _operation_records(operation: object) -> int:
+    match operation:
+        case Fill(values=values):
+            return len(values)
+        case Mix(sources=sources):
+            return len(sources)
+        case Place(placements=placements):
+            return sum(1 + len(p.lights) for p in placements)
+        case Cues(cues=cues):
+            return len(cues)
+        case ComponentMap(matrix=matrix):
+            return sum(len(r) for r in matrix)
+    return 0
 
 
 def sources(operation: object) -> list[OutputSelection]:

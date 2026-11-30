@@ -1,7 +1,7 @@
 {
-  "animation": {"path": "conformance/lights/main.toml"},
-  "arpeggiator": {"path": "conformance/arpeggiator/up.toml"},
-  "arrangement": {"path": "conformance/composition/concert.toml"},
+  "animation": {"path": "conformance/lights/main.toml", "records": 37},
+  "arpeggiator": {"path": "conformance/arpeggiator/weighted-walk.toml", "records": 12},
+  "arrangement": {"path": "conformance/composition/concert.toml", "records": 15},
   "automation": {"path": "examples/automation/gain.toml", "records": 6},
   "binding": {"path": "conformance/binding.json", "records": 20},
   "broadcast": {"path": "conformance/broadcast.json", "records": 32},
