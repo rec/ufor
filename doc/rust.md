@@ -595,9 +595,10 @@ declare a denominator of one for that preparation profile.
 
 `codec::parse_timebase` reads a named physical timebase. Rates have positive
 signed-64-bit integer components and retain their declared denominator.
-`time::convert_tick` converts absolute coordinates exactly and rounds once
-with ties to even. Negative coordinates are supported and a rounded result
-outside the signed-64-bit domain returns an error. The
+Python and Rust `convert_tick` functions convert absolute signed 64-bit
+coordinates exactly and round once with ties to even. Negative coordinates
+are supported. A rounded result outside the signed 64-bit domain returns an
+error. The
 [shared vectors](../conformance/physical-time.json) include conversions
 whose exact intermediate products exceed 128 bits.
 
