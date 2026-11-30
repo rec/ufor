@@ -189,9 +189,20 @@ fn spans_keep_exact_boundaries_and_zero_duration_jumps() {
         8,
     )
     .unwrap();
+    let amplitude = frame_spans(
+        0.0,
+        envelope.segments(),
+        Rational::new(-1, 8).unwrap(),
+        1.into(),
+        7,
+        8,
+        false,
+    )
+    .unwrap();
     for (spans, expected) in [
         (reverse, [0.0, 0.875, 0.75, 0.3125, 0.125, 0.125, 0.125]),
         (forward, [0.125, 0.125, 0.3125, 0.75, 0.875, 1.0, 1.0]),
+        (amplitude, [0.125, 0.125, 0.3125, 0.75, 0.875, 1.0, 1.0]),
     ] {
         let samples: Vec<f64> = (0..7)
             .map(|frame| {
