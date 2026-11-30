@@ -52,6 +52,8 @@ fn shared_recordings_keep_native_counts_and_unmeasured_loss() {
         };
         assert_eq!(track.end, count);
         assert_eq!(track.fragments[0].count, count);
+        assert_eq!(track.fragments[0].asset_start, 0);
+        assert_eq!(track.fragments[0].start, 0);
         assert_eq!(
             track.discontinuities.first().and_then(|event| event.frame),
             discontinuity
@@ -59,6 +61,12 @@ fn shared_recordings_keep_native_counts_and_unmeasured_loss() {
         for format in [Format::Json, Format::Toml] {
             let text = score_text(&score, format).unwrap();
             assert_eq!(parse_score(&text, format, limits).unwrap(), score);
+            if matches!(format, Format::Json) {
+                let document: Value = serde_json::from_str(&text).unwrap();
+                let stream = &document["body"]["streams"][0];
+                assert_eq!(stream["end"], count);
+                assert_eq!(stream["fragments"][0]["count"], count);
+            }
         }
     }
 }
@@ -127,7 +135,7 @@ fn recording_native_event_exports_require_matching_capture_and_port_contracts() 
     recording["body"]["streams"] = json!([{
         "kind":"events", "name":"lfo", "source_id":"controls",
         "event_schema":"recs_events", "event_kind":"lfo_change", "timebase":"audio",
-        "fragments":[{"asset":"take","event_count":1,"timing":"recs_events","start":-2,"end":1}]
+        "fragments":[{"asset":"take","event_count":1,"timing":"recs_events","start":"-2 ticks","end":"1 tick"}]
     }]);
     recording["outputs"] = json!([{
         "name":"lfo", "binding":{"stream":"lfo"}, "stream":{"family":"event","timebase":"audio","kinds":["lfo_change"]}
@@ -143,12 +151,24 @@ fn recording_native_event_exports_require_matching_capture_and_port_contracts() 
         panic!("expected a recording");
     };
     assert!(matches!(body.outputs()[0].stream, OutputStream::Events(_)));
+    let Stream::Events(events) = &body.body().streams[0] else {
+        panic!("expected a native event track");
+    };
+    assert_eq!(
+        (events.fragments[0].start, events.fragments[0].end),
+        (Some(-2), Some(1))
+    );
 
     for (path, value, expected) in [
         (
             "/body/streams/0/fragments/0/end",
             json!(-2),
             "nonempty extent",
+        ),
+        (
+            "/body/streams/0/fragments/0/end",
+            json!("1/2 tick"),
+            "exact integer tick",
         ),
         (
             "/body/streams/0/fragments/0/timing",
@@ -219,12 +239,18 @@ fn audio_exports_and_clock_observations_use_declared_native_coordinates() {
     recording["outputs"][0]["binding"]["channels"] = json!([1]);
     recording["outputs"][0]["stream"]["channels"] = json!(["right"]);
     recording["body"]["clock_observations"] = json!([{
-        "source":{"timebase":"audio","tick":-2},
+        "source":{"timebase":"audio","tick":"-2 ticks"},
         "session":{"timebase":"audio","tick":0},
-        "uncertainty_ticks":1, "timing_source":"device"
+        "uncertainty_ticks":"3 ticks / 3", "timing_source":"device"
     }]);
     let limits = PreparationLimits::default();
     let score = parse_score(&recording.to_string(), Format::Json, limits).unwrap();
+    let Score::Recording(recording_score) = &score else {
+        panic!("expected a recording");
+    };
+    let observation = &recording_score.body().clock_observations[0];
+    assert_eq!(observation.source.tick, -2);
+    assert_eq!(observation.uncertainty_ticks, Some(1));
     assert_eq!(
         parse_score(
             &score_text(&score, Format::Toml).unwrap(),
@@ -249,6 +275,16 @@ fn audio_exports_and_clock_observations_use_declared_native_coordinates() {
             "/body/clock_observations/0/source/timebase",
             json!("other"),
             "clock observation references an unknown timebase",
+        ),
+        (
+            "/body/clock_observations/0/uncertainty_ticks",
+            json!("-1 tick"),
+            "count must be a nonnegative integer",
+        ),
+        (
+            "/body/streams/0/fragments/0/count",
+            json!("1/2 frame"),
+            "frame must be a nonnegative integer",
         ),
     ] {
         let mut invalid = recording.clone();

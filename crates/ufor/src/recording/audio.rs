@@ -16,6 +16,7 @@ pub struct AudioTrack {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub track_name: Option<String>,
     pub stream: AudioStream,
+    #[serde(deserialize_with = "crate::time::deserialize_tick")]
     pub end: i64,
     #[serde(default)]
     pub fragments: Vec<AudioFragment>,
@@ -143,9 +144,11 @@ impl AudioTrack {
 #[serde(deny_unknown_fields)]
 pub struct AudioFragment {
     pub asset: Identifier,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::time::deserialize_frame")]
     pub asset_start: i64,
+    #[serde(deserialize_with = "crate::time::deserialize_tick")]
     pub start: i64,
+    #[serde(deserialize_with = "crate::time::deserialize_frame")]
     pub count: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub variant_group: Option<Identifier>,
@@ -155,6 +158,7 @@ pub struct AudioFragment {
 #[serde(deny_unknown_fields)]
 pub struct UnmappedAudioFragment {
     pub asset: Identifier,
+    #[serde(deserialize_with = "crate::time::deserialize_frame")]
     pub count: i64,
     pub journal_range: TickRange,
     #[serde(default)]
@@ -171,7 +175,11 @@ pub enum UnmappedReason {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct AudioDiscontinuity {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::time::deserialize_optional_frame"
+    )]
     pub frame: Option<i64>,
     #[serde(default)]
     pub reason: DiscontinuityReason,

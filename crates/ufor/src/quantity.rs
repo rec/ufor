@@ -23,6 +23,31 @@ impl ExactInput {
     }
 }
 
+pub(crate) fn deserialize_optional_unsigned_count<'de, D: Deserializer<'de>>(
+    decoder: D,
+    unit: &str,
+) -> Result<Option<u64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Count {
+        Integer(u64),
+        Quantity(String),
+    }
+    match Option::<Count>::deserialize(decoder)? {
+        None => Ok(None),
+        Some(Count::Integer(count)) => Ok(Some(count)),
+        Some(Count::Quantity(text)) => {
+            let value = exact(&text, unit).map_err(serde::de::Error::custom)?;
+            if value.denominator() != 1 || value.numerator() < 0 {
+                return Err(serde::de::Error::custom(
+                    "count must be a nonnegative integer",
+                ));
+            }
+            Ok(Some(value.numerator() as u64))
+        }
+    }
+}
+
 pub(crate) fn serialize_exact<S: Serializer>(
     value: &Rational,
     serializer: S,

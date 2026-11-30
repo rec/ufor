@@ -92,9 +92,17 @@ pub struct EventFragment {
     pub asset: Identifier,
     pub event_count: u64,
     pub timing: EventTiming,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::time::deserialize_optional_signed_tick"
+    )]
     pub start: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::time::deserialize_optional_signed_tick"
+    )]
     pub end: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub observed_opened_at: Option<String>,

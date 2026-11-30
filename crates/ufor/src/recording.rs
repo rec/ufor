@@ -261,11 +261,19 @@ pub struct Position {
 pub struct ClockObservation {
     pub source: Position,
     pub session: Position,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "clock_uncertainty"
+    )]
     pub uncertainty_ticks: Option<u64>,
     pub timing_source: String,
     #[serde(default)]
     pub segment: u64,
+}
+
+fn clock_uncertainty<'de, D: Deserializer<'de>>(decoder: D) -> Result<Option<u64>, D::Error> {
+    quantity::deserialize_optional_unsigned_count(decoder, "ticks")
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]

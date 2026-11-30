@@ -702,8 +702,9 @@ Generator execution belongs to the separate `engelfo` crate. Enge uses Rust uFor
 for supported generator, Patch, binding and modulation preparation, and resolves
 configured MIDI tunings to Hz before rendering. See
 [enge's integration record](https://github.com/rec/enge/blob/main/doc/rust-ufor-integration.md).
-Rust decodes processor and SoundSettings bodies. Full instrument and effect
-documents and resource resolution are separate milestones.
+Rust validates complete version 4 sampler and synth instrument scores, local
+score references and library resources, and effect graph and SoundSettings
+declarations. The host provides decoded media and executes the renderers.
 
 The crate uses Rust 2024 with a minimum compiler version of 1.85. Import symbols
 from their defining modules:

@@ -22,13 +22,14 @@ kind = "audio"
 name = "main"
 source_id = "audio:main"
 stream = { timebase = "audio", channels = ["mono"] }
-end = 48000
+end = "48000 ticks"
 
 [[body.streams.fragments]]
 asset = "take"
-start = 0
-count = 48000
+asset_start = "0 frames"
+start = "0 ticks"
+count = "96000 frames / 2"
 
 [[body.streams.discontinuities]]
-frame = 24000
+frame = "24000 frames"
 reason = "input_overflow"

@@ -158,25 +158,7 @@ pub struct ContentIdentity {
 }
 
 fn byte_length<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum ByteLength {
-        Count(u64),
-        Quantity(String),
-    }
-    match Option::<ByteLength>::deserialize(d)? {
-        None => Ok(None),
-        Some(ByteLength::Count(count)) => Ok(Some(count)),
-        Some(ByteLength::Quantity(text)) => {
-            let count = crate::quantity::exact(&text, "bytes").map_err(serde::de::Error::custom)?;
-            if count.denominator() != 1 || count.numerator() < 0 {
-                return Err(serde::de::Error::custom(
-                    "byte length must be a nonnegative integer",
-                ));
-            }
-            Ok(Some(count.numerator() as u64))
-        }
-    }
+    crate::quantity::deserialize_optional_unsigned_count(d, "bytes")
 }
 
 #[derive(Deserialize)]

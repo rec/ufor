@@ -33,6 +33,8 @@ def test_unknown_loss_conformance_example() -> None:
     assert isinstance(score, RecordingScore)
     stream = score.body.streams[0]
     assert isinstance(stream, AudioStream)
+    assert stream.end == stream.fragments[0].count == 48_000
+    assert stream.fragments[0].asset_start == stream.fragments[0].start == 0
     assert stream.discontinuities == [AudioDiscontinuity(frame=24000)]
     assert parse_score(score_toml(score)) == score
 
