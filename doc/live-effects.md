@@ -109,7 +109,10 @@ output = (1 - mix) * aligned_dry + mix * wet
 ```
 
 Bypass ramps toward dry over `bypass_fade_frames` (default 64) while processing
-and state advancement continue. Authored mix remains independent, so unbypass
+and state advancement continue. Authored processor frame counts and effect
+action positions and durations accept whole-frame quantities such as
+`"64 frames"`.
+Authored mix remains independent, so unbypass
 returns to its current value. Tail retirement uses the graph's
 `tail_retirement_fade_frames` (default 64). Filters and delays declare
 `tail_threshold` (default `1e-12`) and `state_floor` (default `1e-30`, strictly

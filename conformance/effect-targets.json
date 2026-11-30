@@ -1,6 +1,6 @@
 {
   "processors": [
-    {"kind":"gain","name":"gain","gain_db":"-6 dB","mix":0.5},
+    {"kind":"gain","name":"gain","gain_db":"-6 dB","mix":0.5,"bypass_fade_frames":"64 frames"},
     {"kind":"multiply","name":"multiply"},
     {"kind":"frequency_shifter","name":"shifter","shift_hz":"-1/2 kHz"},
     {"kind":"filter","name":"filter","filters":[
@@ -23,7 +23,7 @@
      "maximum_delay_seconds":0.25,"rate_hz":2,"waveform":"triangle","channel_phase_offsets":[0,0.5]},
     {"kind":"waveshaper","name":"wave","curve":"full_wave","drive":4},
     {"kind":"octave_divider","name":"octave"},
-    {"kind":"bitcrusher","name":"crush","bits":12,"hold_frames":40},
+    {"kind":"bitcrusher","name":"crush","bits":12,"hold_frames":"40 frames"},
     {"kind":"phaser","name":"phaser","depth_cents":"1200 cents"},
     {"kind":"highpass","name":"dc","cutoff_hz":"30 Hz"},
     {"kind":"mixer","name":"mixer","inputs":[{"name":"side-chain","gain_db":"-3 dB"},{"name":"dry"}]},
