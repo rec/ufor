@@ -21,6 +21,12 @@ as `1 kHz / 3`. Physical timebase rate numerators must resolve to an exact
 integer in hertz, and both libraries serialize them as integers. General Pint
 syntax is available in Python authoring.
 
+Asset byte lengths accept `B`, `byte`, and `bytes`, decimal units from `kB` to
+`TB`, and binary units from `KiB` to `TiB`, including their long names. The shared
+syntax converts quantities such as `3 MiB / 2` to exact whole bytes. Rust checks
+quantity expressions within its signed 64-bit rational range. Serialization
+writes the canonical integer byte count.
+
 | Quantity | Canonical unit | Examples |
 | --- | --- | --- |
 | Physical duration | second | `250ms`, `2 min`, `1/3 s`, `0:00.1` |

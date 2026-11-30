@@ -143,7 +143,11 @@ pub enum Delivery {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContentIdentity {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "byte_length"
+    )]
     pub byte_length: Option<u64>,
     #[serde(
         skip_serializing_if = "Option::is_none",
@@ -151,6 +155,28 @@ pub struct ContentIdentity {
         default
     )]
     pub sha256: Option<String>,
+}
+
+fn byte_length<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum ByteLength {
+        Count(u64),
+        Quantity(String),
+    }
+    match Option::<ByteLength>::deserialize(d)? {
+        None => Ok(None),
+        Some(ByteLength::Count(count)) => Ok(Some(count)),
+        Some(ByteLength::Quantity(text)) => {
+            let count = crate::quantity::exact(&text, "bytes").map_err(serde::de::Error::custom)?;
+            if count.denominator() != 1 || count.numerator() < 0 {
+                return Err(serde::de::Error::custom(
+                    "byte length must be a nonnegative integer",
+                ));
+            }
+            Ok(Some(count.numerator() as u64))
+        }
+    }
 }
 
 #[derive(Deserialize)]

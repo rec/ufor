@@ -158,6 +158,7 @@ pub fn exact(text: &str, unit: &str) -> Result<Rational, Error> {
             | "cents"
             | "pixels"
             | "frames"
+            | "bytes"
             | "per_second"
             | "per_beat"
     ) {
@@ -338,6 +339,7 @@ fn factor(unit: &str, alias: &str) -> Result<Rational, Error> {
         | ("ticks", "tick" | "ticks")
         | ("pixels", "pixel" | "pixels" | "px")
         | ("frames", "frame" | "frames")
+        | ("bytes", "B" | "byte" | "bytes")
         | ("semitones", "semitone" | "semitones") => (1, 1),
         ("phase", "turn" | "turns" | "cycle" | "cycles") => (1, 1),
         ("phase", "deg" | "degree" | "degrees") => (1, 360),
@@ -348,6 +350,14 @@ fn factor(unit: &str, alias: &str) -> Result<Rational, Error> {
         | ("seconds", "ms" | "millisecond" | "milliseconds") => (1, 1000),
         ("cents", "semitone") => (100, 1),
         ("cents", "octave" | "oct") => (1200, 1),
+        ("bytes", "kB" | "kilobyte" | "kilobytes") => (1_000, 1),
+        ("bytes", "MB" | "megabyte" | "megabytes") => (1_000_000, 1),
+        ("bytes", "GB" | "gigabyte" | "gigabytes") => (1_000_000_000, 1),
+        ("bytes", "TB" | "terabyte" | "terabytes") => (1_000_000_000_000, 1),
+        ("bytes", "KiB" | "kibibyte" | "kibibytes") => (1 << 10, 1),
+        ("bytes", "MiB" | "mebibyte" | "mebibytes") => (1 << 20, 1),
+        ("bytes", "GiB" | "gibibyte" | "gibibytes") => (1 << 30, 1),
+        ("bytes", "TiB" | "tebibyte" | "tebibytes") => (1 << 40, 1),
         _ => return Err(invalid()),
     };
     Rational::new(pair.0, pair.1)
