@@ -409,6 +409,8 @@ that ID, so close, room, and ambient captures remain synchronized. Every linked
 take for one selection and trigger kind must declare the same microphone IDs;
 ordinary slots and linked takes cannot share that selection/trigger partition.
 Each slot retains its own explicit channel routes, gain, and output destination.
+Frame coordinates for slices, loops, source windows and variation may be
+written as exact frame quantities such as `"240 frames"`.
 `alignment_frames` is a signed native-frame offset added to that slot's source
 position before traversal; it compensates for capture-start differences without
 changing slice or loop coordinates. `take`, `microphone`, and nonzero alignment

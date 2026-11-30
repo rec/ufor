@@ -16,6 +16,7 @@ use super::variation::Variation;
 use super::window::{PreparedSourceWindow, SourceWindowControls};
 use crate::envelfo::{Body, EnvelopeSegment, PreparationLimits};
 use crate::modulation::Parameter;
+use crate::time::deserialize_signed_frame;
 use crate::voice_admission::{Choke, NoteVoicePool, VoicePolicy, VoicePool};
 use crate::voice_release::Sustain;
 use crate::{codec, error::Error, identifier::Identifier};
@@ -524,7 +525,7 @@ struct SlotDeclaration {
     crossfades: Vec<Crossfade>,
     take: Option<Identifier>,
     microphone: Option<Identifier>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_signed_frame")]
     alignment_frames: i64,
     channels: Option<Box<RawValue>>,
     #[serde(default)]

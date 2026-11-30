@@ -1,7 +1,7 @@
 //! Stateless sample draws tied to a performance event and, for variation, a take.
 
 use super::random::{hash_field, uniform_integer};
-use crate::{error::Error, identifier::Identifier};
+use crate::{error::Error, identifier::Identifier, time::deserialize_frame};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::num::NonZeroU64;
@@ -97,6 +97,7 @@ impl Variation {
 #[serde(default, deny_unknown_fields)]
 struct VariationDefinition {
     delay_seconds: f64,
+    #[serde(deserialize_with = "deserialize_frame")]
     offset_frames: i64,
     pitch_cents: f64,
     gain_db: f64,

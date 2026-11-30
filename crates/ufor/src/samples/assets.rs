@@ -17,7 +17,7 @@ use crate::{
     interface::{ParameterContract, ParameterExport, validate_parameter_exports},
     musical::header,
     synth::score::{AudioOutput, PerformanceInput, validate_instrument_ports},
-    time::{Rate, Timebase},
+    time::{Rate, Timebase, deserialize_frame},
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -202,6 +202,7 @@ struct AudioLayout {
 struct AudioDescription {
     timebase: Identifier,
     channels: Vec<String>,
+    #[serde(deserialize_with = "deserialize_frame")]
     frames: i64,
 }
 
