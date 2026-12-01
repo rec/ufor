@@ -9,8 +9,24 @@ use ufor::modulation::Parameter;
 fn phaser_coefficients_follow_the_shared_swept_frequencies() {
     let case: Value =
         serde_json::from_str(include_str!("../../../conformance/phaser.json")).unwrap();
-    let center = 800.0;
-    let depth = 2400.0;
+    let graph = case["graph"].to_string();
+    let limits = PreparationLimits::default();
+    let topology = codec::parse_effect_topology(&graph, Format::Json, limits).unwrap();
+    assert_eq!(
+        json!(topology.latencies(48_000).unwrap())["motion"],
+        case["latency_frames"]
+    );
+    let processor = codec::parse_effect_processor(
+        &case["graph"]["processors"][0].to_string(),
+        Format::Json,
+        limits,
+    )
+    .unwrap();
+    let center = processor.resolve_target("center_hz").unwrap().default_value;
+    let depth = processor
+        .resolve_target("depth_cents")
+        .unwrap()
+        .default_value;
     let rate = 48_000.0;
     for (name, sweep) in [("negative", -1.0), ("zero", 0.0), ("positive", 1.0)] {
         let frequency = case["swept_frequency_hz"][name].as_f64().unwrap();
