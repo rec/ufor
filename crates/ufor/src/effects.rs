@@ -7,6 +7,7 @@ pub mod dynamics;
 pub mod frequency_shifter;
 pub mod granular;
 pub mod highpass;
+pub mod mix;
 pub mod peak;
 pub mod phaser;
 pub mod resonant_delay;
@@ -19,7 +20,6 @@ pub mod waveshaper;
 use crate::envelfo::Waveform;
 use crate::error::Error;
 use crate::identifier::Identifier;
-use crate::modulation::math::{add_partial, sum_partials};
 use crate::modulation::{Parameter, Unit};
 use crate::quantity;
 use crate::samples::processing::ResonantFilter;
@@ -1480,14 +1480,11 @@ fn check_feedback_matrix(rows: &[Vec<f64>]) -> Result<(), Error> {
     }
     let mut partials = vec![0.0; rows.len()];
     for row in rows {
-        let mut count = 0;
         for value in row {
             Domain::Closed(-1.0, 1.0).check(*value)?;
-            add_partial(&mut partials, &mut count, value.abs())
-                .map_err(|error| Error::Invalid(error.to_string()))?;
         }
-        let sum =
-            sum_partials(&partials[..count]).map_err(|error| Error::Invalid(error.to_string()))?;
+        let sum = mix::absolute_row_sum(row.iter().copied(), &mut partials)
+            .map_err(|error| Error::Invalid(error.to_string()))?;
         if sum > 1.0 {
             return Err(Error::Invalid(
                 "delay feedback matrix absolute row sums exceed one".into(),
