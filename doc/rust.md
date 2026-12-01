@@ -426,6 +426,9 @@ between samples.
 advances fixed-tap retiming in a caller-owned slice of read heads. It preserves
 the existing retiring heads and their remaining durations when a new delay is
 requested. The host chooses the delay bounds and retains the audio history.
+For moving taps, `modulated_frames` evaluates the shared waveform at the
+current phase and channel offset, with a minimum read distance of one frame.
+`advance_phase` advances the common modulation clock after that frame.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,

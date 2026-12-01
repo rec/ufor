@@ -1,6 +1,55 @@
 //! Linear delay taps and bounded fixed-tap crossfades.
 
-use crate::error::Error;
+use crate::{envelfo::Waveform, error::Error, oscillator::sample_at_phase};
+
+/// Resolve the moving read distance for one channel. The host checks this
+/// distance against the prepared ring capacity before reading it.
+#[inline]
+pub fn modulated_frames(
+    waveform: Waveform,
+    phase: f64,
+    channel_offset: f64,
+    base_seconds: f64,
+    depth_seconds: f64,
+    sample_rate: f64,
+) -> Result<f64, Error> {
+    if !(0.0..1.0).contains(&phase)
+        || !(0.0..=1.0).contains(&channel_offset)
+        || !base_seconds.is_finite()
+        || !depth_seconds.is_finite()
+        || depth_seconds < 0.0
+        || base_seconds <= depth_seconds
+        || !sample_rate.is_finite()
+        || sample_rate <= 0.0
+    {
+        return Err(Error::ArithmeticRange);
+    }
+    let phase = (phase + channel_offset) % 1.0;
+    let lfo = sample_at_phase(waveform, phase, 0.5);
+    let frames = (base_seconds + depth_seconds * lfo) * sample_rate;
+    if !frames.is_finite() {
+        return Err(Error::ArithmeticRange);
+    }
+    Ok(frames.max(1.0))
+}
+
+/// Advance the common modulation clock after the current frame has been read.
+#[inline]
+pub fn advance_phase(phase: f64, rate_hz: f64, sample_rate: f64) -> Result<f64, Error> {
+    if !(0.0..1.0).contains(&phase)
+        || !rate_hz.is_finite()
+        || rate_hz < 0.0
+        || !sample_rate.is_finite()
+        || sample_rate <= 0.0
+    {
+        return Err(Error::ArithmeticRange);
+    }
+    let next = phase + rate_hz / sample_rate;
+    if !next.is_finite() {
+        return Err(Error::ArithmeticRange);
+    }
+    Ok(next % 1.0)
+}
 
 /// A fractional read in a ring whose write cursor indexes the current frame.
 #[derive(Clone, Copy, Debug)]

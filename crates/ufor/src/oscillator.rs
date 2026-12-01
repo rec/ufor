@@ -160,9 +160,18 @@ pub fn advance_phase(
 /// triangle waves, the angle is converted back to cycles before wrapping.
 #[inline]
 pub fn sample_at_angle(waveform: Waveform, angle: f64, duty: f64) -> f64 {
-    let phase = (angle / TAU).rem_euclid(1.0);
+    if waveform == Waveform::Sine {
+        return angle.sin();
+    }
+    sample_at_phase(waveform, (angle / TAU).rem_euclid(1.0), duty)
+}
+
+/// Evaluate a waveform at an already wrapped phase in cycles.
+/// The caller supplies phase in [0, 1) and duty in [0, 1].
+#[inline]
+pub fn sample_at_phase(waveform: Waveform, phase: f64, duty: f64) -> f64 {
     match waveform {
-        Waveform::Sine => angle.sin(),
+        Waveform::Sine => (TAU * phase).sin(),
         Waveform::Square => {
             if phase < duty {
                 1.0
