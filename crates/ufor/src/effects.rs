@@ -1,7 +1,9 @@
 //! Portable effect processors and their modulation targets.
 pub mod actions;
 pub mod granular;
+pub mod highpass;
 pub mod phaser;
+pub mod resonant_delay;
 pub mod reverb;
 pub mod topology;
 

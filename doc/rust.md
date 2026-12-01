@@ -396,6 +396,10 @@ coefficients that round to unity and can be called without allocating.
 `effects::phaser::coefficient` prepares the stable all-pass coefficient from
 center frequency, depth in cents, normalized sweep, and sample rate. The
 [shared phaser case](../conformance/phaser.json) covers the swept frequencies.
+`effects::highpass::coefficient` prepares the one-pole high-pass filter.
+`effects::resonant_delay::tuning` resolves the integer delay length and
+fractional all-pass coefficient, and `loss` sets the per-period feedback gain
+from the nominal 60 dB decay time. The host owns filter memories and buffers.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,

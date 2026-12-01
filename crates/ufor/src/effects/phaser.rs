@@ -3,6 +3,8 @@
 use crate::error::Error;
 use std::f64::consts::PI;
 
+use super::highpass::allpass_coefficient;
+
 /// Prepare the stable all-pass coefficient at a normalized sweep position.
 /// The swept frequency must be below half the sample rate.
 pub fn coefficient(
@@ -25,10 +27,5 @@ pub fn coefficient(
     if !exponent.is_finite() || exponent >= (sample_rate / 2.0).log2() {
         return Err(Error::ArithmeticRange);
     }
-    let tangent = (PI * exponent.exp2() / sample_rate).tan();
-    let coefficient = (tangent - 1.0) / (tangent + 1.0);
-    if !(-1.0 < coefficient && coefficient < 1.0) {
-        return Err(Error::ArithmeticRange);
-    }
-    Ok(coefficient)
+    allpass_coefficient(PI * exponent.exp2() / sample_rate)
 }
