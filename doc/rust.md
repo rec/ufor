@@ -390,6 +390,9 @@ on scalar values and require no grain buffers. Rust and Python use the same
 the host sample rate. Each length is rounded ties to even, with a minimum
 of one frame. The [shared reverb case](../conformance/reverb.json) checks the
 geometry at 48 kHz.
+`effects::reverb::coefficients` calculates damping and per-line feedback gains
+from that geometry, the decay time, and the damping frequency. It rejects
+coefficients that round to unity and can be called without allocating.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,

@@ -19,6 +19,20 @@ fn reverb_delay_geometry_matches_the_shared_frames() {
 }
 
 #[test]
+fn reverb_coefficients_preserve_line_order_and_reject_unity_feedback() {
+    let lengths = reverb::delay_frames(48_000.0).unwrap();
+    let (damping, gains) = reverb::coefficients(lengths, 2.0, 6_000.0, 48_000.0).unwrap();
+    assert!((damping - 0.45593812776599624).abs() < 1e-14);
+    assert!((gains[0] - 0.902479820838718).abs() < 1e-14);
+    assert!((gains[7] - 0.7593421366865234).abs() < 1e-14);
+    assert!(gains.windows(2).all(|pair| pair[0] > pair[1]));
+    assert!(reverb::coefficients(lengths, f64::MAX, 6_000.0, 48_000.0).is_err());
+    assert!(reverb::coefficients(lengths, 2.0, f64::MIN_POSITIVE, 48_000.0).is_err());
+    assert!(reverb::coefficients(lengths, 2.0, 6_000.0, 0.0).is_err());
+    assert!(reverb::coefficients([0; 8], 2.0, 6_000.0, 48_000.0).is_err());
+}
+
+#[test]
 fn granular_kernels_match_the_shared_playback_cases() {
     let cases: Value =
         serde_json::from_str(include_str!("../../../conformance/effects.json")).unwrap();
