@@ -1,9 +1,23 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::codec::{self, Format};
-use ufor::effects::{granular, highpass, phaser, resonant_delay, reverb};
+use ufor::effects::{granular, highpass, phaser, resonant_delay, reverb, smoothing};
 use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
+
+#[test]
+fn one_pole_weight_preserves_zero_and_slow_attack_times() {
+    let rate = 48_000.0;
+    assert_eq!(smoothing::coefficient(0.0, rate).unwrap(), 1.0);
+    let weight = smoothing::coefficient(0.001, rate).unwrap();
+    let distance = (1.0 - weight).powi(48);
+    assert!((distance - (-1.0_f64).exp()).abs() < 1e-14);
+    let slow = smoothing::coefficient(1e15, rate).unwrap();
+    assert!((slow * (rate * 1e15) - 1.0).abs() < 1e-14);
+    assert!(smoothing::coefficient(-1.0, rate).is_err());
+    assert!(smoothing::coefficient(f64::INFINITY, rate).is_err());
+    assert!(smoothing::coefficient(0.001, 0.0).is_err());
+}
 
 #[test]
 fn highpass_coefficient_matches_the_shared_cutoff() {
