@@ -60,7 +60,7 @@ from .selection import (
     VoicePolicy,
     VoicePool,
 )
-from .source import GeneratedSource, SineSource
+from .source import BandLimitedSource, GeneratedSource, SineSource
 from .variation import Variation
 from .window import SourceWindowControls
 
@@ -360,10 +360,12 @@ class GeneratedSampleSlot(_Slot):
         ):
             raise ValueError('Generated sources do not use file traversal or offsets')
         pitch = self.mapping.reference_pitch_hz
-        if isinstance(self.source, SineSource) and (
+        if isinstance(self.source, (BandLimitedSource, SineSource)) and (
             pitch is None or not isfinite(pitch)
         ):
-            raise ValueError('Sine sources require finite reference_pitch_hz')
+            raise ValueError(
+                'Pitched generated sources require finite reference_pitch_hz'
+            )
         return self
 
 

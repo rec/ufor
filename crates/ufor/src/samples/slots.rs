@@ -584,14 +584,18 @@ impl SlotDeclaration {
                     "Generated sources do not use file traversal or offsets",
                 ));
             }
-            if matches!(generated, GeneratedSource::Sine { .. })
-                && self
-                    .predicate
-                    .mapping
-                    .reference_pitch_hz()
-                    .is_none_or(|hz| !hz.is_finite())
+            if matches!(
+                generated,
+                GeneratedSource::Sine { .. } | GeneratedSource::BandLimited { .. }
+            ) && self
+                .predicate
+                .mapping
+                .reference_pitch_hz()
+                .is_none_or(|hz| !hz.is_finite())
             {
-                return Err(invalid("Sine sources require finite reference_pitch_hz"));
+                return Err(invalid(
+                    "Pitched generated sources require finite reference_pitch_hz",
+                ));
             }
             return Ok((
                 PreparedSource::Generated(generated),

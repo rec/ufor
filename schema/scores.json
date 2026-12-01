@@ -1968,6 +1968,39 @@
       "title": "AutomationScore",
       "type": "object"
     },
+    "BandLimitedSource": {
+      "additionalProperties": false,
+      "description": "A periodic source with harmonic limits set by output rate and resolved pitch.",
+      "properties": {
+        "kind": {
+          "const": "band_limited",
+          "default": "band_limited",
+          "title": "Kind",
+          "type": "string"
+        },
+        "waveform": {
+          "enum": [
+            "triangle",
+            "square",
+            "saw"
+          ],
+          "title": "Waveform",
+          "type": "string"
+        },
+        "phase_cycles": {
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Phase Cycles",
+          "type": "number"
+        }
+      },
+      "required": [
+        "waveform",
+        "phase_cycles"
+      ],
+      "title": "BandLimitedSource",
+      "type": "object"
+    },
     "Binding": {
       "additionalProperties": false,
       "properties": {
@@ -8945,6 +8978,7 @@
         "source": {
           "discriminator": {
             "mapping": {
+              "band_limited": "#/$defs/BandLimitedSource",
               "silence": "#/$defs/SilenceSource",
               "sine": "#/$defs/SineSource"
             },
@@ -8953,6 +8987,9 @@
           "oneOf": [
             {
               "$ref": "#/$defs/SineSource"
+            },
+            {
+              "$ref": "#/$defs/BandLimitedSource"
             },
             {
               "$ref": "#/$defs/SilenceSource"
