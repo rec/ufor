@@ -8,6 +8,27 @@ use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
 
 #[test]
+fn waveshaper_curves_and_taps_follow_the_fixed_oversampling_profile() {
+    use ufor::effects::waveshaper::{Curve, halfband_coefficients};
+
+    let taps = halfband_coefficients();
+    assert!((taps.iter().sum::<f64>() - 1.0).abs() < 1e-14);
+    assert!((taps[32] - 0.5).abs() < 1e-5);
+    for (index, tap) in taps.iter().enumerate() {
+        assert!((tap - taps[64 - index]).abs() < 1e-15);
+        if index % 2 == 0 && index != 32 {
+            assert_eq!(*tap, 0.0);
+        }
+    }
+    assert_eq!(Curve::Hard.apply(2.0), 1.0);
+    assert!((Curve::Soft.apply(1.0) - 0.761_594_155_955_764_9).abs() < 1e-15);
+    assert_eq!(Curve::Fold.apply(-1.5), -0.5);
+    assert_eq!(Curve::Fold.apply(2.5), -0.5);
+    assert_eq!(Curve::HalfWave.apply(-0.25), 0.0);
+    assert_eq!(Curve::FullWave.apply(-0.25), 0.25);
+}
+
+#[test]
 fn gate_uses_the_current_hold_and_resets_it_in_the_hysteresis_band() {
     let case: Value =
         serde_json::from_str(include_str!("../../../conformance/gate-expander.json")).unwrap();
