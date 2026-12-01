@@ -8,6 +8,65 @@ use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
 
 #[test]
+fn octave_divider_toggles_on_armed_crossings_and_resets_at_the_floor() {
+    use ufor::effects::peak::{Follower, OctaveState};
+
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/octave-divider.json")).unwrap();
+    let threshold = case["processors"][0]["threshold"].as_f64().unwrap();
+    let controls = [threshold, 0.0, 0.0];
+    let mut follower = Follower::default();
+    let mut octave = OctaveState::default();
+    for (input, expected) in [
+        (0.5, 0.0),
+        (-0.5, 0.0),
+        (0.25, 0.25),
+        (0.5, 0.5),
+        (-0.5, 0.5),
+        (0.25, -0.25),
+        (0.0, 0.0),
+        (0.5, 0.0),
+    ] {
+        let actual = octave
+            .advance(&mut follower, input, controls, 48_000.0, 1e-30)
+            .unwrap();
+        assert_eq!(actual, expected);
+    }
+}
+
+#[test]
+fn transient_shaper_applies_rise_and_decay_gains_from_linked_peak_detectors() {
+    use ufor::effects::peak::TransientState;
+
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/transient-shaper.json")).unwrap();
+    let processor = codec::parse_effect_processor(
+        &case["processors"][0].to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let attack = processor
+        .resolve_target("attack_gain_db")
+        .unwrap()
+        .default_value;
+    let sustain = processor
+        .resolve_target("sustain_gain_db")
+        .unwrap()
+        .default_value;
+    let mut state = TransientState::default();
+    let rate = 48_000.0;
+    let fast = -(-1.0_f64 / (0.001 * rate)).exp_m1();
+    let slow = -(-1.0_f64 / (0.01 * rate)).exp_m1();
+    let expected = 10_f64.powf(attack * (fast - slow) / fast / 20.0);
+    assert!((state.advance(1.0, attack, sustain, rate).unwrap() - expected).abs() < 1e-14);
+    state.fast = 1.0;
+    state.slow = 1.0;
+    assert!(state.advance(0.0, attack, sustain, rate).unwrap() < 1.0);
+    assert!(state.advance(-1.0, attack, sustain, rate).is_err());
+}
+
+#[test]
 fn frequency_shifter_pairs_odd_taps_and_advances_after_rotating() {
     use ufor::effects::frequency_shifter::{HilbertFir, LATENCY, ShiftFrame};
 

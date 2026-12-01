@@ -433,6 +433,9 @@ current phase and channel offset, with a minimum read distance of one frame.
 evaluates paired taps against caller history, and rotates the delayed signal
 using the current oscillator phase. It returns the next phase separately so
 the same rotation applies across channels.
+`effects::peak` advances linked peak followers, the per-channel Schmitt trigger
+of the octave divider, and the transient shaper's fast and slow detectors.
+Hosts supply the detector input and apply the resulting signal or linked gain.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,

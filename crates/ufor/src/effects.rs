@@ -7,6 +7,7 @@ pub mod dynamics;
 pub mod frequency_shifter;
 pub mod granular;
 pub mod highpass;
+pub mod peak;
 pub mod phaser;
 pub mod resonant_delay;
 pub mod reverb;
