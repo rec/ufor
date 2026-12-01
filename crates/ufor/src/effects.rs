@@ -4,6 +4,7 @@ pub mod bitcrusher;
 pub mod compressor;
 pub mod delay;
 pub mod dynamics;
+pub mod frequency_shifter;
 pub mod granular;
 pub mod highpass;
 pub mod phaser;

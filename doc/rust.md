@@ -429,6 +429,10 @@ requested. The host chooses the delay bounds and retains the audio history.
 For moving taps, `modulated_frames` evaluates the shared waveform at the
 current phase and channel offset, with a minimum read distance of one frame.
 `advance_phase` advances the common modulation clock after that frame.
+`effects::frequency_shifter` prepares the fixed Blackman-windowed Hilbert FIR,
+evaluates paired taps against caller history, and rotates the delayed signal
+using the current oscillator phase. It returns the next phase separately so
+the same rotation applies across channels.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,

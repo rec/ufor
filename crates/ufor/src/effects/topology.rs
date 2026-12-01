@@ -322,7 +322,7 @@ impl Topology {
                     frames as i64
                 }
                 Definition::Waveshaper { .. } => 48,
-                Definition::FrequencyShifter { .. } => 512,
+                Definition::FrequencyShifter { .. } => super::frequency_shifter::LATENCY as i64,
                 Definition::Convolution {
                     partition_frames, ..
                 } => *partition_frames,

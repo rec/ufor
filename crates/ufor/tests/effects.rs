@@ -8,6 +8,36 @@ use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
 
 #[test]
+fn frequency_shifter_pairs_odd_taps_and_advances_after_rotating() {
+    use ufor::effects::frequency_shifter::{HilbertFir, LATENCY, ShiftFrame};
+
+    let hilbert = HilbertFir::default();
+    let before = hilbert.quadrature(|lag| f64::from(lag == LATENCY - 1));
+    let after = hilbert.quadrature(|lag| f64::from(lag == LATENCY + 1));
+    assert!((before + std::f64::consts::FRAC_2_PI).abs() < 1e-5);
+    assert_eq!(before, -after);
+    assert_eq!(hilbert.quadrature(|lag| f64::from(lag == LATENCY)), 0.0);
+    assert_eq!(hilbert.quadrature(|_| 1.0), 0.0);
+
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/frequency-shifter.json")).unwrap();
+    let shift_hz = case["shift_hz"].as_f64().unwrap();
+    let first = ShiftFrame::new(0.0, shift_hz, 48_000.0).unwrap();
+    assert_eq!(first.translate(0.5, 1.0), 0.5);
+    assert_eq!(first.next_phase, 1.0 + shift_hz / 48_000.0);
+    let held = ShiftFrame::new(0.25, 0.0, 48_000.0).unwrap();
+    assert_eq!(held.next_phase, 0.25);
+    assert_eq!(held.translate(0.0, 0.5), -0.5);
+    assert_eq!(
+        ShiftFrame::new(0.0, -f64::EPSILON, 48_000.0)
+            .unwrap()
+            .next_phase,
+        0.0
+    );
+    assert!(ShiftFrame::new(0.0, 2001.0, 48_000.0).is_err());
+}
+
+#[test]
 fn modulated_delay_reads_the_current_channel_phase_before_advancing() {
     use ufor::effects::delay::{advance_phase, modulated_frames};
     use ufor::envelfo::Waveform;
