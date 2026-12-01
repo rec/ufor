@@ -12,8 +12,18 @@ class SineSource(Model):
     phase_cycles: float = Field(strict=True, ge=0, lt=1, allow_inf_nan=False)
 
 
+class BandLimitedSource(Model):
+    """A periodic source with harmonic limits set by output rate and resolved pitch."""
+
+    kind: Literal['band_limited'] = 'band_limited'
+    waveform: Literal['triangle', 'square', 'saw']
+    phase_cycles: float = Field(strict=True, ge=0, lt=1, allow_inf_nan=False)
+
+
 class SilenceSource(Model):
     kind: Literal['silence'] = 'silence'
 
 
-GeneratedSource = Annotated[SineSource | SilenceSource, Field(discriminator='kind')]
+GeneratedSource = Annotated[
+    SineSource | BandLimitedSource | SilenceSource, Field(discriminator='kind')
+]

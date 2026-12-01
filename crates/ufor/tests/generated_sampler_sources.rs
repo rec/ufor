@@ -121,6 +121,37 @@ fn invalid_generated_source_declarations_fail_score_validation() {
     }
 }
 
+#[test]
+fn band_limited_sources_round_trip_and_retain_pitch_in_trace() {
+    let case = case();
+    let limits = PreparationLimits::default();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    for source in case["band_limited_sources"].as_array().unwrap() {
+        let mut raw = case["score"].clone();
+        raw["body"]["slots"][0]["source"] = source.clone();
+        let document = parse_score(&raw.to_string(), Format::Json, limits).unwrap();
+        let expected = PreparedSource::Generated(serde_json::from_value(source.clone()).unwrap());
+        let name = Identifier::new("sine".into()).unwrap();
+        for format in [Format::Json, Format::Toml] {
+            let text = score_text(&document, format).unwrap();
+            let Score::Instrument(restored) = parse_score(&text, format, limits).unwrap() else {
+                panic!("expected a sampler");
+            };
+            assert_eq!(restored.slots().source(&name), Some(&expected));
+            let prepared = trace::prepare(restored.slots(), &events, 0).unwrap();
+            let value = serde_json::to_value(prepared).unwrap();
+            let first = value["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["kind"] == "voice_start")
+                .unwrap();
+            assert_eq!(&first["source"], source);
+            assert_eq!(first["pitch_hz"], 440.0);
+        }
+    }
+}
+
 fn case() -> Value {
     serde_json::from_str(include_str!(
         "../../../conformance/generated-sampler-sources.json"

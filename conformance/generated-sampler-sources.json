@@ -66,12 +66,24 @@
     [4,"voice-3","logical_release","release"],
     [5,"voice-2","logical_release","release"]
   ],
+  "band_limited_sources": [
+    {"kind":"band_limited","waveform":"triangle","phase_cycles":0.0},
+    {"kind":"band_limited","waveform":"square","phase_cycles":0.25},
+    {"kind":"band_limited","waveform":"saw","phase_cycles":0.75}
+  ],
   "invalid_slots": [
     {"source":{"kind":"sine"}},
     {"source":{"kind":"sine","phase_cycles":1}},
     {"source":{"kind":"sine","phase_cycles":"0.5"}},
     {"source":{"kind":"sine","phase_cycles":0.5,"loop":{"start_frame":0,"end_frame":2}}},
     {"source":{"kind":"silence","phase_cycles":0}},
+    {"source":{"kind":"band_limited","phase_cycles":0.0}},
+    {"source":{"kind":"band_limited","waveform":"triangle"}},
+    {"source":{"kind":"band_limited","waveform":"sawtooth","phase_cycles":0.0}},
+    {"source":{"kind":"band_limited","waveform":"square","phase_cycles":1.0}},
+    {"source":{"kind":"band_limited","waveform":"saw","phase_cycles":-0.25}},
+    {"source":{"kind":"band_limited","waveform":"saw","phase_cycles":"0.25"}},
+    {"source":{"kind":"band_limited","waveform":"triangle","phase_cycles":0.0},"mapping":{"lowest_key":69,"highest_key":81,"pitch_tracking":false}},
     {"slice":"excerpt"},
     {"slice":null},
     {"alignment_frames":1},

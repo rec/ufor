@@ -3,11 +3,26 @@
 use crate::{error::Error, identifier::Identifier};
 use serde::{Deserialize, Deserializer, Serialize, de};
 
+/// Periodic sampler waveforms with a positive fundamental.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BandLimitedWaveform {
+    Triangle,
+    Square,
+    Saw,
+}
+
 /// A continuous, mono source whose voice lifetime follows note release.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum GeneratedSource {
     Sine {
+        #[serde(deserialize_with = "phase")]
+        phase_cycles: f64,
+    },
+    /// Harmonic limits depend on the resolved pitch and output sample rate.
+    BandLimited {
+        waveform: BandLimitedWaveform,
         #[serde(deserialize_with = "phase")]
         phase_cycles: f64,
     },
@@ -55,6 +70,8 @@ fn phase<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
     if (0.0..1.0).contains(&value) {
         Ok(value)
     } else {
-        Err(de::Error::custom("Sine phase_cycles must be in [0, 1)"))
+        Err(de::Error::custom(
+            "Generated phase_cycles must be in [0, 1)",
+        ))
     }
 }

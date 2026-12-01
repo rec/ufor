@@ -13,6 +13,7 @@ from ufor.samples.instrument import (
     SampleInstrumentScore,
     SampleSlot,
 )
+from ufor.samples.source import BandLimitedSource
 from ufor.samples.trace import SampleTrace, VoiceStart, prepare
 
 
@@ -74,6 +75,25 @@ def test_generated_sampler_rejects_invalid_source_declarations() -> None:
         raw['body']['slots'][0].update(invalid)
         with pytest.raises(ValidationError):
             parse_score(json.dumps(raw), 'json')
+
+
+def test_band_limited_sources_round_trip_and_retain_pitch_in_trace() -> None:
+    case = _case()
+    for source in case['band_limited_sources']:
+        raw = deepcopy(case['score'])
+        raw['body']['slots'][0]['source'] = source
+        score = parse_score(json.dumps(raw), 'json')
+        assert isinstance(score, SampleInstrumentScore)
+        slot = score.body.slots[0]
+        assert isinstance(slot, GeneratedSampleSlot)
+        assert slot.source == BandLimitedSource.model_validate(source)
+        assert parse_score(score_toml(score), 'toml') == score
+        assert parse_score(score_json(score), 'json') == score
+        events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+        trace = prepare(score.body, events, seed=0)
+        first = next(a for a in trace.actions if isinstance(a, VoiceStart))
+        assert first.source == slot.source
+        assert first.pitch_hz == 440
 
 
 def _case() -> dict:

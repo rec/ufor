@@ -218,14 +218,23 @@ finite frame count. The host checks policy, containment after symlink resolution
 content hashes, actual decoding, and file availability.
 
 A generated slot declares `source = { kind = "sine", phase_cycles = 0.5 }`
-or `source = { kind = "silence" }` in place of `slice`. Both expose a
-single input named `mono`. The sine starts with the authored phase in
-cycles in `[0, 1)` and emits `sin(2π × phase)`. Its frequency is
+or `source = { kind = "silence" }` in place of `slice`. A band-limited slot
+declares `source = { kind = "band_limited", waveform = "triangle", phase_cycles = 0 }`.
+All generated sources expose a single input named `mono`. Pitched sources start
+with the authored phase in cycles in `[0, 1)`. The sine emits
+`sin(2π × phase)`. The frequency of a pitched source is
 `mapping.reference_pitch_hz` times the same tracked or untracked ratio
 used by file sources, including variation and modulation. The reference
 pitch is required even when tracking is disabled. Silence supplies zero
 to the same per-voice processing and participates in voice admission,
 chokes, and note release.
+
+Band-limited waveforms use a positive fundamental. The triangle starts at zero
+and rises toward its peak at phase 1/4. The square is positive in the first
+half-cycle and negative in the second. The centered saw rises through zero
+and jumps downward at phase 1/2. These conventions define the phase of the
+underlying wave. The renderer limits its harmonics according to the output
+sample rate and the resolved pitch, including pitch modulation.
 
 Generated slots use note-on triggers and their authored envelopes. Slot
 delay and variation in delay, pitch, or gain remain available. File
