@@ -529,6 +529,10 @@ linked-take variation, and the final lifecycle and selection snapshot at the
 authored event coordinates. Voice starts carry resolved `pitch_hz`, sample
 coordinates, routes, and slot settings. Asset access and rendering belong to
 the host.
+`SampleSnapshot` reads back the same flat lifecycle and selection document
+that the trace writes. Its selection state can resume take choices. The
+observational snapshot omits the next voice ID, sustain state, and latest
+key velocities needed to continue the whole trace.
 
 `SampleInstrumentScore::prepare_slot_mixes` resolves static channel gains
 from the declared asset and output layouts, instrument pan law, and inherited

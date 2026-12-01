@@ -15,12 +15,13 @@ use crate::events::{
 };
 use crate::identifier::Identifier;
 use crate::instrument_trace::{
-    ActiveTrigger, ActiveVoice, LifecycleSnapshot, reusable_trigger_index,
+    ActiveTrigger, ActiveVoice, LifecycleSnapshot, read_unique_voices, reusable_trigger_index,
 };
+use crate::time::deserialize_signed_tick;
 use crate::voice_admission::{self, Admission, NoteAdmission};
 use crate::voice_release::ReleaseEvent;
 use crate::voice_start;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,11 +32,39 @@ pub struct SampleTrace<'a> {
     pub snapshots: [SampleSnapshot; 1],
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(from = "SampleSnapshotDefinition")]
 pub struct SampleSnapshot {
     #[serde(flatten)]
     pub lifecycle: LifecycleSnapshot,
     pub selection: SelectionSnapshot,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SampleSnapshotDefinition {
+    #[serde(deserialize_with = "deserialize_signed_tick")]
+    tick: i64,
+    ordinal: u64,
+    #[serde(default, deserialize_with = "read_unique_voices")]
+    voices: Vec<ActiveVoice>,
+    #[serde(default)]
+    triggers: Vec<ActiveTrigger>,
+    selection: SelectionSnapshot,
+}
+
+impl From<SampleSnapshotDefinition> for SampleSnapshot {
+    fn from(value: SampleSnapshotDefinition) -> Self {
+        Self {
+            lifecycle: LifecycleSnapshot {
+                tick: value.tick,
+                ordinal: value.ordinal,
+                voices: value.voices,
+                triggers: value.triggers,
+            },
+            selection: value.selection,
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]

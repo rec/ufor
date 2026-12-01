@@ -24,6 +24,15 @@ fn sample_trace_freezes_each_note_source_window() {
         })
         .collect();
     assert_eq!(json!(windows), case["windows"]);
+    let snapshot = &result["snapshots"][0];
+    let restored: trace::SampleSnapshot = serde_json::from_value(snapshot.clone()).unwrap();
+    assert_eq!(serde_json::to_value(restored).unwrap(), *snapshot);
+    let mut invalid_snapshot = snapshot.clone();
+    invalid_snapshot["unknown"] = json!(0);
+    assert!(serde_json::from_value::<trace::SampleSnapshot>(invalid_snapshot).is_err());
+    let mut invalid_snapshot = snapshot.clone();
+    invalid_snapshot["triggers"][0]["release_velocity"] = json!(1.5);
+    assert!(serde_json::from_value::<trace::SampleSnapshot>(invalid_snapshot).is_err());
     let mut prefix = case.clone();
     prefix["events"].as_array_mut().unwrap().truncate(4);
     assert_eq!(run(&prefix)["actions"].as_array().unwrap(), &actions[..7]);

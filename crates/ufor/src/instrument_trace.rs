@@ -33,7 +33,11 @@ pub struct ActiveTrigger {
     pub templates: Vec<Identifier>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub logical_release_templates: Vec<Identifier>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "read_release_velocity",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub release_velocity: Option<f64>,
     #[serde(default)]
     pub physically_released: bool,
@@ -79,7 +83,7 @@ pub fn reusable_trigger_index(
     Ok(Some(index))
 }
 
-fn read_unique_voices<'de, D: Deserializer<'de>>(
+pub(crate) fn read_unique_voices<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<ActiveVoice>, D::Error> {
     let voices = Vec::<ActiveVoice>::deserialize(deserializer)?;
@@ -88,4 +92,14 @@ fn read_unique_voices<'de, D: Deserializer<'de>>(
         return Err(de::Error::custom("duplicate active voice ID"));
     }
     Ok(voices)
+}
+
+fn read_release_velocity<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<f64>, D::Error> {
+    let value = Option::<f64>::deserialize(deserializer)?;
+    if value.is_some_and(|velocity| !(0.0..=1.0).contains(&velocity)) {
+        return Err(de::Error::custom("release velocity must be in [0, 1]"));
+    }
+    Ok(value)
 }
