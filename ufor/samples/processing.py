@@ -1109,13 +1109,13 @@ def _validate_route_depths(settings: SoundSettings) -> None:
                 and route.target.parameter
                 in ('tuning_cents', 'amplitude', 'pan', 'stereo_balance')
                 or route.target.name.startswith('filter-')
-                and route.target.parameter == 'cutoff_hz'
+                and route.target.parameter in ('cutoff_hz', 'q')
             )
             or parameters[route.target].scope != control.Scope.voice
         ):
             raise ValueError(
                 'Route depth requires a voice pitch, amplitude, pan, stereo balance, '
-                'or filter cutoff route'
+                'or filter cutoff or Q route'
             )
         binding = bindings[route.source]
         generator = (

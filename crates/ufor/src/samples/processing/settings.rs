@@ -917,10 +917,10 @@ impl SoundSettings {
                     parameters[r.target()].scope() == Scope::Voice
                         && ((name == "processing"
                             && matches!(field, "amplitude" | "tuning_cents" | "pan" | "stereo_balance"))
-                            || (name.starts_with("filter-") && field == "cutoff_hz"))
+                            || (name.starts_with("filter-") && matches!(field, "cutoff_hz" | "q")))
                 })
                 .ok_or_else(|| {
-                    invalid("Route depth requires a voice pitch, amplitude, pan, stereo balance, or filter cutoff route")
+                    invalid("Route depth requires a voice pitch, amplitude, pan, stereo balance, or filter cutoff or Q route")
                 })?;
             if !lfos.get(route.source()).is_some_and(|g| {
                 matches!(g.body(), Body::Lfo(lfo) if lfo.center() == 0.0)
