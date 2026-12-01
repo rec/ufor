@@ -393,6 +393,9 @@ geometry at 48 kHz.
 `effects::reverb::coefficients` calculates damping and per-line feedback gains
 from that geometry, the decay time, and the damping frequency. It rejects
 coefficients that round to unity and can be called without allocating.
+`effects::phaser::coefficient` prepares the stable all-pass coefficient from
+center frequency, depth in cents, normalized sweep, and sample rate. The
+[shared phaser case](../conformance/phaser.json) covers the swept frequencies.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,
