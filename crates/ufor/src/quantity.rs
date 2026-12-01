@@ -95,11 +95,12 @@ pub(crate) fn deserialize_optional_hertz<'de, D: Deserializer<'de>>(
     d: D,
 ) -> Result<Option<f64>, D::Error> {
     #[derive(Deserialize)]
-    struct Hertz(#[serde(deserialize_with = "hertz")] f64);
-    fn hertz<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
-        deserialize_scalar(d, "hz")
-    }
+    struct Hertz(#[serde(deserialize_with = "deserialize_hertz")] f64);
     Option::<Hertz>::deserialize(d).map(|value| value.map(|hertz| hertz.0))
+}
+
+pub(crate) fn deserialize_hertz<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    deserialize_scalar(d, "hz")
 }
 
 pub fn records(count: usize) -> Result<(), Error> {

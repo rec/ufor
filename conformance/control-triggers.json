@@ -10,7 +10,7 @@
         "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
         "channels": [{"input": "mono", "output": "mono", "gain": 1}],
         "playback": {"mode": "one_shot"},
-        "control_trigger": {"control": "pressure", "minimum_value": 0.5, "maximum_value": 1, "pitch_hz": 220, "velocity": 0.75}
+        "control_trigger": {"control": "pressure", "minimum_value": 0.5, "maximum_value": 1, "pitch_hz": "0.22 kHz", "velocity": 0.75}
       },
       {
         "name": "layer", "slice": "sample", "trigger": "control", "voice_pool": "pedals",

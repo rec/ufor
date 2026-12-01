@@ -156,7 +156,8 @@ survives releases and silence. Native release conditions consult current history
 source formats must diagnose release-history rules without a verified equivalent.
 
 A slot with `trigger="control"` requires `control_trigger`: a declared named
-control, inclusive range, explicit `pitch_hz`, and explicit `velocity`. It starts
+control, inclusive range, explicit `pitch_hz`, and explicit `velocity`. The pitch
+can be a number in hertz or a frequency quantity such as `"0.22 kHz"`. It starts
 on every matching part-scoped `ControlChange`, including repeated values. The
 control value is updated before selection. Instrument- and trigger-scoped changes
 do not start these voices. Defaults do not generate events. Ordinary control,
@@ -164,9 +165,10 @@ key, and articulation conditions evaluate the current part state.
 
 Control voices require one-shot playback and have no note key or trigger ID;
 their `voice_start` records `key=null`, `trigger_id=null`, and the authored pitch
-and velocity. Existing chokes and voice limits apply, while same-key rules do
-not. They do not update previous keys, physical presses, or note-on counters, and
-note releases, sustain, or leaving the controller range do not release them.
+and velocity, with pitch expressed as numeric hertz. Existing chokes and voice
+limits apply, while same-key rules do not. Control voices do not update previous
+keys, physical presses, or note-on counters. Note releases, sustain, or leaving
+the controller range do not release them.
 Sequence positions, random ranges, alternate selections, and crossfades are
 outside this first control-trigger model. The reference preparer still has no
 audio-completion feedback: the consumer finishes one-shots naturally, while the
