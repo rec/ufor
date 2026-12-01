@@ -8,6 +8,40 @@ use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
 
 #[test]
+fn modulated_delay_reads_the_current_channel_phase_before_advancing() {
+    use ufor::effects::delay::{advance_phase, modulated_frames};
+    use ufor::envelfo::Waveform;
+
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/vibrato-tremolo.json")).unwrap();
+    let vibrato = &case["vibrato"];
+    let base = vibrato["base_delay_seconds"].as_f64().unwrap();
+    let depth = vibrato["depth_seconds"].as_f64().unwrap();
+    let rate_hz = vibrato["rate_hz"].as_f64().unwrap();
+    let rate = 48_000.0;
+    for (waveform, phase, offset, expected) in [
+        (Waveform::Sine, 0.875, 0.375, 264.0),
+        (Waveform::Sine, 0.0, 0.75, 216.0),
+        (Waveform::Square, 0.5, 0.0, 216.0),
+        (Waveform::Square, 0.0, 1.0, 264.0),
+        (Waveform::Triangle, 0.25, 0.0, 240.0),
+        (Waveform::Triangle, 0.5, 0.0, 264.0),
+    ] {
+        let actual = modulated_frames(waveform, phase, offset, base, depth, rate).unwrap();
+        assert!((actual - expected).abs() < 1e-12);
+    }
+    assert_eq!(advance_phase(0.0, rate_hz, rate).unwrap(), rate_hz / rate);
+    assert_eq!(advance_phase(0.875, rate / 4.0, rate).unwrap(), 0.125);
+    assert_eq!(advance_phase(0.5, 0.0, rate).unwrap(), 0.5);
+    assert_eq!(
+        modulated_frames(Waveform::Sine, 0.0, 0.0, 0.00001, 0.0, rate).unwrap(),
+        1.0
+    );
+    assert!(advance_phase(0.5, f64::MAX, 0.25).is_err());
+    assert!(modulated_frames(Waveform::Sine, 0.0, 0.0, depth, depth, rate).is_err());
+}
+
+#[test]
 fn delay_taps_interpolate_across_the_ring_boundary() {
     use ufor::effects::delay::LinearTap;
 
