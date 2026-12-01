@@ -211,6 +211,7 @@ pub(super) struct ControlTrigger {
     minimum_value: f64,
     #[serde(default = "one")]
     maximum_value: f64,
+    #[serde(deserialize_with = "quantity::deserialize_hertz")]
     pub(super) pitch_hz: f64,
     pub(super) velocity: f64,
 }
