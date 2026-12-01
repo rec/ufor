@@ -1,4 +1,4 @@
-# Ufor: Universal Format
+# 🛸 `ufor`: The universal electronic music format 🛸
 
 **A common language for things that happen in time.**
 
