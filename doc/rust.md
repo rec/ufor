@@ -406,6 +406,10 @@ update, and the calculation preserves small weights for long time constants.
 `effects::bitcrusher::quantize_frame` applies signed quantization to a captured
 frame in caller-owned storage. It rounds ties away from zero and clips positive
 full scale to the largest representable step. The host owns the hold counter.
+`effects::compressor::target_reduction` calculates the unsmoothed reduction
+in dB from a linear detector peak, threshold, ratio, and knee width. The
+[shared compressor case](../conformance/compressor.json) covers the soft knee
+and its boundaries. Hosts retain the attack and release state.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,

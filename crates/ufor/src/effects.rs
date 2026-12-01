@@ -1,6 +1,7 @@
 //! Portable effect processors and their modulation targets.
 pub mod actions;
 pub mod bitcrusher;
+pub mod compressor;
 pub mod granular;
 pub mod highpass;
 pub mod phaser;

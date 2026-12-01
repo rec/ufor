@@ -1,9 +1,46 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::codec::{self, Format};
-use ufor::effects::{bitcrusher, granular, highpass, phaser, resonant_delay, reverb, smoothing};
+use ufor::effects::{
+    bitcrusher, compressor, granular, highpass, phaser, resonant_delay, reverb, smoothing,
+};
 use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
+
+#[test]
+fn compressor_target_reduction_matches_the_shared_knee_curve() {
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/compressor.json")).unwrap();
+    let processor = &case["graph"]["processors"][0];
+    let threshold = processor["threshold_db"].as_f64().unwrap();
+    let ratio = processor["ratio"].as_f64().unwrap();
+    let knee = processor["knee_db"].as_f64().unwrap();
+    for point in case["soft_knee"].as_array().unwrap() {
+        let relative_db = point["relative_level_db"].as_f64().unwrap();
+        let peak = 10_f64.powf((threshold + relative_db) / 20.0);
+        let expected = point["gain_reduction_db"].as_f64().unwrap();
+        let actual = compressor::target_reduction(peak, threshold, ratio, knee).unwrap();
+        assert!(
+            (actual - expected).abs() < 1e-12,
+            "relative level {relative_db}"
+        );
+    }
+    assert_eq!(
+        compressor::target_reduction(1.0, threshold, ratio, 0.0).unwrap(),
+        -9.0
+    );
+    assert_eq!(
+        compressor::target_reduction(0.0, threshold, ratio, knee).unwrap(),
+        0.0
+    );
+    assert_eq!(
+        compressor::target_reduction(1.0, threshold, 1.0, knee).unwrap(),
+        0.0
+    );
+    assert!(compressor::target_reduction(-1.0, threshold, ratio, knee).is_err());
+    assert!(compressor::target_reduction(1.0, threshold, 0.5, knee).is_err());
+    assert!(compressor::target_reduction(1.0, threshold, ratio, f64::INFINITY).is_err());
+}
 
 #[test]
 fn bitcrusher_rounds_signed_ties_and_clips_to_the_integer_range() {
