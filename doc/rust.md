@@ -422,6 +422,10 @@ used by resonant voices and multiband crossovers. It prepares the integrator
 weights and advances the caller's two state values for one sample, including
 the scaled update for small Q. Hosts select the response and store the state
 between samples.
+`effects::delay` resolves fractional read positions in a caller-owned ring and
+advances fixed-tap retiming in a caller-owned slice of read heads. It preserves
+the existing retiring heads and their remaining durations when a new delay is
+requested. The host chooses the delay bounds and retains the audio history.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,
