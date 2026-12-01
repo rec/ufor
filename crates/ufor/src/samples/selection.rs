@@ -159,6 +159,45 @@ impl TakeSelector {
         entries.sort_unstable_by_key(|(index, _)| *index);
         entries.into_iter().map(|(_, state)| state)
     }
+
+    fn restore_sequences(&mut self, sequences: Vec<Sequence>) -> Result<(), Error> {
+        let mut candidates = BTreeMap::<_, BTreeSet<_>>::new();
+        for (name, slot) in &self.slots {
+            if let Some(group) = slot.group {
+                candidates
+                    .entry(&self.selections[group].name)
+                    .or_default()
+                    .insert(slot.take.as_ref().unwrap_or(name));
+            }
+        }
+        for state in sequences {
+            state.validate()?;
+            let known = candidates
+                .get(&state.selection)
+                .ok_or_else(|| invalid("snapshot selection has no declared takes"))?;
+            if state.candidates.iter().any(|id| !known.contains(id)) {
+                return Err(invalid(
+                    "snapshot references an unknown selection candidate",
+                ));
+            }
+            let partition = Partition {
+                part: state.part.clone(),
+                selection: state.selection.clone(),
+                trigger: state.trigger,
+                key: state.key,
+                candidates: state.candidates.clone(),
+            };
+            if self
+                .partitions
+                .insert(partition, (self.use_count, state))
+                .is_some()
+            {
+                return Err(invalid("duplicate sample selection state partition"));
+            }
+            self.use_count += 1;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
@@ -231,25 +270,7 @@ pub struct Sequence {
 impl Sequence {
     /// Return the chosen take and the next state for this partition.
     pub fn advance(mut self, mode: Mode, seed: u64) -> Result<(Identifier, Self), Error> {
-        if self.candidates.is_empty() || self.candidates.windows(2).any(|pair| pair[0] >= pair[1]) {
-            return Err(Error::Invalid(
-                "sample candidates must be sorted and unique".into(),
-            ));
-        }
-        let mut seen = BTreeSet::new();
-        if self
-            .remaining
-            .iter()
-            .any(|id| self.candidates.binary_search(id).is_err() || !seen.insert(id))
-            || self
-                .previous
-                .as_ref()
-                .is_some_and(|id| self.candidates.binary_search(id).is_err())
-        {
-            return Err(Error::Invalid(
-                "invalid sample selection partition state".into(),
-            ));
-        }
+        self.validate()?;
         let len = self.candidates.len();
         let choice = match mode {
             Mode::Cycle | Mode::Random => {
@@ -270,6 +291,29 @@ impl Sequence {
             }
         };
         Ok((choice, self))
+    }
+
+    fn validate(&self) -> Result<(), Error> {
+        if self.candidates.is_empty() || self.candidates.windows(2).any(|pair| pair[0] >= pair[1]) {
+            return Err(Error::Invalid(
+                "sample candidates must be sorted and unique".into(),
+            ));
+        }
+        let mut seen = BTreeSet::new();
+        if self
+            .remaining
+            .iter()
+            .any(|id| self.candidates.binary_search(id).is_err() || !seen.insert(id))
+            || self
+                .previous
+                .as_ref()
+                .is_some_and(|id| self.candidates.binary_search(id).is_err())
+        {
+            return Err(Error::Invalid(
+                "invalid sample selection partition state".into(),
+            ));
+        }
+        Ok(())
     }
 
     fn increment_counter(&mut self) -> Result<(), Error> {
