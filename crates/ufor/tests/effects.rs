@@ -1,9 +1,40 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::codec::{self, Format};
-use ufor::effects::{granular, phaser, reverb};
+use ufor::effects::{granular, highpass, phaser, resonant_delay, reverb};
 use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
+
+#[test]
+fn highpass_coefficient_matches_the_shared_cutoff() {
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/highpass.json")).unwrap();
+    let processor = codec::parse_effect_processor(
+        &case["graph"]["processors"][0].to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let cutoff = processor.resolve_target("cutoff_hz").unwrap().default_value;
+    let rate = case["sample_rate"].as_f64().unwrap();
+    let coefficient = highpass::coefficient(cutoff, rate).unwrap();
+    assert!((coefficient - (-0.9973854270966023)).abs() < 1e-14);
+    assert!(highpass::coefficient(rate / 2.0, rate).is_err());
+    assert!(highpass::coefficient(f64::MIN_POSITIVE, rate).is_err());
+    assert!(highpass::coefficient(cutoff, f64::INFINITY).is_err());
+}
+
+#[test]
+fn resonant_delay_tuning_and_loss_remain_stable() {
+    let (frames, coefficient) = resonant_delay::tuning(440.0, 6_000.0, 48_000.0).unwrap();
+    assert_eq!(frames, 107);
+    assert!((coefficient - 0.06080733360883674).abs() < 1e-13);
+    let gain = resonant_delay::loss(440.0, 1.0).unwrap();
+    assert!((gain.powi(440) - 0.001).abs() < 1e-14);
+    assert!(resonant_delay::tuning(12_001.0, 6_000.0, 48_000.0).is_err());
+    assert!(resonant_delay::tuning(440.0, 24_000.0, 48_000.0).is_err());
+    assert!(resonant_delay::loss(440.0, f64::MAX).is_err());
+}
 
 #[test]
 fn phaser_coefficients_follow_the_shared_swept_frequencies() {
