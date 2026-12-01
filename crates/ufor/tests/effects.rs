@@ -1,9 +1,30 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::codec::{self, Format};
-use ufor::effects::{granular, reverb};
+use ufor::effects::{granular, phaser, reverb};
 use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
+
+#[test]
+fn phaser_coefficients_follow_the_shared_swept_frequencies() {
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/phaser.json")).unwrap();
+    let center = 800.0;
+    let depth = 2400.0;
+    let rate = 48_000.0;
+    for (name, sweep) in [("negative", -1.0), ("zero", 0.0), ("positive", 1.0)] {
+        let frequency = case["swept_frequency_hz"][name].as_f64().unwrap();
+        let tangent = (std::f64::consts::PI * frequency / rate).tan();
+        let expected = (tangent - 1.0) / (tangent + 1.0);
+        assert!(
+            (phaser::coefficient(center, depth, sweep, rate).unwrap() - expected).abs() < 1e-14
+        );
+    }
+    assert!(phaser::coefficient(24_000.0, 0.0, 0.0, rate).is_err());
+    assert!(phaser::coefficient(8_000.0, depth, 1.0, rate).is_err());
+    assert!(phaser::coefficient(f64::MIN_POSITIVE, depth, 0.0, rate).is_err());
+    assert!(phaser::coefficient(center, depth, 1.5, rate).is_err());
+}
 
 #[test]
 fn reverb_delay_geometry_matches_the_shared_frames() {
