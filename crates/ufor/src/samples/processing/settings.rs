@@ -9,7 +9,9 @@ use crate::envelfo::{
 use crate::error::Error;
 use crate::identifier::Identifier;
 use crate::modulation::math::{add_partial, sum_partials};
-use crate::modulation::{Modulation, ModulationDefinition, Operation, Parameter, Target, Unit};
+use crate::modulation::{
+    Interpolation, Modulation, ModulationDefinition, Operation, Parameter, Target, Unit,
+};
 use crate::number::Rational;
 use crate::quantity;
 use crate::samples::bindings::{BindingValidation, validate_available_bindings};
@@ -890,16 +892,16 @@ impl SoundSettings {
             if !depths.contains_key(route.target()) {
                 continue;
             }
-            if route.operation() != Operation::Add || !control_sources.contains(route.source()) {
-                return Err(invalid("Route depth requires additive control bindings"));
+            if !control_sources.contains(route.source()) {
+                return Err(invalid("Route depth requires control bindings"));
             }
             let amounts = route.points().iter().map(|p| p.amount());
-            let lower = amounts.clone().fold(0.0, f64::min);
-            let upper = amounts.fold(0.0, f64::max);
+            let lower = amounts.clone().fold(f64::INFINITY, f64::min);
+            let upper = amounts.fold(f64::NEG_INFINITY, f64::max);
             bounds
                 .entry(route.target())
                 .or_default()
-                .push([lower, upper]);
+                .push((route.operation(), [lower, upper]));
         }
         for (target, (name, depth)) in depths {
             if depth.scope() != Scope::Voice || depth.minimum() < -1.0 || depth.maximum() > 1.0 {
@@ -931,7 +933,35 @@ impl SoundSettings {
                 ));
             }
             let bounds = bounds.get(target).map_or(&[][..], Vec::as_slice);
-            if bounds.iter().flatten().any(|v| v.abs() > 2.0) {
+            if bounds.iter().any(|(op, _)| *op == Operation::Multiply) {
+                if route.target().name().as_str() != "processing"
+                    || route.target().parameter().as_str() != "amplitude"
+                    || route.operation() != Operation::Multiply
+                    || route.interpolation() != Interpolation::Linear
+                    || bounds
+                        .iter()
+                        .any(|(op, [low, _])| *op != Operation::Multiply || *low < 0.0)
+                {
+                    return Err(invalid(
+                        "Multiplicative route depth requires nonnegative control factors on a linear amplitude route",
+                    ));
+                }
+                for i in 0..2 {
+                    let extreme = depth.default_value()
+                        * bounds.iter().map(|(_, pair)| pair[i]).product::<f64>();
+                    if !(depth.minimum()..=depth.maximum()).contains(&extreme) {
+                        return Err(invalid(
+                            "Route depth control range exceeds its declared domain",
+                        ));
+                    }
+                }
+                continue;
+            }
+            if bounds
+                .iter()
+                .flat_map(|(_, pair)| pair)
+                .any(|v| v.abs() > 2.0)
+            {
                 return Err(invalid(
                     "Route depth control range exceeds its declared domain",
                 ));
@@ -939,8 +969,13 @@ impl SoundSettings {
             let mut partials = vec![0.0; bounds.len()];
             for (i, limit) in [depth.minimum(), depth.maximum()].into_iter().enumerate() {
                 let mut count = 0;
-                for bound in bounds {
-                    add_partial(&mut partials, &mut count, bound[i])
+                for (_, bound) in bounds {
+                    let amount = if i == 0 {
+                        bound[0].min(0.0)
+                    } else {
+                        bound[1].max(0.0)
+                    };
+                    add_partial(&mut partials, &mut count, amount)
                         .map_err(|_| Error::ArithmeticRange)?;
                 }
                 let extreme = depth.default_value()

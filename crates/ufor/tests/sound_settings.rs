@@ -406,7 +406,12 @@ fn route_depth_requires_a_bounded_sampler_generator_route() {
         (
             "/modulation/routes/2/source",
             json!("wobble"),
-            "additive control bindings",
+            "requires control bindings",
+        ),
+        (
+            "/modulation/routes/10/points/1/amount",
+            json!(1.5),
+            "control range",
         ),
         (
             "/envelfos/wobble",

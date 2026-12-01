@@ -59,8 +59,10 @@ Indefinite holds have no duration target. Amplitude needs a nonnegative
 domain, resonance and Q need positive domains, and multiplicative route points
 must be nonnegative. Envelope timing routes latch from key or velocity.
 Sampler route depth uses the default in its parameter declaration and accepts
-only additive control bindings with combined values in the declared domain
-within `[-1, 1]`. Multiply the centered oscillator sample by this depth before
+additive control bindings. A linear amplitude route also accepts a product of
+nonnegative control factors that scale its default depth. In both cases the
+combined values must fit the declared domain within `[-1, 1]`.
+Multiply the centered oscillator sample by this depth before
 evaluating the named route's mapping. Then apply the oscillator's usual
 activity weight. Routes sharing one generator can use different depth values.
 

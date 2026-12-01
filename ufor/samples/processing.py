@@ -2,7 +2,7 @@
 
 from enum import StrEnum, auto
 from fractions import Fraction
-from math import cos, fsum, isfinite, log, pi, sin, sinh, sqrt
+from math import cos, fsum, isfinite, log, pi, prod, sin, sinh, sqrt
 from typing import Annotated, ClassVar, Literal, Self
 
 import pydantic
@@ -1086,17 +1086,13 @@ def _validate_route_depths(settings: SoundSettings) -> None:
     bindings = {b.name: b for b in settings.bindings}
     routes = {r.name: r for r in definition.routes}
     parameters = {p.target: p for p in definition.parameters}
-    lower: dict[Target, list[float]] = {t: [] for t in depths}
-    upper: dict[Target, list[float]] = {t: [] for t in depths}
+    controls: dict[Target, list[modulation.Route]] = {t: [] for t in depths}
     for route in definition.routes:
         if route.target not in depths:
             continue
-        if route.operation != modulation.Operation.add or not isinstance(
-            bindings[route.source], ControlBinding
-        ):
-            raise ValueError('Route depth requires additive control bindings')
-        lower[route.target].append(min(0.0, *(p.amount for p in route.points)))
-        upper[route.target].append(max(0.0, *(p.amount for p in route.points)))
+        if not isinstance(bindings[route.source], ControlBinding):
+            raise ValueError('Route depth requires control bindings')
+        controls[route.target].append(route)
     for target, (name, depth) in depths.items():
         if (
             depth.scope != control.Scope.voice
@@ -1137,10 +1133,35 @@ def _validate_route_depths(settings: SoundSettings) -> None:
             raise ValueError(
                 'Route depth requires a centered voice LFO on a seconds clock'
             )
-        if any(abs(v) > 2 for v in (*lower[target], *upper[target])) or not (
-            depth.minimum <= depth.default + fsum(lower[target])
-            and depth.default + fsum(upper[target]) <= depth.maximum
-        ):
+        lower = [min(p.amount for p in r.points) for r in controls[target]]
+        upper = [max(p.amount for p in r.points) for r in controls[target]]
+        if any(r.operation == modulation.Operation.multiply for r in controls[target]):
+            if (
+                route.target.name != 'processing'
+                or route.target.parameter != 'amplitude'
+                or route.operation != modulation.Operation.multiply
+                or route.interpolation != modulation.Interpolation.linear
+                or any(
+                    r.operation != modulation.Operation.multiply
+                    for r in controls[target]
+                )
+                or any(v < 0 for v in lower)
+            ):
+                raise ValueError(
+                    'Multiplicative route depth requires nonnegative control factors '
+                    'on a linear amplitude route'
+                )
+            extremes = (depth.default * prod(lower), depth.default * prod(upper))
+        else:
+            if any(abs(v) > 2 for v in (*lower, *upper)):
+                raise ValueError(
+                    'Route depth control range exceeds its declared domain'
+                )
+            extremes = (
+                depth.default + fsum(min(0.0, v) for v in lower),
+                depth.default + fsum(max(0.0, v) for v in upper),
+            )
+        if any(not depth.minimum <= v <= depth.maximum for v in extremes):
             raise ValueError('Route depth control range exceeds its declared domain')
 
 

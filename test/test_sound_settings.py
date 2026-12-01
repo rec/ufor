@@ -271,9 +271,13 @@ def test_route_depth_rejects_an_unbounded_or_nongenerator_dependency() -> None:
     with pytest.raises(ValueError, match='Route depth control range exceeds'):
         parse_sound_settings(json.dumps(document), 'json')
     document = json.loads(json.dumps(settings))
+    document['modulation']['routes'][10]['points'][1]['amount'] = 1.5
+    with pytest.raises(ValueError, match='Route depth control range exceeds'):
+        parse_sound_settings(json.dumps(document), 'json')
+    document = json.loads(json.dumps(settings))
     document['modulation']['routes'][2]['source'] = 'wobble'
     with pytest.raises(
-        ValueError, match='Route depth requires additive control bindings'
+        ValueError, match='Route depth requires control bindings'
     ):
         parse_sound_settings(json.dumps(document), 'json')
     document = json.loads(json.dumps(settings))
