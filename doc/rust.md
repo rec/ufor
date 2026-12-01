@@ -539,6 +539,10 @@ The portable API uses signed 64-bit ticks and frame offsets, unsigned 64-bit
 seeds and ordinals, and binary64 scalar bounds in canonical units.
 The [random-range](../conformance/random-ranges.json) and
 [variation](../conformance/variation.json) cases pin both draw contracts.
+Hosts can deserialize previously resolved `ResolvedVariation` and
+`SourceWindow` values directly. Variation delay and offset must be
+nonnegative, and source windows must be ordered half-open frame intervals.
+Both types accept compatible unit strings and serialize numeric values.
 
 `codec::parse_voice_admission` reads the selected batch and its active-voice
 context. `Admission::retirements` returns the ordered trace actions for

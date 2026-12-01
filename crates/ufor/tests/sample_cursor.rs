@@ -13,10 +13,18 @@ fn captured_window_clips_fractional_reads_and_survives_resume() {
         Format::Json,
     )
     .unwrap();
-    let window = SourceWindow {
-        start_frame: 4,
-        end_frame: 7,
-    };
+    let window: SourceWindow =
+        serde_json::from_str(r#"{"start_frame":"4 frames","end_frame":"7 frames"}"#).unwrap();
+    assert_eq!(
+        serde_json::to_value(window).unwrap(),
+        serde_json::json!({"start_frame":4,"end_frame":7})
+    );
+    for invalid in [
+        r#"{"start_frame":"-1 frame","end_frame":7}"#,
+        r#"{"start_frame":7,"end_frame":7}"#,
+    ] {
+        assert!(serde_json::from_str::<SourceWindow>(invalid).is_err());
+    }
     for (direction, first, last) in [(Direction::Forward, 4, 6), (Direction::Backward, 6, 4)] {
         let base = Cursor::new(
             &slice,
