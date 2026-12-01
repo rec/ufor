@@ -179,6 +179,20 @@ fn sampler_selection_keeps_inherited_linked_microphones_and_tracks_consumed_note
     let part = Identifier::new("piano".into()).unwrap();
     let mut chosen = Vec::new();
     for (ordinal, key) in [24, 60, 60, 60].into_iter().enumerate() {
+        if ordinal == 2 {
+            state.observe_key_pressure(&part, 60, 0.5);
+            let snapshot = serde_json::to_value(state.into_snapshot()).unwrap();
+            let mut duplicate = snapshot.clone();
+            let partitions = duplicate["sequences"].as_array_mut().unwrap();
+            partitions.push(partitions[0].clone());
+            assert!(
+                SelectionState::from_snapshot(&slots, serde_json::from_value(duplicate).unwrap())
+                    .is_err()
+            );
+            state =
+                SelectionState::from_snapshot(&slots, serde_json::from_value(snapshot).unwrap())
+                    .unwrap();
+        }
         let trigger_id = Identifier::new(format!("onset-{ordinal}")).unwrap();
         let event = serde_json::from_value(json!({
             "kind":"trigger", "tick":0, "ordinal":ordinal, "part":part, "trigger_id":trigger_id, "key":key,
@@ -208,4 +222,5 @@ fn sampler_selection_keeps_inherited_linked_microphones_and_tracks_consumed_note
         json!(["alpha", "beta"])
     );
     assert_eq!(result["sequences"][0]["counter"], 2);
+    assert_eq!(result["key_pressures"], json!({"piano":{"60":0.5}}));
 }

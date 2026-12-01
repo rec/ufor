@@ -8,19 +8,26 @@ use crate::samples::articulations::KeySwitch;
 use crate::samples::eligibility::{Context, History, Trigger};
 use crate::samples::slots::PreparedSlots;
 use crate::samples::variation::DrawEvent;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct SelectionSnapshot {
     pub seed: u64,
+    #[serde(default)]
     pub sequences: Vec<Sequence>,
+    #[serde(default)]
     pub note_on_counts: BTreeMap<Identifier, u64>,
+    #[serde(default)]
     pub articulations: BTreeMap<Identifier, Option<Identifier>>,
+    #[serde(default)]
     pub controls: BTreeMap<Identifier, BTreeMap<Identifier, f64>>,
+    #[serde(default)]
     pub held_keys: BTreeMap<Identifier, BTreeMap<Identifier, i64>>,
+    #[serde(default)]
     pub previous_keys: BTreeMap<Identifier, i64>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub key_pressures: BTreeMap<Identifier, BTreeMap<i64, f64>>,
 }
 
@@ -56,6 +63,47 @@ impl<'a> SelectionState<'a> {
                 key_pressures: BTreeMap::new(),
             },
         })
+    }
+
+    /// Resume event history and take choices against the same prepared sampler.
+    pub fn from_snapshot(
+        slots: &'a PreparedSlots,
+        mut snapshot: SelectionSnapshot,
+    ) -> Result<Self, Error> {
+        let mut state = Self::new(slots, snapshot.seed)?;
+        for controls in snapshot.controls.values() {
+            for (name, value) in controls {
+                let declaration = slots.controls().get(name).ok_or_else(|| {
+                    Error::Invalid(format!("Unknown snapshot control: {}", name.as_str()))
+                })?;
+                declaration.validate_value(*value)?;
+            }
+        }
+        for articulation in snapshot.articulations.values().flatten() {
+            if !state
+                .keyswitches
+                .values()
+                .any(|key| key.articulation.as_ref() == Some(articulation))
+            {
+                return Err(Error::Invalid(format!(
+                    "Unknown latched snapshot articulation: {}",
+                    articulation.as_str()
+                )));
+            }
+        }
+        if snapshot
+            .key_pressures
+            .values()
+            .flat_map(|keys| keys.values())
+            .any(|value| !(0.0..=1.0).contains(value))
+        {
+            return Err(Error::Invalid("Invalid snapshot key pressure".into()));
+        }
+        state
+            .selector
+            .restore_sequences(std::mem::take(&mut snapshot.sequences))?;
+        state.state = snapshot;
+        Ok(state)
     }
 
     /// Track a physical onset before matching slots. Returns whether its keyswitch consumes it.

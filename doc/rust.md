@@ -519,6 +519,9 @@ keyswitches, held keys, previous notes, and note-on counts. Onset selection
 sees the current held key and the previous onset's key. A consumed keyswitch
 still updates both histories when they are used. `into_snapshot` preserves the
 Python selection snapshot fields and the order of take partitions.
+`SelectionState::from_snapshot` resumes those choices and histories against
+the same prepared slots. It validates the saved partitions, control values,
+and latched articulations before making the state available for new events.
 
 `samples::trace::prepare` consumes prepared slots and a batch of validated
 performance events. It resolves selection, voice pools, release and sustain,
