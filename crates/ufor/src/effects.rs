@@ -9,6 +9,7 @@ pub mod phaser;
 pub mod resonant_delay;
 pub mod reverb;
 pub mod smoothing;
+pub mod state_variable;
 pub mod topology;
 pub mod waveshaper;
 

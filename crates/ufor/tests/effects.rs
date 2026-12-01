@@ -8,6 +8,29 @@ use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
 
 #[test]
+fn state_variable_filter_preserves_state_under_cutoff_and_q_changes() {
+    use ufor::effects::state_variable::Coefficients;
+
+    let standard = Coefficients::new(12_000.0, 1.0, 48_000.0).unwrap();
+    let impulse = standard.step(1.0, [0.0; 2]);
+    assert!((impulse.low - 1.0 / 3.0).abs() < 1e-14);
+    assert!((impulse.band - 1.0 / 3.0).abs() < 1e-14);
+    let small_q = Coefficients::new(12_000.0, f64::MIN_POSITIVE / 16.0, 48_000.0).unwrap();
+    assert!((small_q.step(1.0, [0.0; 2]).band - 1.0).abs() < 1e-14);
+
+    let mut state = impulse.state;
+    let other = Coefficients::new(18_000.0, 0.2, 48_000.0).unwrap();
+    for coefficients in [standard, other].into_iter().cycle().take(100) {
+        let next = coefficients.step(0.0, state).state;
+        assert!(next[0].hypot(next[1]) <= state[0].hypot(state[1]));
+        state = next;
+    }
+    assert!(state[0].hypot(state[1]) < 1e-12);
+    assert!(Coefficients::new(24_000.0, 1.0, 48_000.0).is_err());
+    assert!(Coefficients::new(12_000.0, 0.0, 48_000.0).is_err());
+}
+
+#[test]
 fn waveshaper_curves_and_taps_follow_the_fixed_oversampling_profile() {
     use ufor::effects::waveshaper::{Curve, halfband_coefficients};
 
