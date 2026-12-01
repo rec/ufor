@@ -410,6 +410,10 @@ full scale to the largest representable step. The host owns the hold counter.
 in dB from a linear detector peak, threshold, ratio, and knee width. The
 [shared compressor case](../conformance/compressor.json) covers the soft knee
 and its boundaries. Hosts retain the attack and release state.
+`effects::dynamics` advances gate, downward expander, and sample-peak limiter
+gain without allocating. The gate tracks elapsed hold frames and uses the
+current hold setting on each update. Hosts supply linked detector peaks,
+maintain the limiter look-ahead window, and apply the gain to audio.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,

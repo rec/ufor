@@ -2,10 +2,80 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::codec::{self, Format};
 use ufor::effects::{
-    bitcrusher, compressor, granular, highpass, phaser, resonant_delay, reverb, smoothing,
+    bitcrusher, compressor, dynamics, granular, highpass, phaser, resonant_delay, reverb, smoothing,
 };
 use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
+
+#[test]
+fn gate_uses_the_current_hold_and_resets_it_in_the_hysteresis_band() {
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/gate-expander.json")).unwrap();
+    let gate = codec::parse_effect_processor(
+        &case["graph"]["processors"][0].to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let threshold = gate.resolve_target("threshold_db").unwrap().default_value;
+    let hysteresis = gate.resolve_target("hysteresis_db").unwrap().default_value;
+    let hold = gate.resolve_target("hold_seconds").unwrap().default_value;
+    let rate = 48_000.0;
+    assert_eq!(dynamics::gate_hold_frames(hold, rate).unwrap(), 480);
+    assert_eq!(dynamics::gate_hold_frames(1.5 / rate, rate).unwrap(), 2);
+
+    let mut state = dynamics::GateState::default();
+    let mut parameters = [threshold, hysteresis, hold, 0.0, 0.0];
+    let in_band = 10_f64.powf((threshold - hysteresis / 2.0) / 20.0);
+    assert_eq!(state.advance(in_band, parameters, rate).unwrap(), 0.0);
+    assert_eq!(state.advance(1.0, parameters, rate).unwrap(), 1.0);
+    for _ in 0..480 {
+        assert_eq!(state.advance(0.0, parameters, rate).unwrap(), 1.0);
+    }
+    assert_eq!(state.advance(in_band, parameters, rate).unwrap(), 1.0);
+    assert_eq!(state.advance(0.0, parameters, rate).unwrap(), 1.0);
+    parameters[2] = 1.0 / rate;
+    assert_eq!(state.advance(0.0, parameters, rate).unwrap(), 0.0);
+}
+
+#[test]
+fn expander_and_limiter_apply_the_authored_gain_laws() {
+    let parameters = [-40.0, 2.0, 0.0, 0.0];
+    let rate = 48_000.0;
+    let reduced = dynamics::expand_gain(1.0, 0.001, parameters, rate).unwrap();
+    assert!((reduced - 0.1).abs() < 1e-14);
+    assert_eq!(
+        dynamics::expand_gain(1.0, 0.0, parameters, rate).unwrap(),
+        0.0
+    );
+    assert_eq!(
+        dynamics::expand_gain(0.0, 0.0, [-40.0, 1.0, 0.0, 0.0], rate).unwrap(),
+        1.0
+    );
+
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/limiter.json")).unwrap();
+    let limiter = codec::parse_effect_processor(
+        &case["processors"][0].to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let ceiling_db = limiter.resolve_target("ceiling_db").unwrap().default_value;
+    let release = limiter
+        .resolve_target("release_seconds")
+        .unwrap()
+        .default_value;
+    let (gain, ceiling) = dynamics::limit_gain(1.0, 2.0, ceiling_db, release, rate).unwrap();
+    assert!((ceiling - 0.891_250_938_133_745_6).abs() < 1e-14);
+    assert_eq!(gain * 2.0, ceiling);
+    let mut recovered = gain;
+    for _ in 0..2400 {
+        (recovered, _) = dynamics::limit_gain(recovered, 0.0, ceiling_db, release, rate).unwrap();
+    }
+    assert!(((1.0 - recovered) / (1.0 - gain) - (-1_f64).exp()).abs() < 1e-13);
+    assert!(dynamics::limit_gain(gain, -1.0, ceiling_db, release, rate).is_err());
+}
 
 #[test]
 fn compressor_target_reduction_matches_the_shared_knee_curve() {

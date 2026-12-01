@@ -2,6 +2,7 @@
 pub mod actions;
 pub mod bitcrusher;
 pub mod compressor;
+pub mod dynamics;
 pub mod granular;
 pub mod highpass;
 pub mod phaser;
