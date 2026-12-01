@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use ufor::codec::{self, Format};
 use ufor::identifier::Identifier;
-use ufor::samples::variation::{DrawEvent, Variation};
+use ufor::samples::variation::{DrawEvent, ResolvedVariation, Variation};
 
 const VARIATIONS: &str = include_str!("../../../conformance/variation.json");
 
@@ -24,7 +24,11 @@ fn sampler_draws_match_shared_vectors() {
         let event = event(&variations, case);
         let identity: Identifier = serde_json::from_value(case["identity"].clone()).unwrap();
         let resolved = variation.resolve(&event, &identity).unwrap();
-        assert_eq!(serde_json::to_value(resolved).unwrap(), case["expected"]);
+        assert_eq!(serde_json::to_value(&resolved).unwrap(), case["expected"]);
+        assert_eq!(
+            serde_json::from_value::<ResolvedVariation>(case["expected"].clone()).unwrap(),
+            resolved
+        );
 
         let largest_offset = Variation {
             offset_frames: i64::MAX,
@@ -38,6 +42,21 @@ fn sampler_draws_match_shared_vectors() {
                 >= 0
         );
     }
+}
+
+#[test]
+fn resolved_variation_accepts_signed_pitch_and_gain_quantities() {
+    let resolved: ResolvedVariation = serde_json::from_value(json!({
+        "pitch_cents":"-12.5 cents", "gain_db":"-3 dB", "offset_frames":"4 frames"
+    }))
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(resolved).unwrap(),
+        json!({
+            "pitch_cents":-12.5, "gain_db":-3.0, "offset_frames":4, "delay_seconds":0.0
+        })
+    );
+    assert!(serde_json::from_value::<ResolvedVariation>(json!({"delay_seconds":"-1 ms"})).is_err());
 }
 
 #[test]

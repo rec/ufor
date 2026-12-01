@@ -50,11 +50,16 @@ pub struct Variation {
     pub gain_db: f64,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct ResolvedVariation {
+    #[serde(deserialize_with = "nonnegative_seconds")]
     pub delay_seconds: f64,
+    #[serde(deserialize_with = "deserialize_frame")]
     pub offset_frames: i64,
+    #[serde(deserialize_with = "cents")]
     pub pitch_cents: f64,
+    #[serde(deserialize_with = "decibels")]
     pub gain_db: f64,
 }
 
@@ -123,6 +128,16 @@ impl TryFrom<VariationDefinition> for Variation {
 
 fn seconds<'de, D: Deserializer<'de>>(decoder: D) -> Result<f64, D::Error> {
     quantity::deserialize_scalar(decoder, "seconds")
+}
+
+fn nonnegative_seconds<'de, D: Deserializer<'de>>(decoder: D) -> Result<f64, D::Error> {
+    let value = seconds(decoder)?;
+    if value < 0.0 {
+        return Err(serde::de::Error::custom(
+            "sample variation delay must be nonnegative",
+        ));
+    }
+    Ok(value)
 }
 
 fn cents<'de, D: Deserializer<'de>>(decoder: D) -> Result<f64, D::Error> {

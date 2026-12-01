@@ -7,10 +7,36 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Absolute half-open interval in physical source frames.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(try_from = "SourceWindowDefinition")]
 pub struct SourceWindow {
     pub start_frame: i64,
     pub end_frame: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SourceWindowDefinition {
+    #[serde(deserialize_with = "deserialize_frame")]
+    start_frame: i64,
+    #[serde(deserialize_with = "deserialize_frame")]
+    end_frame: i64,
+}
+
+impl TryFrom<SourceWindowDefinition> for SourceWindow {
+    type Error = Error;
+
+    fn try_from(value: SourceWindowDefinition) -> Result<Self, Error> {
+        if value.start_frame >= value.end_frame {
+            return Err(Error::Invalid(
+                "Source window end must exceed its start".into(),
+            ));
+        }
+        Ok(Self {
+            start_frame: value.start_frame,
+            end_frame: value.end_frame,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
