@@ -10,6 +10,7 @@ pub mod resonant_delay;
 pub mod reverb;
 pub mod smoothing;
 pub mod topology;
+pub mod waveshaper;
 
 use crate::envelfo::Waveform;
 use crate::error::Error;
@@ -734,7 +735,7 @@ enum Definition {
     Waveshaper {
         name: Identifier,
         #[serde(default)]
-        curve: WaveshaperCurve,
+        curve: waveshaper::Curve,
         #[serde(default = "one")]
         drive: f64,
         #[serde(default)]
@@ -870,17 +871,6 @@ enum Definition {
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum WaveshaperCurve {
-    Hard,
-    #[default]
-    Soft,
-    Fold,
-    HalfWave,
-    FullWave,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

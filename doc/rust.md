@@ -414,6 +414,9 @@ and its boundaries. Hosts retain the attack and release state.
 gain without allocating. The gate tracks elapsed hold frames and uses the
 current hold setting on each update. Hosts supply linked detector peaks,
 maintain the limiter look-ahead window, and apply the gain to audio.
+`effects::waveshaper` defines the authored transfer curves and computes the
+65 normalized half-band taps for the four-times oversampling profile. Hosts
+apply bias compensation and maintain FIR histories and dry-path alignment.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,
