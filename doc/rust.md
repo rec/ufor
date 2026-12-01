@@ -403,6 +403,9 @@ from the nominal 60 dB decay time. The host owns filter memories and buffers.
 `effects::smoothing::coefficient` calculates the per-frame update weight for
 one-pole attack and release time constants. Zero seconds gives an immediate
 update, and the calculation preserves small weights for long time constants.
+`effects::bitcrusher::quantize_frame` applies signed quantization to a captured
+frame in caller-owned storage. It rounds ties away from zero and clips positive
+full scale to the largest representable step. The host owns the hold counter.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,

@@ -1,9 +1,26 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ufor::codec::{self, Format};
-use ufor::effects::{granular, highpass, phaser, resonant_delay, reverb, smoothing};
+use ufor::effects::{bitcrusher, granular, highpass, phaser, resonant_delay, reverb, smoothing};
 use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
+
+#[test]
+fn bitcrusher_rounds_signed_ties_and_clips_to_the_integer_range() {
+    let input = [-2.0, -0.25, 0.25, 2.0];
+    let mut output = [0.0; 4];
+    bitcrusher::quantize_frame(&input, &mut output, 2).unwrap();
+    assert_eq!(output, [-1.0, -0.5, 0.5, 0.5]);
+    bitcrusher::quantize_frame(&input, &mut output, 1).unwrap();
+    assert_eq!(output, [-1.0, 0.0, 0.0, 0.0]);
+    bitcrusher::quantize_frame(&input, &mut output, 24).unwrap();
+    assert_eq!(output[3], 1.0 - 2.0_f64.powi(-23));
+    let mut output = [0.25; 2];
+    assert!(bitcrusher::quantize_frame(&[0.0, f64::NAN], &mut output, 8).is_err());
+    assert!(bitcrusher::quantize_frame(&[0.0], &mut output, 8).is_err());
+    assert!(bitcrusher::quantize_frame(&[0.0, 0.0], &mut output, 25).is_err());
+    assert_eq!(output, [0.25; 2]);
+}
 
 #[test]
 fn one_pole_weight_preserves_zero_and_slow_attack_times() {
