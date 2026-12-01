@@ -8,6 +8,51 @@ use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
 
 #[test]
+fn mix_keeps_cancelled_signal_and_distinguishes_product_and_sum_overflow() {
+    use ufor::effects::mix::{MixError, absolute_row_sum, weighted_sum};
+    use ufor::modulation::math::CalculationError;
+
+    let mut scratch = [0.0; 3];
+    assert_eq!(
+        weighted_sum([(1e16, 1.0), (1.0, 1.0), (1e16, -1.0)], &mut scratch).unwrap(),
+        1.0
+    );
+    assert_eq!(
+        weighted_sum([(f64::MAX, 2.0)], &mut scratch),
+        Err(MixError::Product)
+    );
+    assert_eq!(
+        weighted_sum([(f64::MAX, 1.0); 2], &mut scratch),
+        Err(MixError::Sum(CalculationError::NonFinite))
+    );
+    assert_eq!(absolute_row_sum([0.5, -0.5], &mut scratch).unwrap(), 1.0);
+    assert!(absolute_row_sum([0.5, -0.5, f64::EPSILON], &mut scratch).unwrap() > 1.0);
+}
+
+#[test]
+fn selector_fade_retargets_from_current_gain_and_lands_at_the_endpoint() {
+    use std::num::NonZeroUsize;
+    use ufor::effects::mix::SelectorFade;
+
+    let duration = NonZeroUsize::new(4).unwrap();
+    let mut fade = SelectorFade::steady(true);
+    fade.retarget(false, duration);
+    assert_eq!(fade.value, 1.0);
+    fade.advance();
+    assert_eq!(fade.value, 0.75);
+    fade.retarget(true, duration);
+    assert_eq!(fade.value, 0.75);
+    fade.advance();
+    assert_eq!(fade.value, 0.8125);
+    fade.retarget(true, duration);
+    for _ in 0..3 {
+        fade.advance();
+    }
+    assert_eq!(fade.value, 1.0);
+    assert_eq!(fade.remaining, 0);
+}
+
+#[test]
 fn octave_divider_toggles_on_armed_crossings_and_resets_at_the_floor() {
     use ufor::effects::peak::{Follower, OctaveState};
 
