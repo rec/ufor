@@ -5,6 +5,7 @@ pub mod highpass;
 pub mod phaser;
 pub mod resonant_delay;
 pub mod reverb;
+pub mod smoothing;
 pub mod topology;
 
 use crate::envelfo::Waveform;

@@ -400,6 +400,9 @@ center frequency, depth in cents, normalized sweep, and sample rate. The
 `effects::resonant_delay::tuning` resolves the integer delay length and
 fractional all-pass coefficient, and `loss` sets the per-period feedback gain
 from the nominal 60 dB decay time. The host owns filter memories and buffers.
+`effects::smoothing::coefficient` calculates the per-frame update weight for
+one-pole attack and release time constants. Zero seconds gives an immediate
+update, and the calculation preserves small weights for long time constants.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,
