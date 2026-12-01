@@ -417,6 +417,11 @@ maintain the limiter look-ahead window, and apply the gain to audio.
 `effects::waveshaper` defines the authored transfer curves and computes the
 65 normalized half-band taps for the four-times oversampling profile. Hosts
 apply bias compensation and maintain FIR histories and dry-path alignment.
+`effects::state_variable::Coefficients` implements the trapezoidal filter
+used by resonant voices and multiband crossovers. It prepares the integrator
+weights and advances the caller's two state values for one sample, including
+the scaled update for small Q. Hosts select the response and store the state
+between samples.
 
 `codec::parse_effect_topology` reads the authored graph fields for scope,
 owner, inputs, processors, connections, output, modulation, bindings, generators,
