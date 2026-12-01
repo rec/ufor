@@ -8,6 +8,47 @@ use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
 
 #[test]
+fn delay_taps_interpolate_across_the_ring_boundary() {
+    use ufor::effects::delay::LinearTap;
+
+    let history = [20.0, 10.0, 15.0, 18.0];
+    for (delay, expected) in [(0.0, 20.0), (0.25, 19.5), (1.5, 16.5), (4.0, 20.0)] {
+        let tap = LinearTap::new(0, history.len(), delay).unwrap();
+        assert_eq!(tap.read(|index| history[index]), expected);
+    }
+    assert!(LinearTap::new(0, history.len(), 4.25).is_err());
+    assert!(LinearTap::new(0, 0, 0.0).is_err());
+}
+
+#[test]
+fn retiming_preserves_each_retiring_heads_deadline_and_residual_gain() {
+    use ufor::effects::delay::{ReadHead, advance_heads, retime};
+
+    let mut current = 0;
+    let mut heads = [ReadHead::default(); 3];
+    heads[0] = ReadHead {
+        delay: 1.0,
+        gain: 1.0,
+        active: true,
+        ..ReadHead::default()
+    };
+    retime(&mut heads, &mut current, 2.0, 2).unwrap();
+    assert_eq!(heads.map(|head| head.gain), [1.0, 0.0, 0.0]);
+    advance_heads(&mut heads, current);
+    retime(&mut heads, &mut current, 3.0, 2).unwrap();
+    assert_eq!(heads.map(|head| head.gain), [0.5, 0.5, 0.0]);
+    assert!(retime(&mut heads, &mut current, 4.0, 2).is_err());
+    advance_heads(&mut heads, current);
+    retime(&mut heads, &mut current, 3.0, 2).unwrap();
+    assert_eq!(heads.map(|head| head.gain), [0.0, 0.25, 0.75]);
+    retime(&mut heads, &mut current, 4.0, 2).unwrap();
+    assert_eq!(heads.map(|head| head.gain), [0.0, 0.25, 0.75]);
+    advance_heads(&mut heads, current);
+    retime(&mut heads, &mut current, 4.0, 2).unwrap();
+    assert_eq!(heads.map(|head| head.gain), [0.625, 0.0, 0.375]);
+}
+
+#[test]
 fn state_variable_filter_preserves_state_under_cutoff_and_q_changes() {
     use ufor::effects::state_variable::Coefficients;
 
