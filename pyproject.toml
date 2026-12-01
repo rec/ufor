@@ -1,7 +1,7 @@
 [project]
 name = "ufor"
 version = "0.2.1"
-description = "🛸 universal Format: portable definitions for time-based data 🛸"
+description = "🛸 The universal electronic music format 🛸"
 readme = "README.md"
 license = "MIT"
 authors = [{name = "Tom Ritchford", email = "tom@swirly.com"}]
