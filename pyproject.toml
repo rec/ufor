@@ -14,10 +14,10 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "pytest",
+    "pytest>=9.2.0",
     "pytest-xdist",
-    "ruff",
-    "ty",
+    "ruff>=0.17.6",
+    "ty>=1.0.0",
     "pyupgrade",
     "pytest-regressions>=2.11.0",
 ]
