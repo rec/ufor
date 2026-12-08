@@ -73,8 +73,11 @@ domain. A renderer maps the carried input and incoming event values through
 this curve before interpolating within the callback. A positive step
 quantizes in the mapped domain. The binding's `smoothing` duration applies
 after interpolation, using groups of up to 16 frames measured from the
-callback start. Bindings on the same part with the same control, points,
-step, and smoothing share the controller trajectory. Destination depth
+callback start. An optional `initial` value starts the smoother in the
+mapped source domain before the first callback. When omitted, the renderer
+initializes it from the carried input mapped by the curve. Bindings on
+the same part with the same control, curve, step, smoother start, and
+smoothing duration share the controller trajectory. Destination depth
 is applied by the modulation route. Without `callback`, the binding
 retains its event-time ramp.
 

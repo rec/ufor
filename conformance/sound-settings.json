@@ -47,7 +47,7 @@
       "bindings":[{"kind":"envelfo","name":"wobble","reference":"wobble"},
         {"kind":"envelfo","name":"shape","reference":"shape"},
         {"kind":"control","name":"pitch-cc","control":"pitch-cc","smoothing":"1/1000",
-         "callback":{"points":[0,0.25,1],"step":0.25}},
+         "callback":{"points":[0,0.25,1],"step":0.25,"initial":0.75}},
         {"kind":"control","name":"volume-cc","control":"volume-cc","smoothing":0},
         {"kind":"control","name":"cutoff-cc","control":"cutoff-cc","smoothing":0}]
     },"unresolved_controls":["pitch-cc","volume-cc","cutoff-cc"],"targets":[

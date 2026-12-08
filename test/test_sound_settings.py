@@ -287,6 +287,10 @@ def test_route_depth_rejects_an_unbounded_or_nongenerator_dependency() -> None:
     with pytest.raises(ValueError, match='Callback control points exceed'):
         parse_sound_settings(json.dumps(document), 'json')
     document = json.loads(json.dumps(settings))
+    document['bindings'][2]['callback']['initial'] = 1.5
+    with pytest.raises(ValueError, match='Callback control initial value exceeds'):
+        parse_sound_settings(json.dumps(document), 'json')
+    document = json.loads(json.dumps(settings))
     document['envelfos']['wobble'].update(center=0.25, depth=0.5)
     with pytest.raises(ValueError, match='Route depth requires a centered voice LFO'):
         parse_sound_settings(json.dumps(document), 'json')

@@ -2358,6 +2358,18 @@
           "minimum": 0,
           "title": "Step",
           "type": "number"
+        },
+        "initial": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Initial"
         }
       },
       "required": [
