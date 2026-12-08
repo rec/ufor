@@ -7,6 +7,34 @@ use ufor::{
 };
 
 const SHOW: &str = include_str!("../../../conformance/slideshow.json");
+const STILLS: &str = include_str!("../../../conformance/slideshow-stills.json");
+
+#[test]
+fn still_playback_cases_have_portable_run_observations() {
+    let fixture: Value = serde_json::from_str(STILLS).unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let mut document = fixture["score"].clone();
+        let run = json!({"events": case["observations"]});
+        document["body"]["run"] = run.clone();
+        if let Some(mode) = case.get("default_advance") {
+            document["body"]["default_advance"] = mode.clone();
+        }
+        let Score::Slideshow(score) = parse_score(
+            &document.to_string(),
+            Format::Json,
+            PreparationLimits::default(),
+        )
+        .unwrap() else {
+            panic!("expected a slideshow score");
+        };
+        assert_eq!(
+            json!(score.body().run.as_ref().unwrap()),
+            run,
+            "{}",
+            case["name"]
+        );
+    }
+}
 
 #[test]
 fn shared_slideshow_round_trips_native_timeline_and_operator_observations() {

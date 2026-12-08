@@ -1,0 +1,67 @@
+{
+  "score": {
+    "format": "recs",
+    "version": 4,
+    "kind": "slideshow",
+    "name": "still-show",
+    "title": "Shared still-image playback cases",
+    "timebase": {"name": "show", "rate": {"numerator": 10}},
+    "body": {
+      "assets": [
+        {
+          "name": "photo",
+          "encoding": "jpeg",
+          "location": {"kind": "relative_file", "path": "photo.jpg"},
+          "content": {
+            "byte_length": 1,
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      ],
+      "items": [
+        {"name": "first", "asset": "photo", "duration": 4, "alt": "First image"},
+        {"name": "middle", "asset": "photo", "duration": 3, "alt": "Middle image", "advance": "manual"},
+        {"name": "last", "asset": "photo", "duration": 5, "alt": "Last image", "advance": "automatic"}
+      ],
+      "transitions": [
+        {"outgoing": "first", "incoming": "middle", "kind": "cut", "duration": 0}
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "start enters the first item at tick zero",
+      "through": 0,
+      "commands": [],
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"}
+      ]
+    },
+    {
+      "name": "automatic item remains current before its exact deadline",
+      "through": 3,
+      "commands": [],
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"}
+      ]
+    },
+    {
+      "name": "inherited manual mode waits past the item duration",
+      "default_advance": "manual",
+      "through": 20,
+      "commands": [],
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"}
+      ]
+    },
+    {
+      "name": "Back on the first item does not record a move",
+      "default_advance": "manual",
+      "through": 20,
+      "commands": [{"tick": 7, "action": "back"}],
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"}
+      ]
+    }
+  ]
+}

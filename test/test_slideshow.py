@@ -1,9 +1,26 @@
+from json import loads
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
 from ufor.slideshow import DirectorySelection, SlideshowScore, resolve_selection
+
+
+def test_still_playback_cases_have_portable_run_observations() -> None:
+    path = Path(__file__).parents[1] / 'conformance/slideshow-stills.json'
+    fixture = loads(path.read_text())
+    for case in fixture['cases']:
+        body = {**fixture['score']['body'], 'run': {'events': case['observations']}}
+        if 'default_advance' in case:
+            body['default_advance'] = case['default_advance']
+        score = SlideshowScore.model_validate(
+            {**fixture['score'], 'body': body}, context={'portable': True}
+        )
+        assert score.body.run is not None, case['name']
+        assert (
+            score.body.run.model_dump(mode='json', exclude_none=True) == body['run']
+        ), case['name']
 
 
 def test_bulk_selection_is_sorted_and_excludes_patterns() -> None:

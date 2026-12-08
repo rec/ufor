@@ -20,6 +20,28 @@ release adds video, crossfades and wipes, named cues, separate accompaniment,
 captions, and reliable run observations. A milestone must clearly report any
 unsupported score feature during preparation.
 
+## Still-image contract in uFor
+
+Define the first playback profile before implementing the desktop player.
+The profile covers still images, zero-duration cuts, automatic and manual
+advance, Hold, Next, Back, and logical run observations. Use existing score
+fields and native integer ticks. The authored item list defines playback order.
+The first item enters at tick zero when playback starts. Automatic items use
+their authored duration to schedule an advance. A manual item stays current
+until an operator command changes it. Back on the first item does nothing.
+
+Use one shared fixture corpus for Python and Rust. Cover inherited and
+explicit advance modes, exact deadlines and late clock updates, navigation
+while held, the first and last item, and the ordering and identity of
+observations emitted at the same tick.
+
+Keep the logical timeline independent of filesystem access, decoding, display
+timers, and presentation policy. Compare the resulting state and observations
+with the same fixture expectations in both languages. slyde owns packages,
+media preparation, presentation, and observations of actual display failures.
+Video, timed transitions, named-cue advance, accompaniment, and captions are
+outside this first profile.
+
 ## Recommended implementation
 
 Use Python 3.13+, uv, uFor, and PySide6. Use Qt Widgets for application controls
