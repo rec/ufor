@@ -38,6 +38,7 @@ from .onset import OnsetGrid
 from .playback import Mapping, Playback, Slice, SlotPlayback
 from .processing import (
     ChannelRoute,
+    ControlBinding,
     EventBinding,
     PanLaw,
     SamplerSoundSettings,
@@ -528,6 +529,19 @@ class SampleInstrument(Model):
             for sound_settings in (self.settings, effective):
                 sources = {s.name: s for s in sound_settings.modulation.sources}
                 for binding in sound_settings.bindings:
+                    if (
+                        isinstance(binding, ControlBinding)
+                        and binding.callback is not None
+                        and binding.callback.key_pressure_group is not None
+                        and (
+                            binding.control != self.settings.key_pressure_control
+                            or slot.trigger != enums.TriggerKind.start
+                        )
+                    ):
+                        raise ValueError(
+                            'Callback key pressure requires the key pressure control '
+                            'and a note-on sampler slot'
+                        )
                     if isinstance(binding, EventBinding) and binding.kind == 'key':
                         if slot.control_trigger is not None:
                             raise ValueError(

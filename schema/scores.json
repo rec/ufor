@@ -2342,7 +2342,7 @@
     },
     "CallbackControlResponse": {
       "additionalProperties": false,
-      "description": "Map evenly spaced unipolar inputs before callback interpolation.",
+      "description": "Map evenly spaced unipolar inputs before callback smoothing.",
       "properties": {
         "points": {
           "items": {
@@ -2370,6 +2370,19 @@
           ],
           "default": null,
           "title": "Initial"
+        },
+        "key_pressure_group": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key Pressure Group"
         }
       },
       "required": [

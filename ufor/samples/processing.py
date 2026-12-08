@@ -425,7 +425,7 @@ class EventBinding(Model):
 
 
 class CallbackControlResponse(Model, frozen=True):
-    """Map evenly spaced unipolar inputs before callback interpolation."""
+    """Map evenly spaced unipolar inputs before callback smoothing."""
 
     points: list[Annotated[modulation_contract.Scalar, Field(allow_inf_nan=False)]] = (
         Field(min_length=2, max_length=128)
@@ -434,6 +434,9 @@ class CallbackControlResponse(Model, frozen=True):
     initial: (
         Annotated[modulation_contract.Scalar, Field(allow_inf_nan=False)] | None
     ) = Field(default=None, exclude_if=lambda value: value is None)
+    key_pressure_group: modulation_contract.Identifier | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     model_config = pydantic.ConfigDict(revalidate_instances='always')
 
@@ -847,6 +850,13 @@ class SoundSettings(ModulationSettings):
             raise ValueError('Amplitude envelope must be unipolar and voice scoped')
         if not self._sampler and any(self.modulation_stage_controls()):
             raise ValueError('Modulation envelope stage controls require a sampler')
+        if not self._sampler and any(
+            isinstance(b, ControlBinding)
+            and b.callback is not None
+            and b.callback.key_pressure_group is not None
+            for b in self.bindings
+        ):
+            raise ValueError('Callback key pressure requires a sampler')
         if (
             self.envelope is not None
             and self.envelope.stage_controls
@@ -1314,15 +1324,18 @@ def _binding_sources(
 def _validate_callback_control(
     source: modulation.Source, binding: ControlBinding, routes: list[modulation.Route]
 ) -> None:
-    if binding.callback is None:
+    if (callback := binding.callback) is None:
         return
-    if source.scope != 'part' or any(
+    if callback.key_pressure_group is not None:
+        if source.scope != 'trigger':
+            raise ValueError('Callback key pressure requires a trigger-scoped source')
+    elif source.scope != 'part' or any(
         route_depth_name(r.target) is None for r in routes if r.source == source.name
     ):
         raise ValueError('Callback controls require part-scoped sampler route depth')
-    if any(not source.minimum <= p <= source.maximum for p in binding.callback.points):
+    if any(not source.minimum <= p <= source.maximum for p in callback.points):
         raise ValueError('Callback control points exceed the source domain')
-    if (initial := binding.callback.initial) is not None and not (
+    if (initial := callback.initial) is not None and not (
         source.minimum <= initial <= source.maximum
     ):
         raise ValueError('Callback control initial value exceeds the source domain')

@@ -132,6 +132,24 @@ replay. For MIDI, the binding determines the ascending controller order
 for summing depths. Elapsed stage time accumulates in binary32 before
 each emitted sample. Release begins from the last emitted level.
 
+### Sampler callback key pressure
+
+A trigger-scoped control binding may use `callback.key_pressure_group` on
+ordinary note-on sampler slots. Its control must be the instrument's
+`key_pressure_control`. Bindings with the same group, points, step, initial
+value, and smoothing share the callback signal within a part, including
+across slots.
+
+For each group, the first requesting voice in render order supplies its
+key for the whole callback. A voice can request the source through its
+release. Read the last queued pressure for that key within the callback,
+or its carried value. When no voice requests the source, use zero raw
+pressure. Map through the evenly spaced points, truncate to a multiple of
+the step if positive, then apply the existing callback smoother. The
+shared smoother retains its state across changes of requesting voice and
+through snapshot restore. Omission of the group keeps the existing
+part-scoped interpolated callback response.
+
 `Envelope` and `LFO` inherit clock, scope, and position policy from `EnveLFO`.
 Their generator-specific fields are flat, without a `body` wrapper. Patch and
 Stage children inherit clock and scope; child overrides are rejected and inherited

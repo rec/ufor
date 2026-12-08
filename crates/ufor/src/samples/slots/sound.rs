@@ -42,6 +42,7 @@ pub(super) fn validate_layers(
     effective: &SoundSettings,
     slot: &Slot,
     pan_law: PanLaw,
+    key_pressure_control: Option<&Identifier>,
 ) -> Result<(), Error> {
     let amplitude = if effective.envelope().is_some() {
         effective
@@ -88,6 +89,17 @@ pub(super) fn validate_layers(
     for settings in [common, effective] {
         let mapping = slot.mapping.note_range();
         for binding in settings.bindings() {
+            if let Binding::Control(binding) = binding
+                && binding
+                    .callback()
+                    .is_some_and(|callback| callback.key_pressure_group().is_some())
+                && (Some(binding.control()) != key_pressure_control
+                    || slot.trigger != Trigger::Start)
+            {
+                return Err(invalid(
+                    "callback key pressure requires the key pressure control and a note-on sampler slot",
+                ));
+            }
             if let Binding::Event(binding) = binding {
                 if binding.kind() != EventKind::Key {
                     continue;
