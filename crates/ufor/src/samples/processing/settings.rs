@@ -4,7 +4,8 @@ use super::{Binding, EnvelfoEventConnection, invalid};
 use crate::control::{Polarity, Scope};
 use crate::envelfo::wire::{Ordered, RootWire};
 use crate::envelfo::{
-    self, Body, Clock, EnvelopeSegment, Generator, PositionDriver, PreparationLimits, Rate,
+    self, Body, Clock, EnvelopeSegment, EnvelopeStageControls, Generator, PositionDriver,
+    PreparationLimits, Rate,
 };
 use crate::error::Error;
 use crate::identifier::Identifier;
@@ -451,7 +452,7 @@ pub struct SoundSettings {
     #[serde(skip)]
     records: usize,
     #[serde(skip)]
-    signed_sampler_amplitude: bool,
+    sampler: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -540,7 +541,7 @@ impl SoundValidation {
 
 impl SoundSettings {
     fn uses_signed_amplitude(&self, target: &Target) -> bool {
-        self.signed_sampler_amplitude
+        self.sampler
             && target.name().as_str() == "processing"
             && target.parameter().as_str() == "amplitude"
     }
@@ -557,12 +558,35 @@ impl SoundSettings {
     pub fn envelope(&self) -> Option<&Generator> {
         self.envelope.as_ref()
     }
-    pub fn amplitude_stage_controls(&self) -> &[crate::envelfo::EnvelopeStageControls] {
+    pub fn amplitude_stage_controls(&self) -> &[EnvelopeStageControls] {
         match self.envelope().map(Generator::body) {
             Some(Body::Envelope(value)) => value.stage_controls(),
             _ => &[],
         }
     }
+
+    pub(crate) fn modulation_stage_controls(&self) -> impl Iterator<Item = &EnvelopeStageControls> {
+        self.envelfos()
+            .iter()
+            .flat_map(|(_, generator)| match generator.body() {
+                Body::Envelope(value) => value.stage_controls(),
+                _ => &[],
+            })
+    }
+
+    fn stage_control_names(&self) -> impl Iterator<Item = &Identifier> {
+        self.amplitude_stage_controls()
+            .iter()
+            .chain(self.modulation_stage_controls())
+            .flat_map(|stage| {
+                stage
+                    .duration_depths
+                    .keys()
+                    .chain(stage.target_depths.keys())
+                    .collect::<BTreeSet<_>>()
+            })
+    }
+
     pub fn envelfos(&self) -> &[(Identifier, Generator)] {
         &self.envelfos.0
     }
@@ -758,10 +782,10 @@ impl SoundSettings {
         limits: PreparationLimits,
         engine: impl Fn(&Target) -> Option<ResolvedTarget>,
     ) -> Result<SoundValidation, Error> {
-        if self.envelfos().iter().any(|(_, generator)| {
-            matches!(generator.body(), Body::Envelope(value) if !value.stage_controls().is_empty())
-        }) {
-            return Err(invalid("Stage controls require a sampler amplitude envelope"));
+        if !self.sampler && self.modulation_stage_controls().next().is_some() {
+            return Err(invalid(
+                "Modulation envelope stage controls require a sampler",
+            ));
         }
         if !self.amplitude_stage_controls().is_empty()
             && self
@@ -878,7 +902,7 @@ impl SoundSettings {
         }
         self.validate_route_depths(&control_sources)?;
         generator_checks.unresolved_targets = outstanding;
-        let unresolved_controls = if controls.is_none() {
+        let mut unresolved_controls: Vec<_> = if controls.is_none() {
             self.bindings
                 .iter()
                 .filter_map(|b| match b {
@@ -889,6 +913,26 @@ impl SoundSettings {
         } else {
             Vec::new()
         };
+        if self.sampler {
+            for name in self.stage_control_names() {
+                if let Some(controls) = controls {
+                    let declaration = controls.get(name).ok_or_else(|| {
+                        invalid(&format!(
+                            "Unknown envelope stage control: {}",
+                            name.as_str()
+                        ))
+                    })?;
+                    if declaration.polarity() != Polarity::Unipolar {
+                        return Err(invalid(&format!(
+                            "Envelope stage control must be unipolar: {}",
+                            name.as_str()
+                        )));
+                    }
+                } else {
+                    unresolved_controls.push(name.clone());
+                }
+            }
+        }
         Ok(SoundValidation {
             unresolved_controls,
             generator_checks,
@@ -1039,11 +1083,11 @@ impl SoundSettings {
     pub(crate) fn decode_with_targets<'de, D: Deserializer<'de>>(
         d: D,
         limits: PreparationLimits,
-        signed_sampler_amplitude: bool,
+        sampler: bool,
         engine: impl Fn(&Target) -> Option<ResolvedTarget>,
     ) -> Result<Self, D::Error> {
         SoundWire::deserialize(d)?
-            .prepare(limits, None, signed_sampler_amplitude, engine)
+            .prepare(limits, None, sampler, engine)
             .map_err(serde::de::Error::custom)
     }
 }
@@ -1090,7 +1134,7 @@ impl SoundWire {
         self,
         limits: PreparationLimits,
         controls: Option<&BTreeMap<Identifier, ControlDeclaration>>,
-        signed_sampler_amplitude: bool,
+        sampler: bool,
         engine: impl Fn(&Target) -> Option<ResolvedTarget>,
     ) -> Result<SoundSettings, Error> {
         let data = serde_json::to_value(&self).map_err(|error| invalid(&error.to_string()))?;
@@ -1120,7 +1164,7 @@ impl SoundWire {
             bindings: self.bindings,
             event_connections: self.event_connections,
             records,
-            signed_sampler_amplitude,
+            sampler,
         };
         // The enclosing instrument has already budgeted its shared controls.
         let context_limits =

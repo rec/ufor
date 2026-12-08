@@ -1,7 +1,7 @@
 //! Context shared by sampler instrument, group and effective slot settings.
 
 use super::{Slot, Trigger, invalid};
-use crate::control::{Polarity, Scope};
+use crate::control::Scope;
 use crate::envelfo::PreparationLimits;
 use crate::error::Error;
 use crate::identifier::Identifier;
@@ -22,25 +22,7 @@ pub(super) fn decode(
         serde_json::from_str(&text).map_err(|error| invalid(error.to_string()))?;
     // Python serializes an empty modulation table on every sampler layer.
     wire.omit_empty_modulation();
-    let settings = wire.prepare(limits, Some(controls), true, |_| None)?;
-    for stage in settings.amplitude_stage_controls() {
-        for name in stage
-            .duration_depths
-            .keys()
-            .chain(stage.target_depths.keys())
-        {
-            let declaration = controls.get(name).ok_or_else(|| {
-                invalid(format!("Unknown envelope stage control: {}", name.as_str()))
-            })?;
-            if declaration.polarity() != Polarity::Unipolar {
-                return Err(invalid(format!(
-                    "Envelope stage control must be unipolar: {}",
-                    name.as_str()
-                )));
-            }
-        }
-    }
-    Ok(settings)
+    wire.prepare(limits, Some(controls), true, |_| None)
 }
 
 pub(super) fn validate_common(settings: &SoundSettings) -> Result<(), Error> {
@@ -69,6 +51,15 @@ pub(super) fn validate_layers(
     if !amplitude.amplitude_stage_controls().is_empty() && slot.trigger != Trigger::Start {
         return Err(invalid(
             "Stage-controlled amplitude requires a note-on sampler slot",
+        ));
+    }
+    if slot.trigger != Trigger::Start
+        && [common, effective]
+            .iter()
+            .any(|settings| settings.modulation_stage_controls().next().is_some())
+    {
+        return Err(invalid(
+            "Stage-controlled modulation requires a note-on sampler slot",
         ));
     }
     let common_processing = common.processing();

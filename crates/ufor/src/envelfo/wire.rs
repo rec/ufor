@@ -643,7 +643,7 @@ impl Raw {
             } => {
                 if parent.is_some() && !stage_controls.is_empty() {
                     return Err(invalid(
-                        "Stage controls require a sampler amplitude envelope",
+                        "Stage controls require a top-level sampler envelope",
                     ));
                 }
                 let initial = match initial {

@@ -1038,7 +1038,7 @@ def _inherit_child(value: object, clock: object, scope: object) -> object:
         else dict(value)
     )
     if data.get('stage_controls'):
-        raise ValueError('Stage controls require a sampler amplitude envelope')
+        raise ValueError('Stage controls require a top-level sampler envelope')
     return data | {'clock': clock, 'scope': scope}
 
 

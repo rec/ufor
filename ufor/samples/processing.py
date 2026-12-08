@@ -1,7 +1,9 @@
 """Sample processing declarations bound to the shared control and route models."""
 
+from collections.abc import Iterator
 from enum import StrEnum, auto
 from fractions import Fraction
+from itertools import chain
 from math import cos, fsum, isfinite, log, pi, prod, sin, sinh, sqrt
 from typing import Annotated, ClassVar, Literal, Self
 
@@ -759,11 +761,11 @@ class SoundSettings(ModulationSettings):
     processing: Processing = Processing()
     envelope: Envelope | None = None
     _count_sound_records: ClassVar[bool] = True
-    _signed_sampler_amplitude: ClassVar[bool] = False
+    _sampler: ClassVar[bool] = False
 
     def _uses_signed_amplitude(self, target: Target) -> bool:
         return (
-            self._signed_sampler_amplitude
+            self._sampler
             and target.name == 'processing'
             and target.parameter == 'amplitude'
         )
@@ -821,10 +823,8 @@ class SoundSettings(ModulationSettings):
             or self.envelope.polarity != control.Polarity.unipolar
         ):
             raise ValueError('Amplitude envelope must be unipolar and voice scoped')
-        if any(
-            isinstance(v, Envelope) and v.stage_controls for v in self.envelfos.values()
-        ):
-            raise ValueError('Stage controls require a sampler amplitude envelope')
+        if not self._sampler and any(self.modulation_stage_controls()):
+            raise ValueError('Modulation envelope stage controls require a sampler')
         if (
             self.envelope is not None
             and self.envelope.stage_controls
@@ -907,19 +907,33 @@ class SoundSettings(ModulationSettings):
                 _validate_control_source(
                     sources[binding.name], controls[binding.control]
                 )
-        if self.envelope is None or not self.envelope.stage_controls:
-            return
-        if not allow_stage_controls:
-            raise ValueError('Stage controls require a sampler amplitude envelope')
-        for stage in self.envelope.stage_controls:
-            for name in sorted(
-                stage.duration_depths.keys() | stage.target_depths.keys()
-            ):
-                declaration = controls.get(name)
-                if declaration is None:
-                    raise ValueError(f'Unknown envelope stage control: {name}')
-                if declaration.polarity != control.Polarity.unipolar:
-                    raise ValueError(f'Envelope stage control must be unipolar: {name}')
+        for name in self._stage_control_names():
+            if not allow_stage_controls:
+                raise ValueError('Envelope stage controls require a sampler')
+            self._validate_stage_control(name, controls)
+
+    def modulation_stage_controls(self) -> Iterator[envelfo.EnvelopeStageControls]:
+        for generator in self.envelfos.values():
+            if isinstance(generator, Envelope):
+                yield from generator.stage_controls
+
+    def _stage_control_names(self) -> Iterator[str]:
+        stages = chain(
+            self.envelope.stage_controls if self.envelope is not None else (),
+            self.modulation_stage_controls(),
+        )
+        for stage in stages:
+            yield from sorted(stage.duration_depths.keys() | stage.target_depths.keys())
+
+    @staticmethod
+    def _validate_stage_control(
+        name: str, controls: dict[str, ControlDeclaration]
+    ) -> None:
+        declaration = controls.get(name)
+        if declaration is None:
+            raise ValueError(f'Unknown envelope stage control: {name}')
+        if declaration.polarity != control.Polarity.unipolar:
+            raise ValueError(f'Envelope stage control must be unipolar: {name}')
 
     def resolve_target(
         self, target: Target
@@ -971,6 +985,12 @@ class SoundSettings(ModulationSettings):
             settings.envelfos,
             settings.event_connections,
         )
+        stage_controls = (
+            list(settings._stage_control_names()) if settings._sampler else []
+        )
+        if controls is not None:
+            for name in stage_controls:
+                settings._validate_stage_control(name, controls)
         return SoundValidation(
             unresolved_bindings=checks.unresolved_bindings,
             unresolved_connections=checks.unresolved_connections,
@@ -981,18 +1001,19 @@ class SoundSettings(ModulationSettings):
                     settings.resolve_target(p.target), UnresolvedGeneratorTarget
                 )
             ],
-            unresolved_controls=[
-                b.control
-                for b in settings.bindings
-                if controls is None and isinstance(b, ControlBinding)
-            ],
+            unresolved_controls=(
+                [b.control for b in settings.bindings if isinstance(b, ControlBinding)]
+                + stage_controls
+                if controls is None
+                else []
+            ),
         )
 
 
 class SamplerSoundSettings(SoundSettings):
     """Sound settings as resolved for sampler voice processing."""
 
-    _signed_sampler_amplitude: ClassVar[bool] = True
+    _sampler: ClassVar[bool] = True
 
     @model_validator(mode='before')
     @classmethod

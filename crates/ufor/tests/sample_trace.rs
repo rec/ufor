@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use ufor::codec::{self, Format};
 use ufor::control::tempo::TempoMap;
 use ufor::envelfo::PreparationLimits;
 use ufor::events::PerformanceEvent;
@@ -237,6 +238,63 @@ fn sampler_amplitude_stage_controls_require_declared_unipolar_sources() {
         error
             .to_string()
             .contains("Stage-controlled amplitude requires a note-on"),
+        "{error}"
+    );
+}
+
+#[test]
+fn sampler_modulation_stage_controls_require_a_note_on_and_part_controls() {
+    let text = include_str!("../../../conformance/sample-modulation-stage-controls.json");
+    let limits = PreparationLimits::default();
+    let prepared = PreparedSlots::from_json(text, limits).unwrap();
+    let layer = prepared.settings().values().next().unwrap();
+    let settings = serde_json::to_string(&layer.settings).unwrap();
+    let sound = codec::parse_sampler_sound_settings(&settings, Format::Json, limits).unwrap();
+    let unresolved = sound.validate_context(None, limits).unwrap();
+    assert_eq!(
+        unresolved
+            .unresolved_controls
+            .iter()
+            .map(|name| name.as_str())
+            .collect::<Vec<_>>(),
+        ["accent", "shorten", "tail"],
+    );
+    sound
+        .validate_context(Some(prepared.controls()), limits)
+        .unwrap()
+        .require_complete()
+        .unwrap();
+    assert!(codec::parse_sound_settings(&settings, Format::Json, limits).is_err());
+    let mut definition: Value = serde_json::from_str(text).unwrap();
+    definition["settings"]["controls"]
+        .as_object_mut()
+        .unwrap()
+        .remove("shorten");
+    let error = PreparedSlots::from_json(&definition.to_string(), limits).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Unknown envelope stage control: shorten"),
+        "{error}"
+    );
+
+    definition["settings"]["controls"]["shorten"] = json!({"polarity": "bipolar"});
+    let error = PreparedSlots::from_json(&definition.to_string(), limits).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Envelope stage control must be unipolar: shorten"),
+        "{error}"
+    );
+
+    definition["settings"]["controls"]["shorten"] = json!({});
+    definition["slots"][0]["trigger"] = json!("release");
+    definition["slots"][0]["playback"] = json!({"mode": "one_shot"});
+    let error = PreparedSlots::from_json(&definition.to_string(), limits).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Stage-controlled modulation requires a note-on"),
         "{error}"
     );
 }

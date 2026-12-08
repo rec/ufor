@@ -33,7 +33,7 @@ class Operator(Model):
         if e.polarity != control.Polarity.unipolar:
             raise ValueError('FM operator amplitude envelopes must be unipolar')
         if e.stage_controls:
-            raise ValueError('Stage controls require a sampler amplitude envelope')
+            raise ValueError('Envelope stage controls require a sampler')
         return self
 
 
