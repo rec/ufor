@@ -5,6 +5,87 @@ use ufor::events::PerformanceEvent;
 use ufor::samples::{slots::PreparedSlots, trace};
 
 #[test]
+fn sampler_trace_resumes_pending_grid_starts_without_replaying_events() {
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/sample-onset-grid.json")).unwrap();
+    let limits = PreparationLimits::default();
+    let text = case["instrument"].to_string();
+    let slots = PreparedSlots::from_json(&text, limits).unwrap();
+    let other_slots = PreparedSlots::from_json(&text, limits).unwrap();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let clock = TempoMap::decode(case["tempo_map"].clone(), limits).unwrap();
+    let rate = case["sample_rate"].as_i64().unwrap();
+    let expected = trace::prepare_with_clock(&slots, &events, 0, &clock, rate).unwrap();
+    let mut trace = trace::TraceSession::new(&slots, 0, 0, Some((&clock, rate))).unwrap();
+    let mut actual = trace.advance(12, &events[..4]).unwrap();
+    assert!(actual.iter().all(|action| action.tick < 12));
+
+    let mut wrong = trace::TraceSession::new(&other_slots, 0, 0, Some((&clock, rate))).unwrap();
+    assert!(wrong.restore(trace.checkpoint()).is_err());
+    let mut wrong_clock = trace::TraceSession::new(&slots, 0, 0, Some((&clock, rate + 1))).unwrap();
+    assert!(wrong_clock.restore(trace.checkpoint()).is_err());
+    let mut resumed = trace::TraceSession::new(&slots, 0, 0, Some((&clock, rate))).unwrap();
+    resumed.restore(trace.checkpoint()).unwrap();
+    assert_eq!(resumed.next_frame(), 12);
+    assert!(resumed.advance(13, &events[3..5]).is_err());
+    assert_eq!(resumed.next_frame(), 12);
+    let invalid = serde_json::from_value(json!({
+        "kind": "control_change", "tick": 12, "ordinal": 1, "scope": "part",
+        "part": "main", "control": "undeclared", "value": 0
+    }))
+    .unwrap();
+    assert!(resumed.advance(13, &[events[4].clone(), invalid]).is_err());
+    assert_eq!(resumed.next_frame(), 12);
+
+    actual.extend(resumed.advance(13, &events[4..5]).unwrap());
+    actual.extend(resumed.advance(30, &events[5..9]).unwrap());
+    actual.extend(resumed.advance(51, &events[9..15]).unwrap());
+    actual.extend(resumed.advance(52, &[]).unwrap());
+    actual.extend(resumed.advance(66, &events[15..]).unwrap());
+    assert_eq!(json!(actual), json!(expected.actions));
+}
+
+#[test]
+fn sampler_trace_checkpoint_restores_cycle_random_and_shuffle_choices() {
+    let events: Vec<PerformanceEvent> = (0..12)
+        .map(|tick| {
+            let event = if tick % 2 == 0 {
+                json!({"kind": "trigger", "tick": tick, "ordinal": 0, "part": "main",
+                       "trigger_id": "repeat", "key": 60})
+            } else {
+                json!({"kind": "release", "tick": tick, "ordinal": 0, "part": "main",
+                       "trigger_id": "repeat"})
+            };
+            serde_json::from_value(event).unwrap()
+        })
+        .collect();
+    for mode in ["cycle", "random", "shuffle"] {
+        let mut instrument = json!({
+            "slices": [{"name": "sample", "asset": "sample", "end_frame": 512}],
+            "settings": {"selections": [{"name": "takes", "mode": mode}]},
+            "slots": []
+        });
+        for name in ["first", "second", "third"] {
+            instrument["slots"].as_array_mut().unwrap().push(json!({
+                "name": name, "slice": "sample", "selection": "takes",
+                "channels": [{"input": "mono", "output": "mono", "gain": 1}],
+                "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false}
+            }));
+        }
+        let slots = PreparedSlots::from_json(&instrument.to_string(), PreparationLimits::default())
+            .unwrap();
+        let expected = trace::prepare(&slots, &events, 73).unwrap();
+        let mut original = trace::TraceSession::new(&slots, 73, 0, None).unwrap();
+        let mut actual = original.advance(3, &events[..3]).unwrap();
+        let mut resumed = trace::TraceSession::new(&slots, 73, 0, None).unwrap();
+        resumed.restore(original.checkpoint()).unwrap();
+        actual.extend(resumed.advance(8, &events[3..8]).unwrap());
+        actual.extend(resumed.advance(12, &events[8..]).unwrap());
+        assert_eq!(json!(actual), json!(expected.actions), "{mode}");
+    }
+}
+
+#[test]
 fn sampler_onset_grids_defer_only_selected_voices() {
     let case: Value =
         serde_json::from_str(include_str!("../../../conformance/sample-onset-grid.json")).unwrap();

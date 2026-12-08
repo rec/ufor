@@ -583,6 +583,12 @@ the host.
 that the trace writes. Its selection state can resume take choices. The
 observational snapshot omits the next voice ID, sustain state, and latest
 key velocities needed to continue the whole trace.
+`samples::trace::TraceSession` processes consecutive half-open frame windows.
+It applies authored events before dispatching queued starts at the same tick,
+and an empty input window can advance time and dispatch previously queued
+starts. A rejected window leaves the session at its previous position.
+Its in-memory checkpoint retains the full trace continuation and can be
+restored against the same prepared sampler, seed, and fixed clock.
 
 `SampleInstrumentScore::prepare_slot_mixes` resolves static channel gains
 from the declared asset and output layouts, instrument pan law, and inherited

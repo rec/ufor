@@ -8,7 +8,9 @@ use super::slots::PreparedSlots;
 use super::source::{GeneratedSource, PreparedSource};
 use super::variation::{DrawEvent, ResolvedVariation};
 use super::window::SourceWindow;
-use crate::control::schedule::{EventCoordinate, quantized_tick, schedule_coordinates};
+use crate::control::schedule::{
+    EventCoordinate, ScheduledEvent, quantized_tick, schedule_coordinates,
+};
 use crate::control::tempo::TempoMap;
 use crate::error::Error;
 use crate::events::{
@@ -68,7 +70,7 @@ impl From<SampleSnapshotDefinition> for SampleSnapshot {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct TraceAction<'a> {
     pub tick: i64,
     pub ordinal: u64,
@@ -76,7 +78,7 @@ pub struct TraceAction<'a> {
     pub action: Action<'a>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Action<'a> {
     TriggerContext {
@@ -150,7 +152,7 @@ pub enum Action<'a> {
     },
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(untagged)]
 pub enum VoiceSource<'a> {
     File {
@@ -194,70 +196,9 @@ fn prepare_impl<'a>(
     seed: u64,
     clock: Option<(&TempoMap, i64)>,
 ) -> Result<SampleTrace<'a>, Error> {
-    let selection = SelectionState::new(slots, seed)?;
-    let coordinates: Vec<_> = events
-        .iter()
-        .map(|event| EventCoordinate {
-            tick: event.tick,
-            ordinal: event.ordinal,
-            quantize_beats: None,
-        })
-        .collect();
-    let ordered = schedule_coordinates(&coordinates, None)?;
-    let has_grid = slots
-        .trace_slots
-        .values()
-        .any(|slot| slot.onset_grid.is_some());
-    if has_grid && clock.is_none() {
-        return Err(Error::Invalid(
-            "Sampler onset grids require a host tempo map and sample rate".into(),
-        ));
-    }
-    let mut state = State {
-        slots,
-        seed,
-        selection,
-        actions: Vec::new(),
-        voices: Vec::new(),
-        triggers: Vec::new(),
-        latest_key_velocities: BTreeMap::new(),
-        sustain: BTreeMap::new(),
-        next_voice: 0,
-        clock: clock.filter(|_| has_grid),
-        pending: BTreeMap::new(),
-        occupied: if has_grid {
-            ordered
-                .iter()
-                .map(|event| (event.tick, event.ordinal))
-                .collect()
-        } else {
-            BTreeMap::new()
-        },
-        pool_by_template: slots
-            .trace_slots
-            .iter()
-            .map(|(name, slot)| (name.clone(), slot.voice_pool.clone()))
-            .collect(),
-        requires_admission: slots.voice_policy.is_some()
-            || !slots.voice_pools.is_empty()
-            || !slots.note_voice_pools.is_empty()
-            || slots
-                .trace_slots
-                .values()
-                .any(|slot| !slot.chokes.is_empty()),
-    };
-    for coordinate in &ordered {
-        let event = &events[coordinate.index];
-        state.flush_pending(Some(event.tick))?;
-        event.payload.validate_controls(slots.controls())?;
-        if matches!(event.payload.action(), events::Action::LfoChange { name, .. } if slots.is_modulated_lfo(name))
-        {
-            return Err(Error::Invalid(
-                "LFO commands cannot address a rate- or depth-modulated LFO".into(),
-            ));
-        }
-        state.apply(event)?;
-    }
+    let ordered = order_events(events)?;
+    let mut state = State::new(slots, seed, clock)?;
+    state.apply_events(events, &ordered)?;
     state.flush_pending(None)?;
     let position = ordered
         .last()
@@ -280,6 +221,196 @@ fn prepare_impl<'a>(
     })
 }
 
+/// Prepare consecutive half-open frame windows with one set of musical state.
+pub struct TraceSession<'a, 'clock> {
+    state: State<'a, 'clock>,
+    next_frame: i64,
+    clock: Option<(&'clock TempoMap, i64)>,
+}
+
+/// An in-memory checkpoint tied to the prepared sampler and fixed clock.
+/// Unlike `SampleSnapshot`, it retains starts queued beyond the window.
+pub struct TraceCheckpoint<'a, 'clock> {
+    slots: &'a PreparedSlots,
+    clock: Option<(&'clock TempoMap, i64)>,
+    next_frame: i64,
+    selection: SelectionSnapshot,
+    next_voice: u64,
+    voices: Vec<ActiveVoice>,
+    triggers: Vec<ActiveTrigger>,
+    latest_key_velocities: BTreeMap<Identifier, BTreeMap<i64, f64>>,
+    sustain: BTreeMap<Identifier, bool>,
+    pending: BTreeMap<(i64, i64, u64), PendingOnset>,
+}
+
+impl<'a, 'clock> TraceSession<'a, 'clock> {
+    pub fn new(
+        slots: &'a PreparedSlots,
+        seed: u64,
+        start_frame: i64,
+        clock: Option<(&'clock TempoMap, i64)>,
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            state: State::new(slots, seed, clock)?,
+            next_frame: start_frame,
+            clock,
+        })
+    }
+
+    pub fn next_frame(&self) -> i64 {
+        self.next_frame
+    }
+
+    /// Process `[next_frame, end_frame)` and return only actions in that window.
+    /// A failed window leaves the session at its previous position.
+    pub fn advance(
+        &mut self,
+        end_frame: i64,
+        events: &[PerformanceEvent],
+    ) -> Result<Vec<TraceAction<'a>>, Error> {
+        if end_frame < self.next_frame
+            || events
+                .iter()
+                .any(|event| !(self.next_frame..end_frame).contains(&event.tick))
+        {
+            return Err(Error::Invalid(
+                "Sampler events must be inside the next frame window".into(),
+            ));
+        }
+        let ordered = order_events(events)?;
+        let mut next = self.state.clone();
+        next.apply_events(events, &ordered)?;
+        next.flush_pending(Some(end_frame))?;
+        next.occupied.clear();
+        let actions = std::mem::take(&mut next.actions);
+        self.state = next;
+        self.next_frame = end_frame;
+        Ok(actions)
+    }
+
+    pub fn checkpoint(&self) -> TraceCheckpoint<'a, 'clock> {
+        TraceCheckpoint {
+            slots: self.state.slots,
+            clock: self.clock,
+            next_frame: self.next_frame,
+            selection: self.state.selection.snapshot(),
+            next_voice: self.state.next_voice,
+            voices: self.state.voices.clone(),
+            triggers: self.state.triggers.clone(),
+            latest_key_velocities: self.state.latest_key_velocities.clone(),
+            sustain: self.state.sustain.clone(),
+            pending: self.state.pending.clone(),
+        }
+    }
+
+    /// Restore a checkpoint against the same prepared sampler and clock.
+    pub fn restore(&mut self, checkpoint: TraceCheckpoint<'a, 'clock>) -> Result<(), Error> {
+        if !std::ptr::eq(self.state.slots, checkpoint.slots)
+            || self.clock != checkpoint.clock
+            || self.state.seed != checkpoint.selection.seed
+        {
+            return Err(Error::Invalid(
+                "Sampler checkpoint does not match the trace preparation".into(),
+            ));
+        }
+        let selection = SelectionState::from_snapshot(self.state.slots, checkpoint.selection)?;
+        self.state.selection = selection;
+        self.state.next_voice = checkpoint.next_voice;
+        self.state.voices = checkpoint.voices;
+        self.state.triggers = checkpoint.triggers;
+        self.state.latest_key_velocities = checkpoint.latest_key_velocities;
+        self.state.sustain = checkpoint.sustain;
+        self.state.pending = checkpoint.pending;
+        self.next_frame = checkpoint.next_frame;
+        Ok(())
+    }
+}
+
+fn order_events(events: &[PerformanceEvent]) -> Result<Vec<ScheduledEvent>, Error> {
+    let coordinates: Vec<_> = events
+        .iter()
+        .map(|event| EventCoordinate {
+            tick: event.tick,
+            ordinal: event.ordinal,
+            quantize_beats: None,
+        })
+        .collect();
+    schedule_coordinates(&coordinates, None)
+}
+
+impl<'a, 'clock> State<'a, 'clock> {
+    fn new(
+        slots: &'a PreparedSlots,
+        seed: u64,
+        clock: Option<(&'clock TempoMap, i64)>,
+    ) -> Result<Self, Error> {
+        if clock.is_some_and(|(_, rate)| rate <= 0) {
+            return Err(Error::Invalid("sample rate must be positive".into()));
+        }
+        let selection = SelectionState::new(slots, seed)?;
+        let has_grid = slots
+            .trace_slots
+            .values()
+            .any(|slot| slot.onset_grid.is_some());
+        if has_grid && clock.is_none() {
+            return Err(Error::Invalid(
+                "Sampler onset grids require a host tempo map and sample rate".into(),
+            ));
+        }
+        Ok(Self {
+            slots,
+            seed,
+            selection,
+            actions: Vec::new(),
+            voices: Vec::new(),
+            triggers: Vec::new(),
+            latest_key_velocities: BTreeMap::new(),
+            sustain: BTreeMap::new(),
+            next_voice: 0,
+            clock: clock.filter(|_| has_grid),
+            pending: BTreeMap::new(),
+            occupied: BTreeMap::new(),
+            pool_by_template: slots
+                .trace_slots
+                .iter()
+                .map(|(name, slot)| (name.clone(), slot.voice_pool.clone()))
+                .collect(),
+            requires_admission: slots.voice_policy.is_some()
+                || !slots.voice_pools.is_empty()
+                || !slots.note_voice_pools.is_empty()
+                || slots
+                    .trace_slots
+                    .values()
+                    .any(|slot| !slot.chokes.is_empty()),
+        })
+    }
+
+    fn apply_events(
+        &mut self,
+        events: &[PerformanceEvent],
+        ordered: &[ScheduledEvent],
+    ) -> Result<(), Error> {
+        if self.clock.is_some() {
+            self.occupied
+                .extend(ordered.iter().map(|event| (event.tick, event.ordinal)));
+        }
+        for coordinate in ordered {
+            let event = &events[coordinate.index];
+            self.flush_pending(Some(event.tick))?;
+            event.payload.validate_controls(self.slots.controls())?;
+            if matches!(event.payload.action(), events::Action::LfoChange { name, .. } if self.slots.is_modulated_lfo(name))
+            {
+                return Err(Error::Invalid(
+                    "LFO commands cannot address a rate- or depth-modulated LFO".into(),
+                ));
+            }
+            self.apply(event)?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
 struct State<'a, 'clock> {
     slots: &'a PreparedSlots,
     seed: u64,
@@ -297,6 +428,7 @@ struct State<'a, 'clock> {
     requires_admission: bool,
 }
 
+#[derive(Clone)]
 struct PendingOnset {
     event: PerformanceEvent,
     slots: Vec<Identifier>,

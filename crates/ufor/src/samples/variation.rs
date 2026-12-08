@@ -50,7 +50,7 @@ pub struct Variation {
     pub gain_db: f64,
 }
 
-#[derive(Debug, Default, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ResolvedVariation {
     #[serde(deserialize_with = "nonnegative_seconds")]
