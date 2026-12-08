@@ -118,6 +118,20 @@ stage it leaves and starts from the last emitted level, or the initial level
 if no frame has been emitted. The release stage reads controls at entry.
 Render blocks and snapshot restore preserve the voice-relative refresh grid.
 
+`stage_control_timing = "callback"` selects host callback timing. The
+default is `"portable"`. Callback timing requires a zero initial level and
+linear or 128-knot stage shapes. Stage entrance samples the callback's
+offset zero. When `dynamic_stage_controls = true`, refresh occurs every
+16 frames from each callback start, including while the first stage waits
+to emit. A refresh observes the first input event at or after its offset
+in the callback, or the final event if there is no later one. At offset
+zero, the carried value is available unless an event replaces it there.
+Same-offset events keep their final submitted value. Hosts supply the
+complete callback event list before rendering and retain it across snapshot
+replay. For MIDI, the binding determines the ascending controller order
+for summing depths. Elapsed stage time accumulates in binary32 before
+each emitted sample. Release begins from the last emitted level.
+
 `Envelope` and `LFO` inherit clock, scope, and position policy from `EnveLFO`.
 Their generator-specific fields are flat, without a `body` wrapper. Patch and
 Stage children inherit clock and scope; child overrides are rejected and inherited

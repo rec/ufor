@@ -6247,6 +6247,15 @@
           "default": false,
           "title": "Dynamic Stage Controls",
           "type": "boolean"
+        },
+        "stage_control_timing": {
+          "default": "portable",
+          "enum": [
+            "portable",
+            "callback"
+          ],
+          "title": "Stage Control Timing",
+          "type": "string"
         }
       },
       "required": [

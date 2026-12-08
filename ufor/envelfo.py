@@ -386,6 +386,9 @@ class Envelope(EnveLFO):
     dynamic_stage_controls: bool = Field(
         default=False, strict=True, exclude_if=lambda v: not v
     )
+    stage_control_timing: Literal['portable', 'callback'] = Field(
+        default='portable', exclude_if=lambda v: v == 'portable'
+    )
 
     @model_validator(mode='after')
     def levels_match_polarity(self) -> Self:
@@ -449,6 +452,10 @@ class Envelope(EnveLFO):
         if not self.stage_controls:
             if self.dynamic_stage_controls:
                 raise ValueError('Dynamic stage controls require stage control depths')
+            if self.stage_control_timing == 'callback':
+                raise ValueError(
+                    'Callback envelope timing requires stage control depths'
+                )
             return self
         if (
             self.scope != control.Scope.voice
@@ -470,6 +477,21 @@ class Envelope(EnveLFO):
             raise ValueError(
                 'Stage controls require a finite, held, unipolar voice '
                 'envelope on the seconds clock with explicit release'
+            )
+        if self.stage_control_timing == 'callback' and (
+            self.initial != 0
+            or any(
+                isinstance(s, Segment)
+                and (
+                    s.curve != 0
+                    or (s.progress_table is not None and len(s.progress_table) != 128)
+                )
+                for s in [*self.segments, *self.release]
+            )
+        ):
+            raise ValueError(
+                'Callback envelope timing requires a zero initial level and '
+                'linear or 128-knot segments'
             )
         unique(
             ((s.phase, s.segment_index) for s in self.stage_controls), 'stage controls'
