@@ -1,9 +1,9 @@
 # Rust EnveLFO contract inventory
 
-This inventory accompanies [the implementation plan](../plan/rust-envelfo.md).
-It records the implemented generator, score and partial binding contract.
-Enge and enveLFO are unchanged. No generator runtime is
-implemented here. See [the native/Python API guide](rust-envelfo.md).
+This inventory records the portable generator, score and partial binding
+contract. enveLFO owns stateful generator execution. Enge uses the validated
+definitions when it prepares audio playback.
+[Native and Python API guide](rust-envelfo.md)
 
 ## Current implementation and evidence
 

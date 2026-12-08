@@ -1,10 +1,9 @@
 # Tuning contract inventory
 
-The implemented portable contract for [the Rust tuning port](rust-tuning.md).
+The portable tuning contract for [Python and Rust](rust.md#tuning).
 Python and Rust consume `conformance/tuning.json` and `conformance/pitch.json`.
 The Python runner is `test/test_tuning_conformance.py`; Rust integration tests
-live in `crates/ufor/tests`. No tuning expected failures remain. Hosted minimum
-compiler and three-platform verification remain in the port plan.
+live in `crates/ufor/tests`. The [Rust guide](rust.md) records platform verification.
 
 ## Evidence and fixture format
 
@@ -120,12 +119,7 @@ inverse/squared frequency, unit-bearing exponents and multiple unit factors are
 rejected. Unitless frequency text retains its spelling. Broader Pint facilities
 remain Python authoring conveniences and normalize to canonical portable values.
 
-The Python parser also serves Scala import/export, so those paths now reject
-out-of-range exact pitch ratios. Scale naming/intervals, oscillator phase/duty/gain
-and general synth cents helpers keep their separate arithmetic, as approved.
-Scale.frequency propagates errors from the supplied tuning. These adjacent
-Python features are not part of the native Rust coverage claim. Enge is untouched.
-
-## Additional work beyond the prompt
-
-None.
+The portable pitch parser also serves Scala import and export, which reject
+out-of-range exact pitch ratios. Scale naming and intervals, oscillator phase,
+duty and gain, and general synth cents helpers use their own arithmetic.
+`Scale.frequency` propagates errors from the supplied tuning.

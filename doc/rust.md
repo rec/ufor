@@ -704,6 +704,8 @@ are supported. A rounded result outside the signed 64-bit domain returns an
 error. The
 [shared vectors](../conformance/physical-time.json) include conversions
 whose exact intermediate products exceed 128 bits.
+Rust `time::convert_tick_exact` rejects fractional target ticks. Enge uses it
+to place resolved arrangement events on the output frame clock.
 
 `time::duration_frames` converts nonnegative seconds at a positive integer
 sample rate to a checked rational frame duration. Enge uses it to prepare
@@ -841,6 +843,10 @@ of an approximate value. Ties favor the smaller denominator, then the lower
 value when the denominators also tie. Numeric display uses Rust's formatting
 and is not a canonical cross-language serialization of approximate values.
 
+## Tuning
+
+The [tuning contract](rust-tuning-contract.md) describes the shared defaults,
+numeric behavior, and conformance fixtures.
 Validated constructors and Serde deserialization reject the same invalid
 definitions. Source fields and evaluated tables are private and immutable;
 construct a new value to edit a definition. Methods return typed `Error` values
@@ -896,6 +902,8 @@ Python installation remains independent of Rust. The core uses Serde,
 sample draws,
 without Python or host-library dependencies.
 
+## Verification
+
 Run the native checks from the repository root:
 
 ```sh
@@ -905,8 +913,14 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 ```
 
 The release workflow runs these checks on Linux, Windows, and macOS with the
-minimum compiler and current stable Rust. A local macOS result does not establish
-that those hosted jobs have passed.
+minimum compiler and current stable Rust. The manual qualification runs the
+full Rust workspace tests, formatting and strict Clippy with stable Rust, and
+tests the installed Python package on each platform.
+
+The [hosted port qualification at `1efead7`](https://github.com/rec/ufor/actions/runs/48076175807)
+passed those checks on Ubuntu 24.04, macOS 15, and Windows Server 2025.
+Enge tracks its use of Rust uFor and its audio and callback verification
+in the [consumer integration record](https://github.com/rec/enge/blob/main/doc/rust-ufor-integration.md).
 
 Python and Rust pass the same shared definition, expression, preparation, unit
 and document cases. The [score interchange fixtures](../conformance/score-interchange.json)
@@ -917,5 +931,4 @@ Python uses `model_validate` or `model_validate_json` with
 `context={'portable': True}` for strict portable input; the score codec applies
 that context automatically. Ordinary Python construction retains authoring
 coercions and broader Pint syntax. Both languages enforce checked pitch
-arithmetic and preparation limits during evaluation. No tuning expected failures
-remain. Hosted platform qualification is still tracked in [the plan](../plan/rust-tuning.md).
+arithmetic and preparation limits during evaluation.
