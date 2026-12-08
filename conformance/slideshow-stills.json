@@ -62,6 +62,39 @@
       "observations": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"}
       ]
+    },
+    {
+      "name": "a late wake reaches the manual item at the automatic deadline",
+      "through": 30,
+      "commands": [],
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
+        {"tick": 4, "ordinal": 1, "action": "advance", "item": "middle"},
+        {"tick": 4, "ordinal": 2, "action": "enter", "item": "middle"}
+      ]
+    },
+    {
+      "name": "Hold suppresses the automatic deadline while the item is held",
+      "through": 20,
+      "commands": [{"tick": 2, "action": "hold"}],
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
+        {"tick": 2, "ordinal": 1, "action": "hold", "item": "first"}
+      ]
+    },
+    {
+      "name": "Next and Back enter adjacent items and restart the automatic timer",
+      "through": 6,
+      "commands": [{"tick": 1, "action": "next"}, {"tick": 2, "action": "back"}],
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
+        {"tick": 1, "ordinal": 1, "action": "advance", "item": "middle"},
+        {"tick": 1, "ordinal": 2, "action": "enter", "item": "middle"},
+        {"tick": 2, "ordinal": 3, "action": "back", "item": "first"},
+        {"tick": 2, "ordinal": 4, "action": "enter", "item": "first"},
+        {"tick": 6, "ordinal": 5, "action": "advance", "item": "middle"},
+        {"tick": 6, "ordinal": 6, "action": "enter", "item": "middle"}
+      ]
     }
   ]
 }

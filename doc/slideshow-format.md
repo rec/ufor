@@ -42,6 +42,14 @@ tick plus its duration. A manual item stays current when its duration elapses.
 Back on the first item leaves it current. These coordinates use the score's
 native timebase.
 
+Next enters the following item and Back enters the preceding item. A new
+entry starts the destination item's full duration. If the player clock wakes
+after an automatic deadline, the logical advance retains the deadline tick.
+An adjacent move records `advance` or `back` for the destination item,
+followed by `enter` for that item at the same tick with the next ordinal.
+Hold keeps the current item visible and suppresses automatic advance while
+the item is held. The run records `hold` for that item at the command tick.
+
 The player owns image decoding, asset verification, and presentation. A
 logical entry identifies when the item becomes current on the run timeline.
 An observation of when the image actually appeared requires evidence from the
