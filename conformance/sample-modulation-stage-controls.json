@@ -15,12 +15,12 @@
       }
     },
     "modulation": {
-      "sources": [{"name": "contour", "scope": "voice", "minimum": 0, "maximum": 1}],
+      "sources": [{"name": "contour", "scope": "voice", "minimum": -1, "maximum": 1}],
       "parameters": [
-        {"target": {"name": "processing", "parameter": "tuning_cents"}, "scope": "voice", "unit": "cents", "default": 0, "minimum": 0, "maximum": 100}
+        {"target": {"name": "processing", "parameter": "tuning_cents"}, "scope": "voice", "unit": "cents", "default": 0, "minimum": -100, "maximum": 100}
       ],
       "routes": [
-        {"name": "pitch-contour", "source": "contour", "target": {"name": "processing", "parameter": "tuning_cents"}, "operation": "add", "unit": "cents", "points": [{"input": 0, "amount": 0}, {"input": 1, "amount": 100}]}
+        {"name": "pitch-contour", "source": "contour", "target": {"name": "processing", "parameter": "tuning_cents"}, "operation": "add", "unit": "cents", "points": [{"input": -1, "amount": -100}, {"input": 1, "amount": 100}]}
       ]
     },
     "bindings": [{"name": "contour", "kind": "envelfo", "reference": "contour"}]

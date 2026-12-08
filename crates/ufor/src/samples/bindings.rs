@@ -251,7 +251,9 @@ fn generator_source(
         } else {
             -1.0
         };
-        if source.minimum() != low || source.maximum() != 1.0 {
+        let signed_capture = source.minimum() == -1.0
+            && matches!(selected.body(), Body::Envelope(v) if !v.stage_controls().is_empty());
+        if (source.minimum() != low && !signed_capture) || source.maximum() != 1.0 {
             return Err(invalid("generator source domain mismatch"));
         }
     }
