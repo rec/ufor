@@ -431,7 +431,7 @@ pub enum EnvelopePhase {
     Release,
 }
 
-/// Signed additions from normalized part controls, sampled at stage entry.
+/// Signed additions from normalized part controls to stage duration and target.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnvelopeStageControls {
     pub phase: EnvelopePhase,
@@ -455,6 +455,7 @@ pub struct Envelope {
     loop_end: Option<Identifier>,
     repeat_count: Option<i64>,
     stage_controls: Vec<EnvelopeStageControls>,
+    dynamic_stage_controls: bool,
 }
 impl Envelope {
     pub fn initial(&self) -> &Initial {
@@ -495,6 +496,9 @@ impl Envelope {
     }
     pub fn stage_controls(&self) -> &[EnvelopeStageControls] {
         &self.stage_controls
+    }
+    pub fn dynamic_stage_controls(&self) -> bool {
+        self.dynamic_stage_controls
     }
 }
 #[derive(Clone, Debug, PartialEq)]

@@ -6242,6 +6242,11 @@
           },
           "title": "Stage Controls",
           "type": "array"
+        },
+        "dynamic_stage_controls": {
+          "default": false,
+          "title": "Dynamic Stage Controls",
+          "type": "boolean"
         }
       },
       "required": [
@@ -6252,7 +6257,7 @@
     },
     "EnvelopeStageControls": {
       "additionalProperties": false,
-      "description": "Signed additions from normalized part controls, sampled at stage entry.",
+      "description": "Signed additions from normalized part controls to stage duration and target.",
       "properties": {
         "phase": {
           "enum": [

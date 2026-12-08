@@ -237,6 +237,10 @@ fn envelope(v: &Envelope, settings: &Settings) -> Result<(), Error> {
     }
     if !v.stage_controls.is_empty() {
         envelope_stage_controls(v, settings)?;
+    } else if v.dynamic_stage_controls {
+        return Err(invalid(
+            "Dynamic stage controls require stage control depths",
+        ));
     }
     Ok(())
 }
