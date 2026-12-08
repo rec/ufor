@@ -241,6 +241,10 @@ fn envelope(v: &Envelope, settings: &Settings) -> Result<(), Error> {
         return Err(invalid(
             "Dynamic stage controls require stage control depths",
         ));
+    } else if v.stage_control_timing == StageControlTiming::Callback {
+        return Err(invalid(
+            "Callback envelope timing requires stage control depths",
+        ));
     }
     Ok(())
 }
@@ -263,6 +267,17 @@ fn envelope_stage_controls(value: &Envelope, settings: &Settings) -> Result<(), 
     {
         return Err(invalid(
             "Stage controls require a finite, held, unipolar voice envelope on the seconds clock with explicit release",
+        ));
+    }
+    if value.stage_control_timing == StageControlTiming::Callback
+        && (!matches!(value.initial, Initial::Number(v) if v == 0.0)
+            || value.segments.iter().chain(&value.release).any(|part| {
+                matches!(part, EnvelopeSegment::Definite(v)
+                    if v.curve != 0.0 || v.progress_table.as_ref().is_some_and(|p| p.len() != 128))
+            }))
+    {
+        return Err(invalid(
+            "Callback envelope timing requires a zero initial level and linear or 128-knot segments",
         ));
     }
     if !matches!(value.release.last(), Some(EnvelopeSegment::Definite(part)) if part.to.value() == 0.0)

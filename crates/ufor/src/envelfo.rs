@@ -431,6 +431,20 @@ pub enum EnvelopePhase {
     Release,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StageControlTiming {
+    #[default]
+    Portable,
+    Callback,
+}
+
+impl StageControlTiming {
+    fn is_portable(&self) -> bool {
+        *self == Self::Portable
+    }
+}
+
 /// Signed additions from normalized part controls to stage duration and target.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnvelopeStageControls {
@@ -456,6 +470,7 @@ pub struct Envelope {
     repeat_count: Option<i64>,
     stage_controls: Vec<EnvelopeStageControls>,
     dynamic_stage_controls: bool,
+    stage_control_timing: StageControlTiming,
 }
 impl Envelope {
     pub fn initial(&self) -> &Initial {
@@ -499,6 +514,9 @@ impl Envelope {
     }
     pub fn dynamic_stage_controls(&self) -> bool {
         self.dynamic_stage_controls
+    }
+    pub fn stage_control_timing(&self) -> StageControlTiming {
+        self.stage_control_timing
     }
 }
 #[derive(Clone, Debug, PartialEq)]
