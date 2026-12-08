@@ -587,8 +587,11 @@ key velocities needed to continue the whole trace.
 It applies authored events before dispatching queued starts at the same tick,
 and an empty input window can advance time and dispatch previously queued
 starts. A rejected window leaves the session at its previous position.
-Its in-memory checkpoint retains the full trace continuation and can be
-restored against the same prepared sampler, seed, and fixed clock.
+Its versioned JSON checkpoint retains the full trace continuation. Restore
+requires identical sampler JSON bytes, the same seed, and the same fixed
+tempo map and sample rate. The checkpoint decoder applies the shared
+document limits, and restore validates slot, voice, trigger, and onset
+references before replacing session state.
 
 `SampleInstrumentScore::prepare_slot_mixes` resolves static channel gains
 from the declared asset and output layouts, instrument pan law, and inherited
