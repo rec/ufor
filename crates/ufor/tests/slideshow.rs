@@ -3,6 +3,7 @@ use ufor::{
     codec::{Format, parse_score, score_text},
     envelfo::PreparationLimits,
     score::Score,
+    slideshow::playback::{StillCommand, evaluate_still_run},
     slideshow::{Advance, ManualAudioPolicy, RunAction, VisualKind, resolve_selection},
 };
 
@@ -10,7 +11,7 @@ const SHOW: &str = include_str!("../../../conformance/slideshow.json");
 const STILLS: &str = include_str!("../../../conformance/slideshow-stills.json");
 
 #[test]
-fn still_playback_cases_have_portable_run_observations() {
+fn still_playback_matches_shared_run_observations_and_state() {
     let fixture: Value = serde_json::from_str(STILLS).unwrap();
     for case in fixture["cases"].as_array().unwrap() {
         let mut document = fixture["score"].clone();
@@ -27,9 +28,37 @@ fn still_playback_cases_have_portable_run_observations() {
         .unwrap() else {
             panic!("expected a slideshow score");
         };
+        let commands: Vec<StillCommand> = serde_json::from_value(case["commands"].clone()).unwrap();
+        let through = case["through"].as_i64().unwrap();
+        let actual = evaluate_still_run(score.body(), &commands, through).unwrap();
         assert_eq!(
-            json!(score.body().run.as_ref().unwrap()),
-            run,
+            Some(&actual.run),
+            score.body().run.as_ref(),
+            "{}",
+            case["name"]
+        );
+        let mut expected = case["state"].clone();
+        expected["run"] = run;
+        assert_eq!(json!(actual), expected, "{}", case["name"]);
+    }
+}
+
+#[test]
+fn still_playback_rejects_shared_invalid_timing_cases() {
+    let fixture: Value = serde_json::from_str(STILLS).unwrap();
+    let Score::Slideshow(score) = parse_score(
+        &fixture["score"].to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap() else {
+        panic!("expected a slideshow score");
+    };
+    for case in fixture["invalid_cases"].as_array().unwrap() {
+        let commands: Vec<StillCommand> = serde_json::from_value(case["commands"].clone()).unwrap();
+        let through = case["through"].as_i64().unwrap();
+        assert!(
+            evaluate_still_run(score.body(), &commands, through).is_err(),
             "{}",
             case["name"]
         );
@@ -45,6 +74,7 @@ fn shared_slideshow_round_trips_native_timeline_and_operator_observations() {
     };
     let body = show.body();
     assert_eq!(body.items[0].visual_kind, VisualKind::Video);
+    assert!(evaluate_still_run(body, &[], 0).is_err());
     assert_eq!(
         (body.items[0].source_start, body.items[0].source_end),
         (Some(2), Some(12))

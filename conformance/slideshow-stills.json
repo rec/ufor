@@ -33,6 +33,7 @@
       "name": "start enters the first item at tick zero",
       "through": 0,
       "commands": [],
+      "state": {"item": "first", "held": false, "deadline": 4},
       "observations": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"}
       ]
@@ -41,6 +42,7 @@
       "name": "automatic item remains current before its exact deadline",
       "through": 3,
       "commands": [],
+      "state": {"item": "first", "held": false, "deadline": 4},
       "observations": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"}
       ]
@@ -50,6 +52,7 @@
       "default_advance": "manual",
       "through": 20,
       "commands": [],
+      "state": {"item": "first", "held": false, "deadline": null},
       "observations": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"}
       ]
@@ -59,6 +62,7 @@
       "default_advance": "manual",
       "through": 20,
       "commands": [{"tick": 7, "action": "back"}],
+      "state": {"item": "first", "held": false, "deadline": null},
       "observations": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"}
       ]
@@ -67,9 +71,10 @@
       "name": "a late wake reaches the manual item at the automatic deadline",
       "through": 30,
       "commands": [],
+      "state": {"item": "middle", "held": false, "deadline": null},
       "observations": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
-        {"tick": 4, "ordinal": 1, "action": "advance", "item": "middle"},
+        {"tick": 4, "ordinal": 1, "action": "advance", "item": "middle", "detail": "automatic"},
         {"tick": 4, "ordinal": 2, "action": "enter", "item": "middle"}
       ]
     },
@@ -77,24 +82,125 @@
       "name": "Hold suppresses the automatic deadline while the item is held",
       "through": 20,
       "commands": [{"tick": 2, "action": "hold"}],
+      "state": {"item": "first", "held": true, "deadline": null},
       "observations": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
-        {"tick": 2, "ordinal": 1, "action": "hold", "item": "first"}
+        {"tick": 2, "ordinal": 1, "action": "hold", "item": "first", "detail": "on"}
       ]
     },
     {
       "name": "Next and Back enter adjacent items and restart the automatic timer",
       "through": 6,
       "commands": [{"tick": 1, "action": "next"}, {"tick": 2, "action": "back"}],
+      "state": {"item": "middle", "held": false, "deadline": null},
       "observations": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
-        {"tick": 1, "ordinal": 1, "action": "advance", "item": "middle"},
+        {"tick": 1, "ordinal": 1, "action": "advance", "item": "middle", "detail": "next"},
         {"tick": 1, "ordinal": 2, "action": "enter", "item": "middle"},
         {"tick": 2, "ordinal": 3, "action": "back", "item": "first"},
         {"tick": 2, "ordinal": 4, "action": "enter", "item": "first"},
-        {"tick": 6, "ordinal": 5, "action": "advance", "item": "middle"},
+        {"tick": 6, "ordinal": 5, "action": "advance", "item": "middle", "detail": "automatic"},
         {"tick": 6, "ordinal": 6, "action": "enter", "item": "middle"}
       ]
+    },
+    {
+      "name": "Next at an exact deadline cancels the old timer",
+      "through": 4,
+      "commands": [{"tick": 4, "action": "next"}],
+      "state": {"item": "middle", "held": false, "deadline": null},
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
+        {"tick": 4, "ordinal": 1, "action": "advance", "item": "middle", "detail": "next"},
+        {"tick": 4, "ordinal": 2, "action": "enter", "item": "middle"}
+      ]
+    },
+    {
+      "name": "Hold resumes with the unspent duration",
+      "through": 13,
+      "commands": [{"tick": 1, "action": "hold"}, {"tick": 10, "action": "hold"}],
+      "state": {"item": "middle", "held": false, "deadline": null},
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
+        {"tick": 1, "ordinal": 1, "action": "hold", "item": "first", "detail": "on"},
+        {"tick": 10, "ordinal": 2, "action": "hold", "item": "first", "detail": "off"},
+        {"tick": 13, "ordinal": 3, "action": "advance", "item": "middle", "detail": "automatic"},
+        {"tick": 13, "ordinal": 4, "action": "enter", "item": "middle"}
+      ]
+    },
+    {
+      "name": "Hold at a deadline leaves zero ticks and wins the tie",
+      "through": 9,
+      "commands": [{"tick": 4, "action": "hold"}, {"tick": 9, "action": "hold"}],
+      "state": {"item": "middle", "held": false, "deadline": null},
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
+        {"tick": 4, "ordinal": 1, "action": "hold", "item": "first", "detail": "on"},
+        {"tick": 9, "ordinal": 2, "action": "hold", "item": "first", "detail": "off"},
+        {"tick": 9, "ordinal": 3, "action": "advance", "item": "middle", "detail": "automatic"},
+        {"tick": 9, "ordinal": 4, "action": "enter", "item": "middle"}
+      ]
+    },
+    {
+      "name": "same-tick moves preserve input order and clear Hold",
+      "through": 2,
+      "commands": [{"tick": 2, "action": "hold"}, {"tick": 2, "action": "next"}, {"tick": 2, "action": "hold"}, {"tick": 2, "action": "back"}],
+      "state": {"item": "first", "held": false, "deadline": 6},
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
+        {"tick": 2, "ordinal": 1, "action": "hold", "item": "first", "detail": "on"},
+        {"tick": 2, "ordinal": 2, "action": "advance", "item": "middle", "detail": "next"},
+        {"tick": 2, "ordinal": 3, "action": "enter", "item": "middle"},
+        {"tick": 2, "ordinal": 4, "action": "hold", "item": "middle", "detail": "on"},
+        {"tick": 2, "ordinal": 5, "action": "back", "item": "first"},
+        {"tick": 2, "ordinal": 6, "action": "enter", "item": "first"}
+      ]
+    },
+    {
+      "name": "explicit automatic override finishes on the exact last deadline",
+      "default_advance": "manual",
+      "through": 15,
+      "commands": [{"tick": 7, "action": "next"}, {"tick": 8, "action": "next"}, {"tick": 14, "action": "back"}],
+      "state": {"item": null, "held": false, "deadline": null},
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
+        {"tick": 7, "ordinal": 1, "action": "advance", "item": "middle", "detail": "next"},
+        {"tick": 7, "ordinal": 2, "action": "enter", "item": "middle"},
+        {"tick": 8, "ordinal": 3, "action": "advance", "item": "last", "detail": "next"},
+        {"tick": 8, "ordinal": 4, "action": "enter", "item": "last"},
+        {"tick": 13, "ordinal": 5, "action": "advance", "item": "last", "detail": "automatic"}
+      ]
+    },
+    {
+      "name": "Next from the held last item finishes without another entry",
+      "through": 3,
+      "commands": [{"tick": 1, "action": "next"}, {"tick": 2, "action": "next"}, {"tick": 3, "action": "hold"}, {"tick": 3, "action": "next"}],
+      "state": {"item": null, "held": false, "deadline": null},
+      "observations": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "first"},
+        {"tick": 1, "ordinal": 1, "action": "advance", "item": "middle", "detail": "next"},
+        {"tick": 1, "ordinal": 2, "action": "enter", "item": "middle"},
+        {"tick": 2, "ordinal": 3, "action": "advance", "item": "last", "detail": "next"},
+        {"tick": 2, "ordinal": 4, "action": "enter", "item": "last"},
+        {"tick": 3, "ordinal": 5, "action": "hold", "item": "last", "detail": "on"},
+        {"tick": 3, "ordinal": 6, "action": "advance", "item": "last", "detail": "next"}
+      ]
+    }
+  ],
+  "invalid_cases": [
+    {
+      "name": "commands must be in time order",
+      "through": 4,
+      "commands": [{"tick": 3, "action": "hold"}, {"tick": 2, "action": "next"}]
+    },
+    {
+      "name": "a command beyond the inclusive horizon is rejected",
+      "through": 4,
+      "commands": [{"tick": 5, "action": "next"}]
+    },
+    {
+      "name": "a resumed deadline must fit in signed 64-bit ticks",
+      "through": 9223372036854775807,
+      "commands": [{"tick": 1, "action": "hold"}, {"tick": 9223372036854775807, "action": "hold"}]
     }
   ]
 }

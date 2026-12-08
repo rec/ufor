@@ -22,7 +22,8 @@ unsupported score feature during preparation.
 
 ## Still-image contract in uFor
 
-Define the first playback profile before implementing the desktop player.
+The [still-image playback contract](../doc/slideshow-format.md#still-image-playback)
+and logical evaluators are implemented in Python and Rust.
 The profile covers still images, zero-duration cuts, automatic and manual
 advance, Hold, Next, Back, and logical run observations. Use existing score
 fields and native integer ticks. The authored item list defines playback order.
@@ -30,10 +31,11 @@ The first item enters at tick zero when playback starts. Automatic items use
 their authored duration to schedule an advance. A manual item stays current
 until an operator command changes it. Back on the first item does nothing.
 
-Use one shared fixture corpus for Python and Rust. Cover inherited and
-explicit advance modes, exact deadlines and late clock updates, navigation
-while held, the first and last item, and the ordering and identity of
-observations emitted at the same tick.
+Both languages exercise the [shared cases](../conformance/slideshow-stills.json)
+for inherited and explicit advance modes, exact deadlines and late clock
+updates, Hold and its remaining duration, navigation at the first and last
+item, and same-tick order. Commands at a deadline take precedence over the
+timer. A completed run uses the existing `advance` event without a new entry.
 
 Keep the logical timeline independent of filesystem access, decoding, display
 timers, and presentation policy. Compare the resulting state and observations
@@ -237,7 +239,8 @@ and CLI call the same preparation and controller code.
    Document the supported media profile and resolve the format decisions above.
 2. **Still-image player.** Open local uFor shows, verify assets, render crop,
    rotation and fit, implement cut/manual/automatic playback, basic controls,
-   pause, blackout, and clean completion. Check invalid shows before output.
+   pause, blackout, and clean completion. Match uFor's shared still-image
+   cases and check invalid shows before output.
 3. **Complete visual playback.** Add video source ranges, crossfade/wipe,
    named cues, separate operator/audience windows, and display-loss handling.
 4. **Accompaniment and captions.** Implement the agreed manual-audio policies,
