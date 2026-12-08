@@ -231,7 +231,14 @@ fn state_variable_filter_preserves_state_under_cutoff_and_q_changes() {
     let other = Coefficients::new(18_000.0, 0.2, 48_000.0).unwrap();
     for coefficients in [standard, other].into_iter().cycle().take(100) {
         let next = coefficients.step(0.0, state).state;
-        assert!(next[0].hypot(next[1]) <= state[0].hypot(state[1]));
+        let previous_norm = state[0].hypot(state[1]);
+        let next_norm = next[0].hypot(next[1]);
+        // A step with zero band response preserves the norm in exact arithmetic.
+        // Allow roundoff from the integrator arithmetic and the platform hypot.
+        assert!(
+            next_norm <= previous_norm * (1.0 + 8.0 * f64::EPSILON),
+            "filter state norm grew from {previous_norm} to {next_norm}",
+        );
         state = next;
     }
     assert!(state[0].hypot(state[1]) < 1e-12);
