@@ -5,9 +5,10 @@ import pytest
 from pydantic import ValidationError
 
 from ufor.slideshow import DirectorySelection, SlideshowScore, resolve_selection
+from ufor.slideshow_playback import StillCommand, evaluate_still_run
 
 
-def test_still_playback_cases_have_portable_run_observations() -> None:
+def test_still_playback_matches_shared_run_observations_and_state() -> None:
     path = Path(__file__).parents[1] / 'conformance/slideshow-stills.json'
     fixture = loads(path.read_text())
     for case in fixture['cases']:
@@ -17,10 +18,22 @@ def test_still_playback_cases_have_portable_run_observations() -> None:
         score = SlideshowScore.model_validate(
             {**fixture['score'], 'body': body}, context={'portable': True}
         )
-        assert score.body.run is not None, case['name']
-        assert (
-            score.body.run.model_dump(mode='json', exclude_none=True) == body['run']
-        ), case['name']
+        commands = [StillCommand.model_validate(c) for c in case['commands']]
+        actual = evaluate_still_run(score.body, commands, case['through'])
+        assert actual.run == score.body.run, case['name']
+        assert actual.model_dump(mode='json', exclude={'run'}) == case['state'], case[
+            'name'
+        ]
+
+
+def test_still_playback_rejects_shared_invalid_timing_cases() -> None:
+    path = Path(__file__).parents[1] / 'conformance/slideshow-stills.json'
+    fixture = loads(path.read_text())
+    score = SlideshowScore.model_validate(fixture['score'], context={'portable': True})
+    for case in fixture['invalid_cases']:
+        commands = [StillCommand.model_validate(c) for c in case['commands']]
+        with pytest.raises(ValueError):
+            evaluate_still_run(score.body, commands, case['through'])
 
 
 def test_bulk_selection_is_sorted_and_excludes_patterns() -> None:
@@ -135,6 +148,8 @@ def test_video_accompaniment_and_captions_are_portable_timeline_data() -> None:
         context={'portable': True},
     )
     assert score.body.items[0].visual_kind == 'video'
+    with pytest.raises(ValueError, match='still playback requires images'):
+        evaluate_still_run(score.body, [], 0)
     assert score.body.items[0].source_start == 2
     assert score.body.items[0].advance is None
     assert score.body.items[1].rotation == 90

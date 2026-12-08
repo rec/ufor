@@ -1,5 +1,6 @@
 //! Editable presentation declarations and recorded operator decisions.
 
+pub mod playback;
 mod selection;
 pub use selection::resolve_selection;
 

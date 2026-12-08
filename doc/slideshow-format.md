@@ -50,6 +50,32 @@ followed by `enter` for that item at the same tick with the next ordinal.
 Hold keeps the current item visible and suppresses automatic advance while
 the item is held. The run records `hold` for that item at the command tick.
 
+Commands at an automatic deadline run first, in their submitted order. If
+the current timer is still due after those commands, it fires at that tick.
+Hold toggles. It freezes the remaining automatic duration, including zero
+when Hold wins a deadline tie. Toggling off starts a timer for that remaining
+duration. A manual item never acquires an automatic timer. Successful
+navigation clears Hold and gives the destination its full duration.
+
+`advance` has detail `automatic` for a timer or `next` for Next. `hold` has
+detail `on` or `off`. On the last item, an automatic deadline or Next
+records a final `advance` for that last item and ends the run without
+another entry. Later commands have no effect. `back` and `enter` omit detail.
+All observations have contiguous ordinals starting at zero.
+
+The Python `ufor.slideshow_playback.evaluate_still_run` and Rust
+`ufor::slideshow::playback::evaluate_still_run` accept a validated slideshow,
+ordered commands with absolute elapsed ticks, and an inclusive observation
+tick. They return the current item, whether it is held, the next automatic
+deadline, and a new `SlideshowRun`. Completion has no current item or
+deadline. Commands outside the evaluation interval and timers that overflow
+signed 64-bit ticks raise an error. Each call evaluates from tick zero.
+An authored run record has no effect on a fresh evaluation.
+
+The evaluator supports still images with cuts and automatic or manual
+advance. Video, timed transitions, cue advance, accompaniment, and captions
+are outside this profile. [Shared still-image cases](../conformance/slideshow-stills.json)
+
 The player owns image decoding, asset verification, and presentation. A
 logical entry identifies when the item becomes current on the run timeline.
 An observation of when the image actually appeared requires evidence from the
