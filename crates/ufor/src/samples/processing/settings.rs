@@ -879,7 +879,7 @@ impl SoundSettings {
             .map(|p| (p.target(), p))
             .collect();
         let generators: BTreeMap<_, _> = self.envelfos().iter().map(|(n, g)| (n, g)).collect();
-        let lfos: BTreeMap<_, _> = self
+        let bound_generators: BTreeMap<_, _> = self
             .bindings()
             .iter()
             .filter_map(|b| match b {
@@ -923,14 +923,15 @@ impl SoundSettings {
                 .ok_or_else(|| {
                     invalid("Route depth requires a voice pitch, amplitude, pan, stereo balance, filter cutoff or Q, or equalizer frequency, gain, or bandwidth route")
                 })?;
-            if !lfos.get(route.source()).is_some_and(|g| {
-                matches!(g.body(), Body::Lfo(lfo) if lfo.center() == 0.0)
+            if !bound_generators.get(route.source()).is_some_and(|g| {
+                (matches!(g.body(), Body::Envelope(_))
+                    || matches!(g.body(), Body::Lfo(lfo) if lfo.center() == 0.0))
                     && g.settings().scope() == Scope::Voice
                     && g.settings().clock() == Clock::Seconds
                     && g.settings().position_driver() == PositionDriver::Elapsed
             }) {
                 return Err(invalid(
-                    "Route depth requires a centered voice LFO on a seconds clock",
+                    "Route depth requires a centered voice LFO or voice envelope on a seconds clock",
                 ));
             }
             let bounds = bounds.get(target).map_or(&[][..], Vec::as_slice);
