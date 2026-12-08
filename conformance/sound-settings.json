@@ -1,16 +1,20 @@
 {
   "budget": {"band_count":10000,"records":10002},
   "accepted": [
-    {"id":"callback-lfo-rate","input":{
+    {"id":"callback-lfo-parameters","input":{
       "envelfos":{"wobble":{"kind":"lfo","rate":0}},
       "modulation":{"parameters":[
-        {"target":{"name":"envelfo-wobble","parameter":"rate"},"unit":"hz","scope":"voice","minimum":0,"maximum":24,"default":0}],
+        {"target":{"name":"envelfo-wobble","parameter":"rate"},"unit":"hz","scope":"voice","minimum":0,"maximum":24,"default":0},
+        {"target":{"name":"envelfo-wobble","parameter":"depth"},"unit":"ratio","scope":"voice","minimum":0,"maximum":1,"default":1}],
         "sources":[{"name":"pressure","scope":"part","minimum":0,"maximum":1}],
         "routes":[{"name":"wobble-rate","source":"pressure","target":{"name":"envelfo-wobble","parameter":"rate"},
-        "operation":"add","unit":"hz","points":[{"input":0,"amount":0},{"input":1,"amount":24}]}]},
+        "operation":"add","unit":"hz","points":[{"input":0,"amount":0},{"input":1,"amount":24}]},
+        {"name":"wobble-depth","source":"pressure","target":{"name":"envelfo-wobble","parameter":"depth"},
+        "operation":"add","unit":"ratio","points":[{"input":0,"amount":0},{"input":1,"amount":-1}]}]},
       "bindings":[{"kind":"control","name":"pressure","control":"pressure","smoothing":"1/250",
         "callback":{"points":[0,1],"step":0.25,"initial":0.375}}]
-    },"unresolved_controls":["pressure"],"targets":[["envelfo-wobble","rate","hz",0,null,"voice"]]},
+    },"unresolved_controls":["pressure"],"targets":[["envelfo-wobble","rate","hz",0,null,"voice"],
+      ["envelfo-wobble","depth","ratio",1,null,"voice"]]},
     {"id":"independent-sampler-route-depths","input":{
       "processing":{"filters":[{"name":"main","response":"lowpass","cutoff_hz":1000,"q":1}],
         "equalizer":[{"name":"tone","frequency_hz":1000,"gain_db":3,"bandwidth_octaves":0.5}]},

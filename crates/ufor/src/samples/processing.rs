@@ -313,15 +313,15 @@ pub(crate) fn validate_local_with_limit(
                     } else if source.scope() != SourceScope::Part
                         || definition.routes().iter().any(|r| {
                             let target = r.target();
-                            let lfo_rate = target.name().as_str().starts_with("envelfo-")
-                                && target.parameter().as_str() == "rate";
+                            let lfo_parameter = target.name().as_str().starts_with("envelfo-")
+                                && matches!(target.parameter().as_str(), "rate" | "depth");
                             r.source() == source.name()
                                 && route_depth_name(target).is_none()
-                                && !lfo_rate
+                                && !lfo_parameter
                         })
                     {
                         return Err(invalid(
-                            "callback controls require a part-scoped sampler depth or LFO rate",
+                            "callback controls require a part-scoped sampler route depth or LFO parameter",
                         ));
                     }
                     if callback
