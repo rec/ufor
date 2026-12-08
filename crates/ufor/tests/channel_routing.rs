@@ -3,7 +3,7 @@ use ufor::codec::{self, Format};
 use ufor::envelfo::PreparationLimits;
 use ufor::samples::routing::{
     ChannelRoute, PanLaw, SpatialTarget, channel_matrix, pan_gains, sampler_matrix, spatial_bounds,
-    validate_sampler_spatial,
+    stereo_matrix, validate_sampler_spatial,
 };
 use ufor::samples::slots::PreparedSlots;
 
@@ -11,6 +11,7 @@ use ufor::samples::slots::PreparedSlots;
 struct Vectors {
     pan: Vec<(PanLaw, bool, f64, [f64; 2])>,
     matrices: Vec<MatrixCase>,
+    stereo_stages: Vec<(PanLaw, f64, f64, f64, [[f64; 2]; 2])>,
 }
 
 #[derive(Deserialize)]
@@ -29,6 +30,16 @@ fn pan_and_routes_match_shared_vectors() {
     for (law, stereo, position, expected) in vectors.pan {
         let actual = pan_gains(position, law, stereo).unwrap();
         for (value, wanted) in actual.into_iter().zip(expected) {
+            assert!((value - wanted).abs() <= 1e-14);
+        }
+    }
+    for (law, balance, width, position, expected) in vectors.stereo_stages {
+        let actual = stereo_matrix(balance, width, position, law).unwrap();
+        for (value, wanted) in actual
+            .into_iter()
+            .flatten()
+            .zip(expected.into_iter().flatten())
+        {
             assert!((value - wanted).abs() <= 1e-14);
         }
     }
@@ -63,6 +74,8 @@ fn sampler_spatial_bounds_include_activation_and_layering() {
     for (name, target) in [
         ("pan", SpatialTarget::Pan),
         ("stereo_balance", SpatialTarget::StereoBalance),
+        ("stereo_width", SpatialTarget::StereoWidth),
+        ("stereo_position", SpatialTarget::StereoPosition),
     ] {
         let expected: (f64, f64) = serde_json::from_value(vectors[name].clone()).unwrap();
         assert_eq!(spatial_bounds(&instrument, target).unwrap(), expected);

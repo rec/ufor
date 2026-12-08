@@ -118,7 +118,10 @@ impl Parameter {
                 || (minimum == 0.0
                     && !(target.lfo_name().is_some() && target.parameter.as_str() == "rate")));
         let spatial_position = target.name.as_str() == "processing"
-            && matches!(target.parameter.as_str(), "pan" | "stereo_balance");
+            && matches!(
+                target.parameter.as_str(),
+                "pan" | "stereo_balance" | "stereo_width" | "stereo_position"
+            );
         if minimum > default
             || default > maximum
             || invalid_frequency

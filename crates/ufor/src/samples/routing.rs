@@ -1,6 +1,6 @@
 //! Portable channel routes and sampler pan laws.
 
-use super::processing::{Binding, SoundSettings};
+use super::processing::{Binding, Processing, SoundSettings};
 use crate::{envelfo::Body, error::Error, modulation::Operation, quantity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -20,11 +20,11 @@ impl PanLaw {
         instrument: &SoundSettings,
         slot: &SoundSettings,
     ) -> Result<(), Error> {
-        for target in [SpatialTarget::Pan, SpatialTarget::StereoBalance] {
+        for target in SpatialTarget::ALL {
             let (instrument_low, instrument_high) = spatial_bounds(instrument, target)?;
             let (slot_low, slot_high) = spatial_bounds(slot, target)?;
-            let low = quantity::finite(instrument_low + slot_low)?;
-            let high = quantity::finite(instrument_high + slot_high)?;
+            let low = quantity::finite(instrument_low - target.neutral() + slot_low)?;
+            let high = quantity::finite(instrument_high - target.neutral() + slot_high)?;
             if self == Self::Native && (low < -1.0 || high > 1.0) {
                 return Err(invalid(format!(
                     "combined {} range [{low}, {high}] exceeds [-1, 1]",
@@ -41,22 +41,42 @@ impl PanLaw {
 pub enum SpatialTarget {
     Pan,
     StereoBalance,
+    StereoWidth,
+    StereoPosition,
 }
 
 impl SpatialTarget {
+    pub(super) const ALL: [Self; 4] = [
+        Self::Pan,
+        Self::StereoBalance,
+        Self::StereoWidth,
+        Self::StereoPosition,
+    ];
+
+    fn neutral(self) -> f64 {
+        if self == Self::StereoWidth { 1.0 } else { 0.0 }
+    }
+
+    fn base(self, processing: &Processing) -> f64 {
+        match self {
+            Self::Pan => processing.pan(),
+            Self::StereoBalance => processing.stereo_balance(),
+            Self::StereoWidth => processing.stereo_width(),
+            Self::StereoPosition => processing.stereo_position(),
+        }
+    }
+
     fn parameter(self) -> &'static str {
         match self {
             Self::Pan => "pan",
             Self::StereoBalance => "stereo_balance",
+            Self::StereoWidth => "stereo_width",
+            Self::StereoPosition => "stereo_position",
         }
     }
 
     pub(super) fn is_active(self, settings: &SoundSettings) -> bool {
-        let base = match self {
-            Self::Pan => settings.processing().pan(),
-            Self::StereoBalance => settings.processing().stereo_balance(),
-        };
-        base != 0.0
+        self.base(settings.processing()) != self.neutral()
             || settings.modulation().routes().iter().any(|route| {
                 route.target().name().as_str() == "processing"
                     && route.target().parameter().as_str() == self.parameter()
@@ -71,7 +91,7 @@ impl SpatialTarget {
     ) -> Result<(), Error> {
         let expected_inputs = match self {
             Self::Pan => &["mono"][..],
-            Self::StereoBalance => &["left", "right"][..],
+            _ => &["left", "right"][..],
         };
         let name = self.parameter();
         let stereo_output = outputs.len() >= 2 && outputs.len() % 2 == 0;
@@ -94,7 +114,7 @@ impl SpatialTarget {
         };
         let (inputs, gain) = match self {
             Self::Pan => (["mono", "mono"], FRAC_1_SQRT_2),
-            Self::StereoBalance => (["left", "right"], 1.0),
+            _ => (["left", "right"], 1.0),
         };
         if outputs.len() % 2 != 0
             || routes
@@ -119,10 +139,7 @@ pub fn spatial_bounds(
     settings: &SoundSettings,
     target: SpatialTarget,
 ) -> Result<(f64, f64), Error> {
-    let base = match target {
-        SpatialTarget::Pan => settings.processing().pan(),
-        SpatialTarget::StereoBalance => settings.processing().stereo_balance(),
-    };
+    let base = target.base(settings.processing());
     let fading: BTreeSet<_> = settings
         .envelfos()
         .iter()
@@ -217,6 +234,42 @@ pub fn pan_gains(position: f64, law: PanLaw, stereo: bool) -> Result<[f64; 2], E
         (PanLaw::Sfizz, false) => 10_f64.powf(3.0 / 20.0),
     };
     Ok([left * compensation, right * compensation])
+}
+
+/// Stereo input/output coefficients for balance, width, then output position.
+pub fn stereo_matrix(
+    balance: f64,
+    width: f64,
+    position: f64,
+    law: PanLaw,
+) -> Result<[[f64; 2]; 2], Error> {
+    let width = if law == PanLaw::Sfizz && width.is_finite() {
+        width.clamp(-1.0, 1.0)
+    } else {
+        width
+    };
+    if !(-1.0..=1.0).contains(&width) {
+        return Err(invalid("stereo width must be between -1 and 1"));
+    }
+    let [left, right] = pan_gains(balance, law, true)?;
+    let [out_left, out_right] = if position == 0.0 {
+        [1.0, 1.0]
+    } else {
+        let output = pan_gains(position, law, true)?;
+        if law == PanLaw::Sfizz {
+            let center = 10_f64.powf(6.0 / 20.0) / 2.0;
+            output.map(|gain| gain / center)
+        } else {
+            output
+        }
+    };
+    let angle = (width + 1.0) * PI / 4.0;
+    let direct = if width == -1.0 { 0.0 } else { angle.sin() };
+    let cross = if width == 1.0 { 0.0 } else { angle.cos() };
+    Ok([
+        [left * direct * out_left, left * cross * out_right],
+        [right * cross * out_left, right * direct * out_right],
+    ])
 }
 
 /// Resolve named routes into rows in input order and columns in output order.

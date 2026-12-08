@@ -284,11 +284,13 @@ class Processing(_ProcessingDeclaration):
     tuning_cents: Annotated[FiniteScalar, units.unit_validator('musical_cent')] = 0.0
     pan: FiniteScalar = 0.0
     stereo_balance: FiniteScalar = 0.0
+    stereo_width: FiniteScalar = 1.0
+    stereo_position: FiniteScalar = 0.0
     equalizer: list[EqualizerBand] = Field(default_factory=list)
     filters: list[ResonantFilter] = Field(default_factory=list)
     filter_order: FilterOrder = FilterOrder.before_amplitude
     _quantity_fields = {'volume_db': 'db', 'tuning_cents': 'cents'}
-    _numeric_fields = ('pan', 'stereo_balance')
+    _numeric_fields = ('pan', 'stereo_balance', 'stereo_width', 'stereo_position')
 
     @model_validator(mode='after')
     def unique_bands(self) -> Self:
@@ -314,6 +316,32 @@ def pan_gains(position: float, law: PanLaw, *, stereo: bool) -> list[float]:
         compensation = 10 ** (6 / 20) / 2**0.5 if stereo else 10 ** (3 / 20)
         gains = [g * compensation for g in gains]
     return gains
+
+
+def stereo_matrix(
+    balance: float, width: float, position: float, law: PanLaw
+) -> list[list[float]]:
+    """Apply input balance, width, then output position in input/output order."""
+    if law == PanLaw.sfizz and isfinite(width):
+        width = min(1.0, max(-1.0, width))
+    if not -1 <= width <= 1:
+        raise ValueError('stereo width must be between -1 and 1')
+    left, right = pan_gains(balance, law, stereo=True)
+    if position == 0:
+        out_left, out_right = 1.0, 1.0
+    else:
+        out_left, out_right = pan_gains(position, law, stereo=True)
+        if law == PanLaw.sfizz:
+            center = 10 ** (6 / 20) / 2
+            out_left /= center
+            out_right /= center
+    angle = (width + 1) * pi / 4
+    direct = 0.0 if width == -1 else sin(angle)
+    cross = 0.0 if width == 1 else cos(angle)
+    return [
+        [left * direct * out_left, left * cross * out_right],
+        [right * cross * out_left, right * direct * out_right],
+    ]
 
 
 def biquad_coefficients(filter: ResonantFilter, rate_hz: float) -> BiquadCoefficients:
@@ -997,6 +1025,8 @@ def parameter_definition(
             'tuning_cents': modulation.Unit.cents,
             'pan': modulation.Unit.normalized,
             'stereo_balance': modulation.Unit.normalized,
+            'stereo_width': modulation.Unit.normalized,
+            'stereo_position': modulation.Unit.normalized,
         }
         if target.parameter in units:
             return units[target.parameter], getattr(
@@ -1107,7 +1137,14 @@ def _validate_route_depths(settings: SoundSettings) -> None:
             or not (
                 route.target.name == 'processing'
                 and route.target.parameter
-                in ('tuning_cents', 'amplitude', 'pan', 'stereo_balance')
+                in (
+                    'tuning_cents',
+                    'amplitude',
+                    'pan',
+                    'stereo_balance',
+                    'stereo_width',
+                    'stereo_position',
+                )
                 or route.target.name.startswith('filter-')
                 and route.target.parameter in ('cutoff_hz', 'q')
                 or route.target.name.startswith('eq-')
@@ -1117,7 +1154,7 @@ def _validate_route_depths(settings: SoundSettings) -> None:
             or parameters[route.target].scope != control.Scope.voice
         ):
             raise ValueError(
-                'Route depth requires a voice pitch, amplitude, pan, stereo balance, '
+                'Route depth requires a voice pitch, amplitude, spatial, '
                 'filter cutoff or Q, or equalizer frequency, gain, or bandwidth route'
             )
         binding = bindings[route.source]

@@ -224,6 +224,8 @@ pub(super) fn validate_routing(
         if processing.tuning_cents() != 0.0
             || processing.pan() != 0.0
             || processing.stereo_balance() != 0.0
+            || processing.stereo_width() != 1.0
+            || processing.stereo_position() != 0.0
             || !processing.equalizer().is_empty()
         {
             return Err(invalid(
@@ -244,6 +246,8 @@ pub(super) fn validate_routing(
                 || processing.invert_polarity()
                 || processing.pan() != 0.0
                 || processing.stereo_balance() != 0.0
+                || processing.stereo_width() != 1.0
+                || processing.stereo_position() != 0.0
                 || !processing.equalizer().is_empty()
                 || !processing.filters().is_empty()
                 || processing.filter_order() != FilterOrder::default()

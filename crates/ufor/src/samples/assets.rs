@@ -3,7 +3,9 @@
 use super::{
     playback::{Slice, SlotPlayback},
     processing::{BiquadCoefficients, Processing},
-    routing::{ChannelRoute, PanLaw, SpatialTarget, check_layout, pan_gains, sampler_matrix},
+    routing::{
+        ChannelRoute, PanLaw, SpatialTarget, check_layout, pan_gains, sampler_matrix, stereo_matrix,
+    },
     slots::{Kind, PreparedSlots},
     source::{PreparedSource, SlotSource},
 };
@@ -382,22 +384,28 @@ impl SampleInstrumentScore {
                     pan,
                     balance,
                 )?;
-                if outputs != &["left", "right"] {
-                    if let Some(axis) = self.slots.spatial_targets(name).next() {
-                        let start = axis
-                            .pair_start(outputs, authored)
-                            .expect("prepared spatial target has a canonical pair");
-                        match axis {
-                            SpatialTarget::Pan => routes[0][start..start + 2]
-                                .copy_from_slice(&pan_gains(pan, self.pan_law, false)?),
-                            SpatialTarget::StereoBalance => {
-                                for (i, gain) in pan_gains(balance, self.pan_law, true)?
-                                    .into_iter()
-                                    .enumerate()
-                                {
-                                    routes[i][start + i] = gain;
-                                }
-                            }
+                if let Some(axis) = self.slots.spatial_targets(name).next() {
+                    let start = axis
+                        .pair_start(outputs, authored)
+                        .expect("prepared spatial target has a canonical pair");
+                    if axis == SpatialTarget::Pan {
+                        if outputs != &["left", "right"] {
+                            routes[0][start..start + 2].copy_from_slice(&pan_gains(
+                                pan,
+                                self.pan_law,
+                                false,
+                            )?);
+                        }
+                    } else {
+                        let width = common.stereo_width() - 1.0 + processing.stereo_width();
+                        let position = common.stereo_position() + processing.stereo_position();
+                        for (row, coefficients) in routes.iter_mut().zip(stereo_matrix(
+                            balance,
+                            width,
+                            position,
+                            self.pan_law,
+                        )?) {
+                            row[start..start + 2].copy_from_slice(&coefficients);
                         }
                     }
                 }

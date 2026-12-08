@@ -122,7 +122,8 @@ class Parameter(Model):
             raise ValueError('duration parameters require a nonnegative domain')
         spatial_position = (
             self.target.name == 'processing'
-            and self.target.parameter in ('pan', 'stereo_balance')
+            and self.target.parameter
+            in ('pan', 'stereo_balance', 'stereo_width', 'stereo_position')
         )
         if (
             self.unit == Unit.normalized

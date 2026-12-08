@@ -103,7 +103,8 @@ Supported parameter units are `ratio`, `db`, `cents`, `hz`, `normalized`,
 uses the separate typed automation contract; numeric routes do not infer gates.
 Hertz domains are strictly positive; duration domains
 are nonnegative. Normalized domains are within [-1,1], with a wider domain
-allowed for pan and stereo balance before applying the pan law. Other numeric bounds
+allowed for pan, stereo balance, stereo width, and stereo position before applying
+the pan law. Other numeric bounds
 are explicit declarations. Addition must use the target's unit. Multiplication
 must use `ratio`; a cents or dB conversion must already have been made by an
 explicit mapping producer. No unit is guessed from a parameter name.
@@ -154,7 +155,7 @@ control behavior. Source observations consume their scalar values; an LFO's
 activation weight is forwarded separately. No oscillator or envelope engine
 is duplicated in a route. The instrument validator verifies that source scope and domain match the bound
 generator/control declaration. The sampler validates conservative combined
-pan and balance bounds according to the selected law. The generic evaluator
+spatial bounds according to the selected law. The generic evaluator
 still checks actual results against the declared parameter domains.
 
 ## Native instrument score
@@ -179,14 +180,26 @@ parameters can declare wider bounds to represent the contributions before
 that clamp. It uses mono gains
 `10**(3/20) * [cos(a), sin(a)]` and stereo gains
 `10**(6/20) / sqrt(2) * [cos(a), sin(a)]`. The stereo formula includes the
-centered position stage at full stereo width. It does not introduce width or
-position controls. These are mathematical conventions, without sfizz's lookup
-quantization, SIMD discrepancies, MIDI timing or client master gain. The law
-applies when mono or left/right sources feed standard left/right output.
-Active mono pan or stereo balance can select a canonical pair in another
+centered position stage at full stereo width.
+
+Stereo stages run in order: input `stereo_balance`, `stereo_width`, then
+`stereo_position` on the two outputs. The normalized width defaults to 1.
+Compose instrument and slot widths as `instrument_width - 1 + slot_width`.
+With `w = (width + 1) * pi / 4`, the width matrix has diagonal
+coefficients `sin(w)` and off-diagonal coefficients `cos(w)`. Width 1
+preserves channel assignments, 0 sends equal amounts to both outputs, and
+−1 swaps assignments. The endpoints have exact zeros. Output position
+defaults to 0 and sums across layers. It applies the selected stereo pan law
+to the width output, normalized to unity per channel at center.
+
+The native law requires all resolved spatial values in [-1, 1]. The sfizz
+law saturates the finite combined values at those endpoints. These
+conventions use mathematical coefficients. Active mono pan or stereo
+stages require their matching source layout and canonical channel map to
+one output pair. The pair may use arbitrary names within a larger stereo
 output layout.
 Other channel maps without spatial processing retain their explicit route
-gains. Pan/balance modulation uses the same law when supported by the consumer.
+gains. Spatial modulation uses the same stages when supported by the consumer.
 The selection is
 serialized in the document so playback does not depend on a host-wide switch.
 

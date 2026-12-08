@@ -415,6 +415,39 @@ fn versioned_sampler_requires_canonical_routing_for_active_spatial_axes() {
 }
 
 #[test]
+fn sampler_composes_stereo_stages_on_the_selected_pair() {
+    let vectors: Value =
+        serde_json::from_str(include_str!("../../../conformance/channel-routing.json")).unwrap();
+    let pair = &vectors["stereo_balance_pair"];
+    let mut score: Value =
+        serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
+    score["outputs"][0]["stream"]["channels"] = pair["outputs"].clone();
+    score["assets"][0]["audio"]["channels"] = json!(["left", "right"]);
+    score["body"]["settings"]["processing"]["stereo_width"] = json!(0.5);
+    score["body"]["slots"][0]["channels"] = pair["routes"].clone();
+    score["body"]["slots"][0]["processing"] = json!({
+        "stereo_balance": -0.5,
+        "stereo_width": 0.5,
+        "stereo_position": 0.25,
+    });
+    let limits = PreparationLimits::default();
+    let Score::Instrument(prepared) =
+        parse_score(&score.to_string(), Format::Json, limits).unwrap()
+    else {
+        panic!("expected sampler score");
+    };
+    let mixes = prepared.prepare_slot_mixes().unwrap();
+    let expected: [[f64; 2]; 2] =
+        serde_json::from_value(vectors["stereo_stages"][1][4].clone()).unwrap();
+    for (row, wanted) in mixes.values().next().unwrap().routes.iter().zip(expected) {
+        assert_eq!(&row[..2], &[0.0, 0.0]);
+        for (actual, expected) in row[2..].iter().zip(wanted) {
+            assert!((actual - expected).abs() < 1e-14);
+        }
+    }
+}
+
+#[test]
 fn sampler_spatial_control_applies_only_to_the_declared_pair() {
     let vectors: Value =
         serde_json::from_str(include_str!("../../../conformance/channel-routing.json")).unwrap();
