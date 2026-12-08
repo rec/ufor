@@ -34,6 +34,21 @@ name exactly when it is `cue`. Serialization preserves omission separately from
 an explicit mode. Each adjacent slide pair may have only one transition, cuts
 have zero duration, and every embedded caption must use its track's language.
 
+## Still-image playback
+
+The still-image profile follows the authored item order. The first item enters
+at run tick zero. An automatic item is eligible to advance at its exact entry
+tick plus its duration. A manual item stays current when its duration elapses.
+Back on the first item leaves it current. These coordinates use the score's
+native timebase.
+
+The player owns image decoding, asset verification, and presentation. A
+logical entry identifies when the item becomes current on the run timeline.
+An observation of when the image actually appeared requires evidence from the
+display host.
+
+## Codecs and conformance
+
 The Rust codec reads and writes version 4 slideshow scores as JSON and TOML.
 It uses signed 64-bit native ticks and validates asset references and timeline
 declarations during decoding. Both languages use the
