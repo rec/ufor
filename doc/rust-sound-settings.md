@@ -66,8 +66,8 @@ Multiply the generator sample by this depth before evaluating the named
 route's mapping. Then apply the generator's usual activity weight.
 Routes sharing one generator can use different depth values.
 
-A part-scoped sampler control binding targeting a route depth or LFO rate can
-declare `callback`
+A part-scoped sampler control binding targeting a route depth, LFO rate, or
+LFO depth can declare `callback`
 with `points` and an optional `step`. The two to 128 points are evenly
 spaced across the unipolar input domain and must fit the modulation source
 domain. A renderer maps the carried input and incoming event values through

@@ -1330,13 +1330,12 @@ def _validate_callback_control(
         if source.scope != 'trigger':
             raise ValueError('Callback key pressure requires a trigger-scoped source')
     elif source.scope != 'part' or any(
-        route_depth_name(r.target) is None
-        and not (r.target.is_lfo_parameter() and r.target.parameter == 'rate')
+        route_depth_name(r.target) is None and not r.target.is_lfo_parameter()
         for r in routes
         if r.source == source.name
     ):
         raise ValueError(
-            'Callback controls require a part-scoped sampler depth or LFO rate'
+            'Callback controls require part scope and a sampler depth or LFO parameter'
         )
     if any(not source.minimum <= p <= source.maximum for p in callback.points):
         raise ValueError('Callback control points exceed the source domain')
