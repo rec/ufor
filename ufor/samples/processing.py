@@ -1127,14 +1127,15 @@ def _validate_route_depths(settings: SoundSettings) -> None:
             else None
         )
         if not (
-            isinstance(generator, LFO)
+            isinstance(generator, (Envelope, LFO))
             and generator.scope == control.Scope.voice
             and generator.clock == control.Clock.seconds
             and generator.position_driver == envelfo.PositionDriver.elapsed
-            and generator.center == 0
+            and (isinstance(generator, Envelope) or generator.center == 0)
         ):
             raise ValueError(
-                'Route depth requires a centered voice LFO on a seconds clock'
+                'Route depth requires a centered voice LFO or voice envelope '
+                'on a seconds clock'
             )
         lower = [min(p.amount for p in r.points) for r in controls[target]]
         upper = [max(p.amount for p in r.points) for r in controls[target]]
