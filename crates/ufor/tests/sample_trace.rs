@@ -630,6 +630,37 @@ fn live_key_pressure_seeds_only_matching_trigger_contexts() {
 }
 
 #[test]
+fn callback_key_pressure_requires_a_bound_note_on_source() {
+    let data: Value = serde_json::from_str(include_str!(
+        "../../../conformance/callback-key-pressure.json"
+    ))
+    .unwrap();
+    assert!(PreparedSlots::from_json(&data.to_string(), PreparationLimits::default()).is_ok());
+    for (field, invalid, expected) in [
+        (
+            "/slots/0/bindings/0/control",
+            json!("other"),
+            "requires the key pressure control",
+        ),
+        ("/slots/0/trigger", json!("release"), "note-on sampler slot"),
+        (
+            "/slots/0/modulation/sources/0/scope",
+            json!("part"),
+            "trigger-scoped source",
+        ),
+    ] {
+        let mut changed = data.clone();
+        *changed.pointer_mut(field).unwrap() = invalid;
+        let Err(error) =
+            PreparedSlots::from_json(&changed.to_string(), PreparationLimits::default())
+        else {
+            panic!("accepted {field}");
+        };
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+}
+
+#[test]
 fn physical_release_can_start_without_an_attack_voice() {
     let mut case: Value = serde_json::from_str(include_str!(
         "../../../conformance/physical-release-without-attack.json"

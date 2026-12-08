@@ -1,0 +1,54 @@
+{
+  "kind": "sample_instrument",
+  "settings": {
+    "controls": {"pressure": {}, "other": {}},
+    "key_pressure_control": "pressure"
+  },
+  "slices": [{"name": "sample", "asset": "sample", "end_frame": 48000}],
+  "slots": [
+    {
+      "name": "attack",
+      "trigger": "start",
+      "slice": "sample",
+      "playback": {"mode": "one_shot"},
+      "channels": [{"input": "mono", "output": "mono", "gain": 1}],
+      "mapping": {"lowest_key": 60, "highest_key": 61, "pitch_tracking": false},
+      "bindings": [
+        {
+          "kind": "control",
+          "name": "lane",
+          "control": "pressure",
+          "smoothing": "0.002 s",
+          "callback": {
+            "points": [0.875, 0],
+            "step": 0.25,
+            "key_pressure_group": "curve-7"
+          }
+        }
+      ],
+      "modulation": {
+        "sources": [{"name": "lane", "scope": "trigger", "minimum": 0, "maximum": 1}],
+        "parameters": [
+          {
+            "target": {"name": "processing", "parameter": "tuning_cents"},
+            "scope": "voice",
+            "unit": "cents",
+            "minimum": 0,
+            "maximum": 1200,
+            "default": 0
+          }
+        ],
+        "routes": [
+          {
+            "name": "pitch",
+            "source": "lane",
+            "target": {"name": "processing", "parameter": "tuning_cents"},
+            "operation": "add",
+            "unit": "cents",
+            "points": [{"input": 0, "amount": 0}, {"input": 1, "amount": 1200}]
+          }
+        ]
+      }
+    }
+  ]
+}

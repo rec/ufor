@@ -1023,6 +1023,27 @@ def test_live_key_pressure_seeds_only_matching_trigger_contexts() -> None:
     assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
 
 
+def test_callback_key_pressure_requires_a_bound_note_on_source() -> None:
+    data = json.loads(Path('conformance/callback-key-pressure.json').read_text())
+    instrument = SampleInstrument.model_validate(data)
+    restored = SampleInstrument.model_validate_json(instrument.model_dump_json())
+    assert restored == instrument
+    callback = restored.model_dump()['slots'][0]['bindings'][0]['callback']
+    assert callback == data['slots'][0]['bindings'][0]['callback']
+    slot = data['slots'][0]
+    slot['bindings'][0]['control'] = 'other'
+    with pytest.raises(ValidationError, match='requires the key pressure control'):
+        SampleInstrument.model_validate(data)
+    slot['bindings'][0]['control'] = 'pressure'
+    slot['trigger'] = 'release'
+    with pytest.raises(ValidationError, match='note-on sampler slot'):
+        SampleInstrument.model_validate(data)
+    slot['trigger'] = 'start'
+    slot['modulation']['sources'][0]['scope'] = 'part'
+    with pytest.raises(ValidationError, match='trigger-scoped source'):
+        SampleInstrument.model_validate(data)
+
+
 def test_latest_key_velocity_is_captured_before_sustain_release() -> None:
     case = json.loads(Path('conformance/latest-key-release-velocity.json').read_text())
     instrument = SampleInstrument.model_validate(case['instrument'])

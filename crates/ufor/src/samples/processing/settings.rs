@@ -787,6 +787,13 @@ impl SoundSettings {
                 "Modulation envelope stage controls require a sampler",
             ));
         }
+        if !self.sampler
+            && self.bindings.iter().any(|b| {
+                matches!(b, Binding::Control(b) if b.callback().is_some_and(|c| c.key_pressure_group().is_some()))
+            })
+        {
+            return Err(invalid("Callback key pressure requires a sampler"));
+        }
         if !self.amplitude_stage_controls().is_empty()
             && self
                 .modulation()

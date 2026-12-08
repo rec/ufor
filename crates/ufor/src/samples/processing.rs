@@ -57,6 +57,7 @@ pub struct CallbackControlResponse {
     points: Vec<f64>,
     step: f64,
     initial: Option<f64>,
+    key_pressure_group: Option<Identifier>,
 }
 
 impl CallbackControlResponse {
@@ -76,6 +77,7 @@ impl CallbackControlResponse {
             points,
             step,
             initial: None,
+            key_pressure_group: None,
         })
     }
 
@@ -94,6 +96,10 @@ impl CallbackControlResponse {
 
     pub fn initial(&self) -> Option<f64> {
         self.initial
+    }
+
+    pub fn key_pressure_group(&self) -> Option<&Identifier> {
+        self.key_pressure_group.as_ref()
     }
 }
 
@@ -298,7 +304,13 @@ pub(crate) fn validate_local_with_limit(
                     return Err(invalid("control source must not have voice scope"));
                 }
                 if let Some(callback) = binding.callback() {
-                    if source.scope() != SourceScope::Part
+                    if callback.key_pressure_group().is_some() {
+                        if source.scope() != SourceScope::Trigger {
+                            return Err(invalid(
+                                "callback key pressure requires a trigger-scoped source",
+                            ));
+                        }
+                    } else if source.scope() != SourceScope::Part
                         || definition.routes().iter().any(|r| {
                             r.source() == source.name() && route_depth_name(r.target()).is_none()
                         })
@@ -444,12 +456,15 @@ struct CallbackControlDefinition {
     step: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     initial: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key_pressure_group: Option<Identifier>,
 }
 impl TryFrom<CallbackControlDefinition> for CallbackControlResponse {
     type Error = Error;
 
     fn try_from(v: CallbackControlDefinition) -> Result<Self, Error> {
-        let response = Self::new(v.points, v.step)?;
+        let mut response = Self::new(v.points, v.step)?;
+        response.key_pressure_group = v.key_pressure_group;
         match v.initial {
             Some(initial) => response.with_initial(initial),
             None => Ok(response),
@@ -462,6 +477,7 @@ impl From<CallbackControlResponse> for CallbackControlDefinition {
             points: v.points,
             step: v.step,
             initial: v.initial,
+            key_pressure_group: v.key_pressure_group,
         }
     }
 }

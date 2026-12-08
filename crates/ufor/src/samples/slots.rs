@@ -278,7 +278,13 @@ impl PreparedSlots {
                 }
             }
             add_modulated_lfos(&mut modulated_lfos, &effective);
-            sound::validate_layers(&common, &effective, &slot.predicate, instrument.pan_law)?;
+            sound::validate_layers(
+                &common,
+                &effective,
+                &slot.predicate,
+                instrument.pan_law,
+                authored_settings.key_pressure_control.as_ref(),
+            )?;
             let active = std::array::from_fn(|i| common_active[i] || axes[i].is_active(&effective));
             if active.into_iter().any(|enabled| enabled) {
                 spatial_targets.insert(slot.predicate.name.clone(), active);
