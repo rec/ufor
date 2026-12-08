@@ -324,7 +324,7 @@ class LFO(EnveLFO):
 
 
 class EnvelopeStageControls(envelfo_contract.Definition):
-    """Signed additions from normalized part controls, sampled at stage entry."""
+    """Signed additions from normalized part controls to stage duration and target."""
 
     phase: Literal['on', 'release']
     segment_index: int = Field(strict=True, ge=0, le=number.MAX_INTEGER)
@@ -382,6 +382,9 @@ class Envelope(EnveLFO):
     repeat_count: int | None = Field(default=None, ge=1)
     stage_controls: list[EnvelopeStageControls] = Field(
         default_factory=list, exclude_if=lambda v: not v
+    )
+    dynamic_stage_controls: bool = Field(
+        default=False, strict=True, exclude_if=lambda v: not v
     )
 
     @model_validator(mode='after')
@@ -444,6 +447,8 @@ class Envelope(EnveLFO):
     @model_validator(mode='after')
     def bounded_stage_controls(self) -> Self:
         if not self.stage_controls:
+            if self.dynamic_stage_controls:
+                raise ValueError('Dynamic stage controls require stage control depths')
             return self
         if (
             self.scope != control.Scope.voice

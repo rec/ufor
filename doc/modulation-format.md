@@ -99,6 +99,25 @@ its resolved sequence separately. Existing authored Segment timing is unchanged.
 After model changes regenerate the published schema with
 `uv run --no-editable python schema/generate.py`.
 
+### Sampler envelope stage controls
+
+A sampler envelope with `stage_controls` normally samples its duration and
+target depths from normalized part controls at stage entry.
+`dynamic_stage_controls = true` additionally refreshes the active stage
+at 16-frame intervals from voice onset, continuing across release. The
+option requires stage control depths and inherits their existing envelope
+and sampler constraints. Omission selects stage-entry sampling.
+
+On each refresh, keep the stage's elapsed frames and entry level. A timed
+stage shortened to a positive duration at or below elapsed time advances
+from the last emitted level. A duration of zero applies the refreshed target
+immediately. A sustained stage uses its refreshed target after its duration
+has elapsed and uses its original entry level if the duration is extended
+beyond the elapsed time. Release takes precedence over refreshing the
+stage it leaves and starts from the last emitted level, or the initial level
+if no frame has been emitted. The release stage reads controls at entry.
+Render blocks and snapshot restore preserve the voice-relative refresh grid.
+
 `Envelope` and `LFO` inherit clock, scope, and position policy from `EnveLFO`.
 Their generator-specific fields are flat, without a `body` wrapper. Patch and
 Stage children inherit clock and scope; child overrides are rejected and inherited

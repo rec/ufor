@@ -447,6 +447,8 @@ pub(super) enum Raw {
         repeat_count: Option<i64>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         stage_controls: Vec<StageControlsWire>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        dynamic_stage_controls: bool,
     },
     Stages {
         #[serde(default, skip_serializing_if = "Authored::absent")]
@@ -640,6 +642,7 @@ impl Raw {
                 loop_end,
                 repeat_count,
                 stage_controls,
+                dynamic_stage_controls,
             } => {
                 if parent.is_some() && !stage_controls.is_empty() {
                     return Err(invalid(
@@ -679,6 +682,7 @@ impl Raw {
                             .into_iter()
                             .map(StageControlsWire::prepare)
                             .collect::<Result<_, _>>()?,
+                        dynamic_stage_controls,
                     }),
                 )
             }
@@ -1036,6 +1040,7 @@ pub(super) fn definition(value: &Generator, inherited: bool) -> Raw {
                 .iter()
                 .map(StageControlsWire::from_prepared)
                 .collect(),
+            dynamic_stage_controls: v.dynamic_stage_controls,
         },
         Body::SampleHold(v) => Raw::SampleHold {
             scope,
