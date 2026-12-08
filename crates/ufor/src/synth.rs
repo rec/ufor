@@ -411,9 +411,7 @@ impl SynthVoices {
                 source.resolve_target(target)
             })?;
             if !settings.amplitude_stage_controls().is_empty() {
-                return Err(invalid(
-                    "Stage controls require a sampler amplitude envelope",
-                ));
+                return Err(invalid("Envelope stage controls require a sampler"));
             }
             if settings
                 .modulation()

@@ -12,12 +12,19 @@ from pydantic import ValidationError
 
 from ufor import library_files
 from ufor.codec import MAX_SCORE_CHARACTERS, parse_score, score_toml
-from ufor.envelfo import LFO, EnvelfoParameter, EnvelfoScore, ParameterReference
+from ufor.envelfo import (
+    LFO,
+    EnvelfoParameter,
+    EnvelfoScore,
+    Envelope,
+    ParameterReference,
+)
 from ufor.interface import ScoreReference
 from ufor.library import Entry, Library, State
 from ufor.musical import OscillatorScore
 from ufor.oscillator import Oscillator
 from ufor.preset import PresetScore
+from ufor.samples.instrument import SampleInstrumentScore
 from ufor.selector import (
     LibraryConfig,
     LibraryRegistration,
@@ -28,6 +35,53 @@ from ufor.synth import SynthInstrumentScore
 
 CASES = json.loads(Path('conformance/selectors.json').read_text())
 PYTHON = Path('test/fixtures/library_python')
+
+
+@pytest.mark.parametrize('declared', [True, False])
+def test_materialized_sampler_envelope_checks_its_stage_controls(
+    declared: bool,
+) -> None:
+    raw = json.loads(Path('conformance/instrument.json').read_text())
+    body = json.loads(
+        Path('conformance/sample-modulation-stage-controls.json').read_text()
+    )
+    body['slices'] = raw['body']['slices']
+    body['slots'][0]['slice'] = body['slices'][0]['name']
+    body['slots'][0]['channels'] = raw['body']['slots'][0]['channels']
+    raw['body'] = body
+    contour = body['groups'][0]['envelfos']
+    envelope = Envelope.model_validate(contour['contour'])
+    contour['contour'] = {'kind': 'reference', 'score': {'path': 'contour.toml'}}
+    if not declared:
+        del body['settings']['controls']['shorten']
+    score = SampleInstrumentScore.model_validate(raw)
+    library = Library(
+        [
+            Entry(
+                library='local',
+                address='/contour.toml',
+                name='contour',
+                sha256='a' * 64,
+                score=EnvelfoScore(name='contour', title='Contour', body=envelope),
+            ),
+            Entry(
+                library='local',
+                address='/glass.toml',
+                name='glass',
+                sha256='b' * 64,
+                score=score,
+            ),
+        ]
+    )
+    if not declared:
+        with pytest.raises(ValueError, match='Unknown envelope stage control: shorten'):
+            library.materialize('local:glass')
+        return
+    materialized = library.materialize('local:glass')
+    assert isinstance(materialized, SampleInstrumentScore)
+    generator = materialized.body.groups[0].envelfos['contour']
+    assert isinstance(generator, Envelope)
+    assert generator.stage_controls == envelope.stage_controls
 
 
 @pytest.mark.parametrize('case', CASES['valid'])

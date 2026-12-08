@@ -496,6 +496,13 @@ class SampleInstrument(Model):
                 raise ValueError(
                     'Stage-controlled amplitude requires a note-on sampler slot'
                 )
+            if slot.trigger != enums.TriggerKind.start and (
+                any(effective.modulation_stage_controls())
+                or any(self.settings.modulation_stage_controls())
+            ):
+                raise ValueError(
+                    'Stage-controlled modulation requires a note-on sampler slot'
+                )
             end_hold = slot.playback.end_hold_release_time_constant_seconds is not None
             if end_hold or slot.choke_group in timed_choke_groups:
                 release = envelope.release

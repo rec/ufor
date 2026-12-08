@@ -7,11 +7,13 @@ from pydantic import TypeAdapter
 
 from ufor import modulation, synth, synth_trace
 from ufor.control import TempoMap
+from ufor.envelfo import Envelope
 from ufor.events import ControlChange, PerformanceEvent, Release, Trigger
 from ufor.instrument_trace import TriggerContext, TriggerRelease, VoiceRetirement
 from ufor.samples import trace
 from ufor.samples.controls import ControlDeclaration
 from ufor.samples.instrument import SampleInstrument
+from ufor.samples.processing import SoundSettings
 from ufor.samples.selection import Choke, Sustain, VoicePolicy, VoicePool
 from ufor.synth import SynthInstrument
 from ufor.voice_admission import VoiceAdmission, plan_retirements
@@ -49,6 +51,43 @@ def test_sampler_amplitude_stage_controls_require_declared_unipolar_sources() ->
         ValueError, match='Stage-controlled amplitude requires a note-on'
     ):
         SampleInstrument.model_validate(document)
+
+
+def test_sampler_modulation_stage_controls_require_a_note_on_and_part_controls() -> (
+    None
+):
+    fixture = (
+        Path(__file__).parents[1] / 'conformance/sample-modulation-stage-controls.json'
+    )
+    document = json.loads(fixture.read_text())
+    context = {'portable': True}
+    instrument = SampleInstrument.model_validate(document, context=context)
+    group = instrument.groups[0]
+    envelope = group.envelfos['contour']
+    assert isinstance(envelope, Envelope)
+    assert envelope.stage_controls[0].duration_depths == {'shorten': Fraction(-1, 32)}
+    assert group.validate_context().unresolved_controls == ['accent', 'shorten', 'tail']
+    assert group.validate_context(instrument.settings.controls).is_complete()
+    with pytest.raises(
+        ValueError, match='Modulation envelope stage controls require a sampler'
+    ):
+        SoundSettings(envelfos=group.envelfos)
+
+    del document['settings']['controls']['shorten']
+    with pytest.raises(ValueError, match='Unknown envelope stage control: shorten'):
+        SampleInstrument.model_validate(document, context=context)
+    document['settings']['controls']['shorten'] = {'polarity': 'bipolar'}
+    with pytest.raises(
+        ValueError, match='Envelope stage control must be unipolar: shorten'
+    ):
+        SampleInstrument.model_validate(document, context=context)
+    document['settings']['controls']['shorten'] = {}
+    document['slots'][0]['trigger'] = 'release'
+    document['slots'][0]['playback'] = {'mode': 'one_shot'}
+    with pytest.raises(
+        ValueError, match='Stage-controlled modulation requires a note-on'
+    ):
+        SampleInstrument.model_validate(document, context=context)
 
 
 def test_sample_trace_carries_the_captured_choke_release_override() -> None:

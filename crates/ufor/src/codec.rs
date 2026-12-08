@@ -566,7 +566,7 @@ pub fn parse_sound_settings_with_targets(
     parse_sound_settings_for_owner(text, format, limits, false, engine)
 }
 
-/// Decode a sampler's resolved sound settings with signed amplitude ratios.
+/// Decode resolved sampler settings with signed amplitude ratios and stage controls.
 pub fn parse_sampler_sound_settings(
     text: &str,
     format: Format,
@@ -579,7 +579,7 @@ fn parse_sound_settings_for_owner(
     text: &str,
     format: Format,
     limits: PreparationLimits,
-    signed_sampler_amplitude: bool,
+    sampler: bool,
     engine: impl Fn(&Target) -> Option<ResolvedTarget>,
 ) -> Result<SoundSettings, Error> {
     let data = parse_value(text, format)?;
@@ -587,20 +587,15 @@ fn parse_sound_settings_for_owner(
     match format {
         Format::Json => {
             let mut decoder = serde_json::Deserializer::from_str(text);
-            let value = SoundSettings::decode_with_targets(
-                &mut decoder,
-                limits,
-                signed_sampler_amplitude,
-                engine,
-            )
-            .map_err(|e| Error::Invalid(e.to_string()))?;
+            let value = SoundSettings::decode_with_targets(&mut decoder, limits, sampler, engine)
+                .map_err(|e| Error::Invalid(e.to_string()))?;
             decoder.end().map_err(|e| Error::Invalid(e.to_string()))?;
             Ok(value)
         }
         Format::Toml => SoundSettings::decode_with_targets(
             toml::de::Deserializer::parse(text).map_err(|e| Error::Invalid(e.to_string()))?,
             limits,
-            signed_sampler_amplitude,
+            sampler,
             engine,
         )
         .map_err(|e| Error::Invalid(e.to_string())),
