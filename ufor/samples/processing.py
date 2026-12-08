@@ -431,6 +431,9 @@ class CallbackControlResponse(Model, frozen=True):
         Field(min_length=2, max_length=128)
     )
     step: modulation_contract.Scalar = Field(default=0.0, ge=0, allow_inf_nan=False)
+    initial: (
+        Annotated[modulation_contract.Scalar, Field(allow_inf_nan=False)] | None
+    ) = Field(default=None, exclude_if=lambda value: value is None)
 
     model_config = pydantic.ConfigDict(revalidate_instances='always')
 
@@ -1319,6 +1322,10 @@ def _validate_callback_control(
         raise ValueError('Callback controls require part-scoped sampler route depth')
     if any(not source.minimum <= p <= source.maximum for p in binding.callback.points):
         raise ValueError('Callback control points exceed the source domain')
+    if (initial := binding.callback.initial) is not None and not (
+        source.minimum <= initial <= source.maximum
+    ):
+        raise ValueError('Callback control initial value exceeds the source domain')
 
 
 def _validate_control_source(

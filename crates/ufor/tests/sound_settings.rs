@@ -409,6 +409,11 @@ fn route_depth_requires_a_bounded_sampler_generator_route() {
             "callback control points exceed",
         ),
         (
+            "/bindings/2/callback/initial",
+            json!(1.5),
+            "callback control initial value exceeds",
+        ),
+        (
             "/modulation/routes/2/points/1/amount",
             json!(1.6),
             "control range",

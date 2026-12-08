@@ -56,6 +56,7 @@ impl EventBinding {
 pub struct CallbackControlResponse {
     points: Vec<f64>,
     step: f64,
+    initial: Option<f64>,
 }
 
 impl CallbackControlResponse {
@@ -71,7 +72,11 @@ impl CallbackControlResponse {
         if step < 0.0 {
             return Err(invalid("negative callback control step"));
         }
-        Ok(Self { points, step })
+        Ok(Self {
+            points,
+            step,
+            initial: None,
+        })
     }
 
     pub fn points(&self) -> &[f64] {
@@ -80,6 +85,15 @@ impl CallbackControlResponse {
 
     pub fn step(&self) -> f64 {
         self.step
+    }
+
+    pub fn with_initial(mut self, initial: f64) -> Result<Self, Error> {
+        self.initial = Some(finite(initial)?);
+        Ok(self)
+    }
+
+    pub fn initial(&self) -> Option<f64> {
+        self.initial
     }
 }
 
@@ -300,6 +314,14 @@ pub(crate) fn validate_local_with_limit(
                     {
                         return Err(invalid("callback control points exceed the source domain"));
                     }
+                    if callback
+                        .initial()
+                        .is_some_and(|v| v < source.minimum() || v > source.maximum())
+                    {
+                        return Err(invalid(
+                            "callback control initial value exceeds the source domain",
+                        ));
+                    }
                 }
                 let Some(controls) = controls else {
                     continue;
@@ -420,12 +442,18 @@ struct CallbackControlDefinition {
     points: Vec<f64>,
     #[serde(default)]
     step: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    initial: Option<f64>,
 }
 impl TryFrom<CallbackControlDefinition> for CallbackControlResponse {
     type Error = Error;
 
     fn try_from(v: CallbackControlDefinition) -> Result<Self, Error> {
-        Self::new(v.points, v.step)
+        let response = Self::new(v.points, v.step)?;
+        match v.initial {
+            Some(initial) => response.with_initial(initial),
+            None => Ok(response),
+        }
     }
 }
 impl From<CallbackControlResponse> for CallbackControlDefinition {
@@ -433,6 +461,7 @@ impl From<CallbackControlResponse> for CallbackControlDefinition {
         Self {
             points: v.points,
             step: v.step,
+            initial: v.initial,
         }
     }
 }
