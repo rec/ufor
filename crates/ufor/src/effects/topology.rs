@@ -68,6 +68,11 @@ impl Topology {
                 .map_err(|error| invalid(error.to_string()))?,
             None => Modulation::default(),
         };
+        if body.bindings.iter().any(
+            |binding| matches!(binding, Binding::Control(control) if control.callback().is_some()),
+        ) {
+            return Err(invalid("callback controls require sampler route depth"));
+        }
         if let Some(envelfos) = body.envelfos {
             let envelfos = envelfos
                 .into_iter()

@@ -220,4 +220,4 @@ SEQUENCE_RECORDS = (
 REFERENCE_LISTS = ('inputs', 'from', 'from_stages')
 REFERENCE_MAPS = ('outputs', 'event_outputs', 'duration_depths', 'target_depths')
 SOUND_CHILD_RECORDS = ('processing', 'envelope', 'tolerance', 'modulation')
-CHILD_RECORDS = ('body', 'envelfo', *SOUND_CHILD_RECORDS)
+CHILD_RECORDS = ('body', 'envelfo', 'callback', *SOUND_CHILD_RECORDS)

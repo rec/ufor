@@ -1177,6 +1177,7 @@ pub fn preparation_records(value: &Value, limits: PreparationLimits) -> Result<u
                         .ok_or(Error::ArithmeticRange)?;
                 }
                 "body" | "envelfo" | "modulation" | "processing" | "envelope" | "tolerance"
+                | "callback"
                     if child.is_object() =>
                 {
                     count = count.checked_add(1).ok_or(Error::ArithmeticRange)?;

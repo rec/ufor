@@ -309,6 +309,7 @@ fn shared_sound_settings_cases() {
             assert_eq!(restored.validate_context(None, limits).unwrap(), checks);
             assert_eq!(restored.processing(), settings.processing());
             assert_eq!(restored.modulation(), settings.modulation());
+            assert_eq!(restored.bindings(), settings.bindings());
             for entry in case["targets"].as_array().into_iter().flatten() {
                 let entry = entry.as_array().unwrap();
                 let address = target(entry);
@@ -371,6 +372,15 @@ fn route_depth_requires_a_bounded_sampler_generator_route() {
     controls.insert("volume-cc".into(), json!({}));
     controls.insert("cutoff-cc".into(), json!({}));
     codec::parse_sample_slots(&sampler["body"].to_string(), Format::Json, limits).unwrap();
+    sampler["body"]["settings"]["controls"]["pitch-cc"] = json!({"polarity": "bipolar"});
+    let error = codec::parse_sample_slots(&sampler["body"].to_string(), Format::Json, limits)
+        .err()
+        .unwrap();
+    assert!(
+        error
+            .to_string()
+            .contains("callback controls require a unipolar")
+    );
 
     let synth: Value = serde_json::from_str(include_str!(
         "../../../conformance/synth-voice-sources.json"
@@ -393,6 +403,11 @@ fn route_depth_requires_a_bounded_sampler_generator_route() {
     );
 
     for (pointer, value, message) in [
+        (
+            "/bindings/2/callback/points/1",
+            json!(-0.5),
+            "callback control points exceed",
+        ),
         (
             "/modulation/routes/2/points/1/amount",
             json!(1.6),

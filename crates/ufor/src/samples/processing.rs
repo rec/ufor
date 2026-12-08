@@ -6,7 +6,7 @@ use crate::error::Error;
 use crate::identifier::Identifier;
 use crate::modulation::{Modulation, SourceScope};
 use crate::number::Rational;
-use crate::quantity::exact_seconds;
+use crate::quantity::{exact_seconds, finite};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 pub(crate) use settings::SoundWire;
 pub use settings::{
@@ -49,11 +49,47 @@ impl EventBinding {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(
+    try_from = "CallbackControlDefinition",
+    into = "CallbackControlDefinition"
+)]
+pub struct CallbackControlResponse {
+    points: Vec<f64>,
+    step: f64,
+}
+
+impl CallbackControlResponse {
+    /// Points are evenly spaced across the unipolar input domain.
+    pub fn new(points: Vec<f64>, step: f64) -> Result<Self, Error> {
+        if !(2..=128).contains(&points.len()) {
+            return Err(invalid("callback control requires 2 to 128 points"));
+        }
+        for &point in &points {
+            finite(point)?;
+        }
+        let step = finite(step)?;
+        if step < 0.0 {
+            return Err(invalid("negative callback control step"));
+        }
+        Ok(Self { points, step })
+    }
+
+    pub fn points(&self) -> &[f64] {
+        &self.points
+    }
+
+    pub fn step(&self) -> f64 {
+        self.step
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "ControlDefinition", into = "ControlDefinition")]
 pub struct ControlBinding {
     name: Identifier,
     control: Identifier,
     smoothing: Rational,
+    callback: Option<CallbackControlResponse>,
 }
 impl ControlBinding {
     pub fn new(name: Identifier, control: Identifier, smoothing: Rational) -> Result<Self, Error> {
@@ -64,7 +100,12 @@ impl ControlBinding {
             name,
             control,
             smoothing,
+            callback: None,
         })
+    }
+    pub fn with_callback(mut self, callback: CallbackControlResponse) -> Self {
+        self.callback = Some(callback);
+        self
     }
     pub fn name(&self) -> &Identifier {
         &self.name
@@ -74,6 +115,9 @@ impl ControlBinding {
     }
     pub fn smoothing(&self) -> Rational {
         self.smoothing
+    }
+    pub fn callback(&self) -> Option<&CallbackControlResponse> {
+        self.callback.as_ref()
     }
 }
 
@@ -208,7 +252,15 @@ pub(crate) fn validate_local_with_limit(
     crate::quantity::record_budget(
         definition
             .record_count()
-            .checked_add(bindings.len())
+            .checked_add(
+                bindings
+                    .iter()
+                    .map(|b| match b {
+                        Binding::Control(b) => b.callback().map_or(1, |c| 2 + c.points().len()),
+                        _ => 1,
+                    })
+                    .sum::<usize>(),
+            )
             .and_then(|n| n.checked_add(controls.map_or(0, BTreeMap::len)))
             .ok_or(Error::ArithmeticRange)?,
         maximum,
@@ -231,12 +283,36 @@ pub(crate) fn validate_local_with_limit(
                 if source.scope() == SourceScope::Voice {
                     return Err(invalid("control source must not have voice scope"));
                 }
+                if let Some(callback) = binding.callback() {
+                    if source.scope() != SourceScope::Part
+                        || definition.routes().iter().any(|r| {
+                            r.source() == source.name() && route_depth_name(r.target()).is_none()
+                        })
+                    {
+                        return Err(invalid(
+                            "callback controls require part-scoped sampler route depth",
+                        ));
+                    }
+                    if callback
+                        .points()
+                        .iter()
+                        .any(|&p| p < source.minimum() || p > source.maximum())
+                    {
+                        return Err(invalid("callback control points exceed the source domain"));
+                    }
+                }
                 let Some(controls) = controls else {
                     continue;
                 };
                 let declaration = controls
                     .get(&binding.control)
                     .ok_or_else(|| invalid("unknown control declaration"))?;
+                if binding.callback().is_some() {
+                    if declaration.polarity() != Polarity::Unipolar {
+                        return Err(invalid("callback controls require a unipolar declaration"));
+                    }
+                    continue;
+                }
                 let minimum = if declaration.polarity() == Polarity::Bipolar {
                     -1.0
                 } else {
@@ -340,6 +416,28 @@ impl From<EventBinding> for EventDefinition {
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct CallbackControlDefinition {
+    points: Vec<f64>,
+    #[serde(default)]
+    step: f64,
+}
+impl TryFrom<CallbackControlDefinition> for CallbackControlResponse {
+    type Error = Error;
+
+    fn try_from(v: CallbackControlDefinition) -> Result<Self, Error> {
+        Self::new(v.points, v.step)
+    }
+}
+impl From<CallbackControlResponse> for CallbackControlDefinition {
+    fn from(v: CallbackControlResponse) -> Self {
+        Self {
+            points: v.points,
+            step: v.step,
+        }
+    }
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ControlDefinition {
     name: Identifier,
     #[serde(default = "control_kind")]
@@ -347,6 +445,8 @@ struct ControlDefinition {
     control: Identifier,
     #[serde(default = "smoothing")]
     smoothing: Smoothing,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    callback: Option<CallbackControlResponse>,
 }
 impl TryFrom<ControlDefinition> for ControlBinding {
     type Error = Error;
@@ -354,7 +454,9 @@ impl TryFrom<ControlDefinition> for ControlBinding {
         if v.kind != "control" {
             return Err(invalid("expected control binding"));
         }
-        Self::new(v.name, v.control, v.smoothing.value()?)
+        let mut binding = Self::new(v.name, v.control, v.smoothing.value()?)?;
+        binding.callback = v.callback;
+        Ok(binding)
     }
 }
 impl From<ControlBinding> for ControlDefinition {
@@ -364,6 +466,7 @@ impl From<ControlBinding> for ControlDefinition {
             kind: control_kind(),
             control: v.control,
             smoothing: Smoothing::Text(v.smoothing.to_string()),
+            callback: v.callback,
         }
     }
 }

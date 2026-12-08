@@ -46,7 +46,8 @@
           {"name":"eq-gain-depth","source":"cutoff-cc","target":{"name":"route-eq-gain","parameter":"depth"},"operation":"add","unit":"ratio","points":[{"input":0,"amount":0},{"input":1,"amount":1}]}]},
       "bindings":[{"kind":"envelfo","name":"wobble","reference":"wobble"},
         {"kind":"envelfo","name":"shape","reference":"shape"},
-        {"kind":"control","name":"pitch-cc","control":"pitch-cc","smoothing":0},
+        {"kind":"control","name":"pitch-cc","control":"pitch-cc","smoothing":"1/1000",
+         "callback":{"points":[0,0.25,1],"step":0.25}},
         {"kind":"control","name":"volume-cc","control":"volume-cc","smoothing":0},
         {"kind":"control","name":"cutoff-cc","control":"cutoff-cc","smoothing":0}]
     },"unresolved_controls":["pitch-cc","volume-cc","cutoff-cc"],"targets":[
