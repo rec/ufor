@@ -1379,7 +1379,16 @@ def _validate_generator_source(
         ):
             raise ValueError('Patch output range exceeds its declared source domain')
         return
-    if (source.scope, source.minimum, source.maximum) != (generator.scope, minimum, 1):
+    domain_minimums = (
+        (minimum, -1)
+        if isinstance(selected, Envelope) and selected.stage_controls
+        else (minimum,)
+    )
+    if (
+        source.scope != generator.scope
+        or source.minimum not in domain_minimums
+        or source.maximum != 1
+    ):
         raise ValueError('Generator source scope and domain must match its definition')
 
 

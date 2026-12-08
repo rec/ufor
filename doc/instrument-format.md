@@ -449,7 +449,10 @@ for one segment stay fixed until that segment ends.
 The envelope uses finite seconds-clock stages, a held sustain, and an explicit
 release ending at zero. Every combination of declared control values must keep
 the duration nonnegative and the target within [0, 1]. A controlled envelope
-may include sampled progress curves. A named envelope captures once per voice
+may include sampled progress curves. A stage-controlled envelope's generator
+binding can declare a source domain of [-1, 1] to map a signed route-depth
+scale. The envelope's captured levels stay in [0, 1].
+A named envelope captures once per voice
 and stage, and all its modulation routes use the same signal. Release of a
 named envelope starts from its own level. Voice lifetime follows the amplitude
 envelope. Latched key or velocity duration modulation and looping envelopes
