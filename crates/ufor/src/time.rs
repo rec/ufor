@@ -127,6 +127,16 @@ pub fn convert_tick(tick: i64, source: &Timebase, destination: &Timebase) -> Res
     i64::try_from(if tick < 0 { -magnitude } else { magnitude }).map_err(|_| Error::ArithmeticRange)
 }
 
+/// Convert an absolute native tick without rounding.
+pub fn convert_tick_exact(tick: i64, source: Rate, destination: Rate) -> Result<i64, Error> {
+    let magnitude = i128::from(convert_exact_distance(
+        tick.unsigned_abs(),
+        source,
+        destination,
+    )?);
+    i64::try_from(if tick < 0 { -magnitude } else { magnitude }).map_err(|_| Error::ArithmeticRange)
+}
+
 /// Convert an unsigned distance between native ticks, requiring an exact result.
 pub(crate) fn convert_exact_distance(
     ticks: u64,
