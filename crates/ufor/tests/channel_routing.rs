@@ -7,11 +7,13 @@ use ufor::samples::routing::{
 };
 use ufor::samples::slots::PreparedSlots;
 
+type StereoStageCase = (PanLaw, f64, f64, f64, [[f64; 2]; 2]);
+
 #[derive(Deserialize)]
 struct Vectors {
     pan: Vec<(PanLaw, bool, f64, [f64; 2])>,
     matrices: Vec<MatrixCase>,
-    stereo_stages: Vec<(PanLaw, f64, f64, f64, [[f64; 2]; 2])>,
+    stereo_stages: Vec<StereoStageCase>,
 }
 
 #[derive(Deserialize)]
