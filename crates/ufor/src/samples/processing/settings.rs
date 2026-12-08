@@ -355,7 +355,7 @@ pub fn biquad_coefficients(
     })
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Processing {
     #[serde(deserialize_with = "decibels")]
@@ -367,11 +367,40 @@ pub struct Processing {
     pan: f64,
     #[serde(deserialize_with = "finite_number")]
     stereo_balance: f64,
+    #[serde(deserialize_with = "finite_number", skip_serializing_if = "unity")]
+    stereo_width: f64,
+    #[serde(deserialize_with = "finite_number", skip_serializing_if = "zero")]
+    stereo_position: f64,
     #[serde(deserialize_with = "equalizer")]
     equalizer: Vec<EqualizerBand>,
     #[serde(deserialize_with = "filters")]
     filters: Vec<ResonantFilter>,
     filter_order: FilterOrder,
+}
+
+fn unity(value: &f64) -> bool {
+    *value == 1.0
+}
+
+fn zero(value: &f64) -> bool {
+    *value == 0.0
+}
+
+impl Default for Processing {
+    fn default() -> Self {
+        Self {
+            volume_db: 0.0,
+            invert_polarity: false,
+            tuning_cents: 0.0,
+            pan: 0.0,
+            stereo_balance: 0.0,
+            stereo_width: 1.0,
+            stereo_position: 0.0,
+            equalizer: Vec::new(),
+            filters: Vec::new(),
+            filter_order: FilterOrder::default(),
+        }
+    }
 }
 
 impl Processing {
@@ -389,6 +418,12 @@ impl Processing {
     }
     pub fn stereo_balance(&self) -> f64 {
         self.stereo_balance
+    }
+    pub fn stereo_width(&self) -> f64 {
+        self.stereo_width
+    }
+    pub fn stereo_position(&self) -> f64 {
+        self.stereo_position
     }
     pub fn equalizer(&self) -> &[EqualizerBand] {
         &self.equalizer
@@ -569,6 +604,8 @@ impl SoundSettings {
                 "tuning_cents" => Some((Unit::Cents, p.tuning_cents)),
                 "pan" => Some((Unit::Normalized, p.pan)),
                 "stereo_balance" => Some((Unit::Normalized, p.stereo_balance)),
+                "stereo_width" => Some((Unit::Normalized, p.stereo_width)),
+                "stereo_position" => Some((Unit::Normalized, p.stereo_position)),
                 _ => None,
             },
             _ if name.starts_with("eq-") => p
@@ -916,12 +953,12 @@ impl SoundSettings {
                     let field = r.target().parameter().as_str();
                     parameters[r.target()].scope() == Scope::Voice
                         && ((name == "processing"
-                            && matches!(field, "amplitude" | "tuning_cents" | "pan" | "stereo_balance"))
+                            && matches!(field, "amplitude" | "tuning_cents" | "pan" | "stereo_balance" | "stereo_width" | "stereo_position"))
                             || (name.starts_with("filter-") && matches!(field, "cutoff_hz" | "q"))
                             || (name.starts_with("eq-") && matches!(field, "frequency_hz" | "gain_db" | "bandwidth_octaves")))
                 })
                 .ok_or_else(|| {
-                    invalid("Route depth requires a voice pitch, amplitude, pan, stereo balance, filter cutoff or Q, or equalizer frequency, gain, or bandwidth route")
+                    invalid("Route depth requires a voice pitch, amplitude, spatial, filter cutoff or Q, or equalizer frequency, gain, or bandwidth route")
                 })?;
             if !bound_generators.get(route.source()).is_some_and(|g| {
                 (matches!(g.body(), Body::Envelope(_))

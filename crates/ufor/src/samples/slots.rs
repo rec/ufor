@@ -42,7 +42,7 @@ pub struct PreparedSlots {
     sustain_pressed: bool,
     limits: PreparationLimits,
     instrument_parameters: Vec<Parameter>,
-    spatial_targets: BTreeMap<Identifier, [bool; 2]>,
+    spatial_targets: BTreeMap<Identifier, [bool; 4]>,
     selections: Vec<Selection>,
     take_ids: BTreeMap<Identifier, Identifier>,
     pub(crate) has_random_or_shuffled_selection: bool,
@@ -175,7 +175,7 @@ impl PreparedSlots {
         let mut settings = BTreeMap::new();
         let mut playback = BTreeMap::new();
         let mut spatial_targets = BTreeMap::new();
-        let axes = [SpatialTarget::Pan, SpatialTarget::StereoBalance];
+        let axes = SpatialTarget::ALL;
         let common_active = axes.map(|axis| axis.is_active(&common));
         let declarations: Vec<SlotDeclaration> = instrument
             .slots
@@ -279,9 +279,8 @@ impl PreparedSlots {
             }
             add_modulated_lfos(&mut modulated_lfos, &effective);
             sound::validate_layers(&common, &effective, &slot.predicate, instrument.pan_law)?;
-            let [pan, balance] = axes.map(|axis| axis.is_active(&effective));
-            let active = [pan || common_active[0], balance || common_active[1]];
-            if active != [false, false] {
+            let active = std::array::from_fn(|i| common_active[i] || axes[i].is_active(&effective));
+            if active.into_iter().any(|enabled| enabled) {
                 spatial_targets.insert(slot.predicate.name.clone(), active);
             }
             if resolved
@@ -375,7 +374,7 @@ impl PreparedSlots {
 
     pub(super) fn spatial_targets(&self, slot: &Identifier) -> impl Iterator<Item = SpatialTarget> {
         let active = self.spatial_targets.get(slot).copied().unwrap_or_default();
-        [SpatialTarget::Pan, SpatialTarget::StereoBalance]
+        SpatialTarget::ALL
             .into_iter()
             .zip(active)
             .filter_map(|(axis, active)| active.then_some(axis))

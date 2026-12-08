@@ -366,7 +366,7 @@ fn authored_sampler_slots_check_references_and_prepare_controls() {
 fn sampler_layers_match_shared_spatial_bounds() {
     let vectors: Value =
         serde_json::from_str(include_str!("../../../conformance/sampler-spatial.json")).unwrap();
-    for (index, case) in vectors["slots"].as_array().unwrap().iter().enumerate() {
+    for case in vectors["slots"].as_array().unwrap() {
         let body = json!({
             "slices": [{"name": "audio", "asset": "clip", "end_frame": 16}],
             "settings": vectors["instrument"],
@@ -380,7 +380,7 @@ fn sampler_layers_match_shared_spatial_bounds() {
         if case["valid"] == true {
             prepared.unwrap();
         } else {
-            let target = if index < 3 { "pan" } else { "stereo_balance" };
+            let target = case["invalid_target"].as_str().unwrap();
             let error = prepared.unwrap_err();
             assert!(
                 error

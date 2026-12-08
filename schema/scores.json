@@ -7377,6 +7377,8 @@
             "tuning_cents": 0.0,
             "pan": 0.0,
             "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
             "equalizer": [],
             "filters": [],
             "filter_order": "before_amplitude"
@@ -8674,6 +8676,8 @@
             "tuning_cents": 0.0,
             "pan": 0.0,
             "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
             "equalizer": [],
             "filters": [],
             "filter_order": "before_amplitude"
@@ -12407,6 +12411,8 @@
             "tuning_cents": 0.0,
             "pan": 0.0,
             "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
             "equalizer": [],
             "filters": [],
             "filter_order": "before_amplitude"
@@ -14785,6 +14791,16 @@
           "title": "Stereo Balance",
           "type": "number"
         },
+        "stereo_width": {
+          "default": 1.0,
+          "title": "Stereo Width",
+          "type": "number"
+        },
+        "stereo_position": {
+          "default": 0.0,
+          "title": "Stereo Position",
+          "type": "number"
+        },
         "equalizer": {
           "items": {
             "$ref": "#/$defs/EqualizerBand"
@@ -16911,6 +16927,8 @@
             "tuning_cents": 0.0,
             "pan": 0.0,
             "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
             "equalizer": [],
             "filters": [],
             "filter_order": "before_amplitude"
@@ -17113,6 +17131,8 @@
             "tuning_cents": 0.0,
             "pan": 0.0,
             "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
             "equalizer": [],
             "filters": [],
             "filter_order": "before_amplitude"
@@ -18599,6 +18619,8 @@
             "tuning_cents": 0.0,
             "pan": 0.0,
             "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
             "equalizer": [],
             "filters": [],
             "filter_order": "before_amplitude"
@@ -19665,6 +19687,8 @@
             "tuning_cents": 0.0,
             "pan": 0.0,
             "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
             "equalizer": [],
             "filters": [],
             "filter_order": "before_amplitude"
@@ -19875,6 +19899,8 @@
             "tuning_cents": 0.0,
             "pan": 0.0,
             "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
             "equalizer": [],
             "filters": [],
             "filter_order": "before_amplitude"
@@ -21364,6 +21390,8 @@
             "tuning_cents": 0.0,
             "pan": 0.0,
             "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
             "equalizer": [],
             "filters": [],
             "filter_order": "before_amplitude"
@@ -21571,6 +21599,8 @@
             "tuning_cents": 0.0,
             "pan": 0.0,
             "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
             "equalizer": [],
             "filters": [],
             "filter_order": "before_amplitude"
@@ -21777,6 +21807,8 @@
             "tuning_cents": 0.0,
             "pan": 0.0,
             "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
             "equalizer": [],
             "filters": [],
             "filter_order": "before_amplitude"

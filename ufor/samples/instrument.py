@@ -547,11 +547,16 @@ class SampleInstrument(Model):
                 p.scope != control.Scope.voice for p in effective.modulation.parameters
             ):
                 raise ValueError('Slot parameters must have voice scope')
-            for target in ('pan', 'stereo_balance'):
+            for target, neutral in (
+                ('pan', 0),
+                ('stereo_balance', 0),
+                ('stereo_width', 1),
+                ('stereo_position', 0),
+            ):
                 instrument_bounds = spatial_bounds(self.settings, target)
                 slot_bounds = spatial_bounds(effective, target)
-                low = instrument_bounds[0] + slot_bounds[0]
-                high = instrument_bounds[1] + slot_bounds[1]
+                low = instrument_bounds[0] - neutral + slot_bounds[0]
+                high = instrument_bounds[1] - neutral + slot_bounds[1]
                 if not isfinite(low) or not isfinite(high):
                     raise ValueError(
                         f'Slot {slot.name}: combined {target} must be finite'
@@ -841,12 +846,16 @@ class SampleInstrumentScore(InterfaceScore):
                 for c in slot.channels
             ):
                 raise ValueError('Unknown channel in slot channel map')
-            for target, layout in (
-                ('pan', ['mono']),
-                ('stereo_balance', ['left', 'right']),
+            for target, neutral in (
+                ('pan', 0),
+                ('stereo_balance', 0),
+                ('stereo_width', 1),
+                ('stereo_position', 0),
             ):
+                stereo = target != 'pan'
+                layout = ['left', 'right'] if stereo else ['mono']
                 active = any(
-                    getattr(s.processing, target) != 0
+                    getattr(s.processing, target) != neutral
                     or any(
                         r.target.name == 'processing' and r.target.parameter == target
                         for r in s.modulation.routes
@@ -868,7 +877,7 @@ class SampleInstrumentScore(InterfaceScore):
                         spatial_pair_start(
                             output.channels,
                             slot.channels,
-                            stereo=target == 'stereo_balance',
+                            stereo=stereo,
                         )
                         is None
                     ):

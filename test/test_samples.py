@@ -546,6 +546,12 @@ def test_pan_and_routes_match_shared_vectors() -> None:
     for law, stereo, position, expected in vectors['pan']:
         gains = processing.pan_gains(position, processing.PanLaw(law), stereo=stereo)
         assert gains == pytest.approx(expected, abs=1e-14, rel=0)
+    for law, balance, width, position, expected in vectors['stereo_stages']:
+        matrix = processing.stereo_matrix(
+            balance, width, position, processing.PanLaw(law)
+        )
+        for row, wanted in zip(matrix, expected, strict=True):
+            assert row == pytest.approx(wanted, abs=1e-14, rel=0)
     for spec in vectors['matrices']:
         routes = [processing.ChannelRoute.model_validate(r) for r in spec['routes']]
         gains = [1.0] * len(spec['outputs'])
@@ -578,7 +584,7 @@ def test_sampler_spatial_bounds_include_activation_and_layering() -> None:
         (Path(__file__).parents[1] / 'conformance/sampler-spatial.json').read_text()
     )
     settings = SampleSettings.model_validate(vectors['instrument'])
-    for target in ('pan', 'stereo_balance'):
+    for target in ('pan', 'stereo_balance', 'stereo_width', 'stereo_position'):
         assert processing.spatial_bounds(settings, target) == tuple(vectors[target])
     for case in vectors['slots']:
         authored = document({'processing': case['processing']})
