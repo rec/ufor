@@ -43,7 +43,7 @@ fn sampler_trace_resumes_pending_grid_starts_without_replaying_events() {
             .restore(trace::TraceCheckpoint::from_json(&bad.to_string()).unwrap())
             .is_err()
     );
-    let saved = serde_json::to_string(&trace.checkpoint()).unwrap();
+    let saved = trace.checkpoint().to_json().unwrap();
     resumed
         .restore(trace::TraceCheckpoint::from_json(&saved).unwrap())
         .unwrap();
@@ -64,6 +64,37 @@ fn sampler_trace_resumes_pending_grid_starts_without_replaying_events() {
     actual.extend(resumed.advance(52, &[]).unwrap());
     actual.extend(resumed.advance(66, &events[15..]).unwrap());
     assert_eq!(json!(actual), json!(expected.actions));
+}
+
+#[test]
+fn sampler_trace_checkpoint_restores_long_trigger_history() {
+    let body = json!({
+        "slices": [{"name": "sample", "asset": "sample", "end_frame": 512}],
+        "slots": [{
+            "name": "take", "slice": "sample",
+            "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+            "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+        }]
+    });
+    let slots = PreparedSlots::from_json(&body.to_string(), PreparationLimits::default()).unwrap();
+    let mut trace = trace::TraceSession::new(&slots, 0, 0, None).unwrap();
+    let events: Vec<PerformanceEvent> = (0..10_000)
+        .map(|tick| {
+            serde_json::from_value(json!({
+                "kind": "trigger", "tick": tick, "ordinal": 0, "part": "main",
+                "trigger_id": format!("note-{tick}"), "key": 61
+            }))
+            .unwrap()
+        })
+        .collect();
+    trace.advance(10_000, &events).unwrap();
+    let encoded = trace.checkpoint().to_json().unwrap();
+    let mut restored = trace::TraceSession::new(&slots, 0, 0, None).unwrap();
+    restored
+        .restore(trace::TraceCheckpoint::from_json(&encoded).unwrap())
+        .unwrap();
+    assert_eq!(restored.next_frame(), 10_000);
+    assert_eq!(restored.checkpoint().to_json().unwrap(), encoded);
 }
 
 #[test]
@@ -633,7 +664,7 @@ fn run(case: &Value) -> Value {
     let mut actions = Vec::new();
     for batch in events.chunk_by(|first, second| first.tick == second.tick) {
         actions.extend(resumed.advance(batch[0].tick + 1, batch).unwrap());
-        let saved = serde_json::to_string(&resumed.checkpoint()).unwrap();
+        let saved = resumed.checkpoint().to_json().unwrap();
         resumed
             .restore(trace::TraceCheckpoint::from_json(&saved).unwrap())
             .unwrap();

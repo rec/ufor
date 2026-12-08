@@ -8,7 +8,6 @@ use super::slots::PreparedSlots;
 use super::source::{GeneratedSource, PreparedSource};
 use super::variation::{DrawEvent, ResolvedVariation};
 use super::window::SourceWindow;
-use crate::codec::{self, Format};
 use crate::control::schedule::{
     EventCoordinate, ScheduledEvent, quantized_tick, schedule_coordinates,
 };
@@ -258,11 +257,27 @@ struct CheckpointOnset {
 }
 
 impl TraceCheckpoint {
-    /// Decode using the portable document size, depth, and item limits.
+    /// Decode the typed checkpoint with the same size limit as `to_json`.
     pub fn from_json(text: &str) -> Result<Self, Error> {
-        codec::parse_value(text, Format::Json)?;
+        check_checkpoint_size(text)?;
         serde_json::from_str(text).map_err(|error| Error::Invalid(error.to_string()))
     }
+
+    /// Encode a checkpoint up to 16 MiB. Longer histories can outgrow the
+    /// generic score value-count limit while still fitting this budget.
+    pub fn to_json(&self) -> Result<String, Error> {
+        let text =
+            serde_json::to_string(self).map_err(|error| Error::Invalid(error.to_string()))?;
+        check_checkpoint_size(&text)?;
+        Ok(text)
+    }
+}
+
+fn check_checkpoint_size(text: &str) -> Result<(), Error> {
+    if text.len() > 16 * 1024 * 1024 {
+        return Err(Error::Limit("sampler checkpoint bytes"));
+    }
+    Ok(())
 }
 
 impl<'a, 'clock> TraceSession<'a, 'clock> {
