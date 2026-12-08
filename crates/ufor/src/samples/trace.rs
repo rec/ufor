@@ -8,6 +8,7 @@ use super::slots::PreparedSlots;
 use super::source::{GeneratedSource, PreparedSource};
 use super::variation::{DrawEvent, ResolvedVariation};
 use super::window::SourceWindow;
+use crate::codec::{self, Format};
 use crate::control::schedule::{
     EventCoordinate, ScheduledEvent, quantized_tick, schedule_coordinates,
 };
@@ -26,6 +27,7 @@ use crate::voice_release::ReleaseEvent;
 use crate::voice_start;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Serialize)]
@@ -225,22 +227,42 @@ fn prepare_impl<'a>(
 pub struct TraceSession<'a, 'clock> {
     state: State<'a, 'clock>,
     next_frame: i64,
-    clock: Option<(&'clock TempoMap, i64)>,
+    clock_digest: [u8; 32],
 }
 
-/// An in-memory checkpoint tied to the prepared sampler and fixed clock.
+/// A checkpoint tied to the authored sampler JSON, seed, and fixed clock.
 /// Unlike `SampleSnapshot`, it retains starts queued beyond the window.
-pub struct TraceCheckpoint<'a, 'clock> {
-    slots: &'a PreparedSlots,
-    clock: Option<(&'clock TempoMap, i64)>,
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct TraceCheckpoint {
+    version: u8,
+    sampler_digest: [u8; 32],
+    clock_digest: [u8; 32],
     next_frame: i64,
     selection: SelectionSnapshot,
     next_voice: u64,
+    #[serde(deserialize_with = "read_unique_voices")]
     voices: Vec<ActiveVoice>,
     triggers: Vec<ActiveTrigger>,
     latest_key_velocities: BTreeMap<Identifier, BTreeMap<i64, f64>>,
     sustain: BTreeMap<Identifier, bool>,
-    pending: BTreeMap<(i64, i64, u64), PendingOnset>,
+    pending: Vec<CheckpointOnset>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct CheckpointOnset {
+    tick: i64,
+    event: PerformanceEvent,
+    slots: Vec<Identifier>,
+}
+
+impl TraceCheckpoint {
+    /// Decode using the portable document size, depth, and item limits.
+    pub fn from_json(text: &str) -> Result<Self, Error> {
+        codec::parse_value(text, Format::Json)?;
+        serde_json::from_str(text).map_err(|error| Error::Invalid(error.to_string()))
+    }
 }
 
 impl<'a, 'clock> TraceSession<'a, 'clock> {
@@ -250,10 +272,12 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
         start_frame: i64,
         clock: Option<(&'clock TempoMap, i64)>,
     ) -> Result<Self, Error> {
+        let clock_json =
+            serde_json::to_vec(&clock).map_err(|error| Error::Invalid(error.to_string()))?;
         Ok(Self {
             state: State::new(slots, seed, clock)?,
             next_frame: start_frame,
-            clock,
+            clock_digest: Sha256::digest(clock_json).into(),
         })
     }
 
@@ -288,10 +312,11 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
         Ok(actions)
     }
 
-    pub fn checkpoint(&self) -> TraceCheckpoint<'a, 'clock> {
+    pub fn checkpoint(&self) -> TraceCheckpoint {
         TraceCheckpoint {
-            slots: self.state.slots,
-            clock: self.clock,
+            version: 1,
+            sampler_digest: self.state.slots.trace_source_digest,
+            clock_digest: self.clock_digest,
             next_frame: self.next_frame,
             selection: self.state.selection.snapshot(),
             next_voice: self.state.next_voice,
@@ -299,20 +324,31 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
             triggers: self.state.triggers.clone(),
             latest_key_velocities: self.state.latest_key_velocities.clone(),
             sustain: self.state.sustain.clone(),
-            pending: self.state.pending.clone(),
+            pending: self
+                .state
+                .pending
+                .iter()
+                .map(|(&(tick, _, _), pending)| CheckpointOnset {
+                    tick,
+                    event: pending.event.clone(),
+                    slots: pending.slots.clone(),
+                })
+                .collect(),
         }
     }
 
     /// Restore a checkpoint against the same prepared sampler and clock.
-    pub fn restore(&mut self, checkpoint: TraceCheckpoint<'a, 'clock>) -> Result<(), Error> {
-        if !std::ptr::eq(self.state.slots, checkpoint.slots)
-            || self.clock != checkpoint.clock
+    pub fn restore(&mut self, checkpoint: TraceCheckpoint) -> Result<(), Error> {
+        if checkpoint.version != 1
+            || self.state.slots.trace_source_digest != checkpoint.sampler_digest
+            || self.clock_digest != checkpoint.clock_digest
             || self.state.seed != checkpoint.selection.seed
         {
             return Err(Error::Invalid(
                 "Sampler checkpoint does not match the trace preparation".into(),
             ));
         }
+        let pending = self.validate_checkpoint(&checkpoint)?;
         let selection = SelectionState::from_snapshot(self.state.slots, checkpoint.selection)?;
         self.state.selection = selection;
         self.state.next_voice = checkpoint.next_voice;
@@ -320,9 +356,118 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
         self.state.triggers = checkpoint.triggers;
         self.state.latest_key_velocities = checkpoint.latest_key_velocities;
         self.state.sustain = checkpoint.sustain;
-        self.state.pending = checkpoint.pending;
+        self.state.pending = pending;
         self.next_frame = checkpoint.next_frame;
         Ok(())
+    }
+
+    fn validate_checkpoint(&self, checkpoint: &TraceCheckpoint) -> Result<PendingOnsets, Error> {
+        let invalid =
+            || Error::Invalid("Invalid sampler checkpoint lifecycle or pending onset".into());
+        let templates = &self.state.slots.trace_slots;
+        let mut triggers = BTreeMap::new();
+        for trigger in &checkpoint.triggers {
+            if !(0.0..=1.0).contains(&trigger.velocity)
+                || trigger
+                    .pitch_hz
+                    .is_some_and(|pitch| !pitch.is_finite() || pitch <= 0.0)
+                || trigger.logical_released && !trigger.physically_released
+                || trigger
+                    .templates
+                    .iter()
+                    .chain(&trigger.logical_release_templates)
+                    .any(|name| !templates.contains_key(name))
+                || triggers
+                    .insert((&trigger.part, &trigger.trigger_id), trigger)
+                    .is_some()
+            {
+                return Err(invalid());
+            }
+        }
+        if checkpoint.voices.iter().any(|voice| {
+            let id = voice
+                .voice_id
+                .as_str()
+                .strip_prefix("voice-")
+                .and_then(|value| value.parse::<u64>().ok());
+            id.is_none_or(|id| id >= checkpoint.next_voice)
+                || templates
+                    .get(&voice.template)
+                    .is_none_or(|slot| slot.choke_group != voice.choke_group)
+                || voice
+                    .trigger_id
+                    .as_ref()
+                    .is_some_and(|trigger_id| !triggers.contains_key(&(&voice.part, trigger_id)))
+        }) || checkpoint
+            .latest_key_velocities
+            .values()
+            .flat_map(|keys| keys.values())
+            .any(|value| !(0.0..=1.0).contains(value))
+        {
+            return Err(invalid());
+        }
+
+        let mut pending = BTreeMap::new();
+        for onset in &checkpoint.pending {
+            let Some((tempo, rate)) = self.state.clock else {
+                return Err(invalid());
+            };
+            let events::Action::Trigger {
+                part,
+                trigger_id,
+                key,
+                velocity,
+                pitch_hz,
+                ..
+            } = onset.event.payload.action()
+            else {
+                return Err(invalid());
+            };
+            let trigger = triggers.get(&(part, trigger_id)).ok_or_else(invalid)?;
+            if onset.event.tick >= checkpoint.next_frame
+                || onset.tick < checkpoint.next_frame
+                || trigger.physically_released
+                || trigger.key != *key
+                || trigger.velocity != *velocity
+                || trigger.pitch_hz != *pitch_hz
+                || onset.slots.is_empty()
+            {
+                return Err(invalid());
+            }
+            onset
+                .event
+                .payload
+                .validate_controls(self.state.slots.controls())?;
+            let mut matching_slots = Vec::new();
+            for name in &trigger.templates {
+                if let Some(grid) = templates[name].onset_grid {
+                    if quantized_tick(
+                        tempo,
+                        rate,
+                        onset.event.tick,
+                        grid.period_beats,
+                        grid.offset_beats,
+                    )? == Some(onset.tick)
+                    {
+                        matching_slots.push(name);
+                    }
+                }
+            }
+            if !matching_slots.into_iter().eq(&onset.slots)
+                || pending
+                    .insert(
+                        (onset.tick, onset.event.tick, onset.event.ordinal),
+                        PendingOnset {
+                            event: onset.event.clone(),
+                            slots: onset.slots.clone(),
+                        },
+                    )
+                    .is_some()
+            {
+                return Err(invalid());
+            }
+        }
+        Ok(pending)
     }
 }
 
@@ -422,7 +567,7 @@ struct State<'a, 'clock> {
     sustain: BTreeMap<Identifier, bool>,
     next_voice: u64,
     clock: Option<(&'clock TempoMap, i64)>,
-    pending: BTreeMap<(i64, i64, u64), PendingOnset>,
+    pending: PendingOnsets,
     occupied: BTreeMap<i64, u64>,
     pool_by_template: BTreeMap<Identifier, Option<Identifier>>,
     requires_admission: bool,
@@ -433,6 +578,8 @@ struct PendingOnset {
     event: PerformanceEvent,
     slots: Vec<Identifier>,
 }
+
+type PendingOnsets = BTreeMap<(i64, i64, u64), PendingOnset>;
 
 struct Onset<'a> {
     part: &'a Identifier,

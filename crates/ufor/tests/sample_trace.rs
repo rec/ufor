@@ -11,7 +11,10 @@ fn sampler_trace_resumes_pending_grid_starts_without_replaying_events() {
     let limits = PreparationLimits::default();
     let text = case["instrument"].to_string();
     let slots = PreparedSlots::from_json(&text, limits).unwrap();
-    let other_slots = PreparedSlots::from_json(&text, limits).unwrap();
+    let restored_slots = PreparedSlots::from_json(&text, limits).unwrap();
+    let mut different = case["instrument"].clone();
+    different["slots"][0]["mapping"]["lowest_key"] = json!(58);
+    let other_slots = PreparedSlots::from_json(&different.to_string(), limits).unwrap();
     let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
     let clock = TempoMap::decode(case["tempo_map"].clone(), limits).unwrap();
     let rate = case["sample_rate"].as_i64().unwrap();
@@ -24,8 +27,26 @@ fn sampler_trace_resumes_pending_grid_starts_without_replaying_events() {
     assert!(wrong.restore(trace.checkpoint()).is_err());
     let mut wrong_clock = trace::TraceSession::new(&slots, 0, 0, Some((&clock, rate + 1))).unwrap();
     assert!(wrong_clock.restore(trace.checkpoint()).is_err());
-    let mut resumed = trace::TraceSession::new(&slots, 0, 0, Some((&clock, rate))).unwrap();
-    resumed.restore(trace.checkpoint()).unwrap();
+    let mut resumed =
+        trace::TraceSession::new(&restored_slots, 0, 0, Some((&clock, rate))).unwrap();
+    let mut bad = json!(trace.checkpoint());
+    bad["pending"][0]["slots"][0] = json!("unknown-slot");
+    assert!(
+        resumed
+            .restore(trace::TraceCheckpoint::from_json(&bad.to_string()).unwrap())
+            .is_err()
+    );
+    let mut bad = json!(trace.checkpoint());
+    bad["voices"][0]["voice_id"] = json!("voice-9999");
+    assert!(
+        resumed
+            .restore(trace::TraceCheckpoint::from_json(&bad.to_string()).unwrap())
+            .is_err()
+    );
+    let saved = serde_json::to_string(&trace.checkpoint()).unwrap();
+    resumed
+        .restore(trace::TraceCheckpoint::from_json(&saved).unwrap())
+        .unwrap();
     assert_eq!(resumed.next_frame(), 12);
     assert!(resumed.advance(13, &events[3..5]).is_err());
     assert_eq!(resumed.next_frame(), 12);
@@ -604,7 +625,19 @@ fn run(case: &Value) -> Value {
         PreparationLimits::default(),
     )
     .unwrap();
-    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
-    let trace = trace::prepare(&slots, &events, 1).unwrap();
-    serde_json::from_str(&serde_json::to_string(&trace).unwrap()).unwrap()
+    let mut events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let expected = trace::prepare(&slots, &events, 1).unwrap();
+    events.sort_unstable_by_key(|event| event.tick);
+    let start_frame = events.first().map_or(0, |event| event.tick);
+    let mut resumed = trace::TraceSession::new(&slots, 1, start_frame, None).unwrap();
+    let mut actions = Vec::new();
+    for batch in events.chunk_by(|first, second| first.tick == second.tick) {
+        actions.extend(resumed.advance(batch[0].tick + 1, batch).unwrap());
+        let saved = serde_json::to_string(&resumed.checkpoint()).unwrap();
+        resumed
+            .restore(trace::TraceCheckpoint::from_json(&saved).unwrap())
+            .unwrap();
+    }
+    assert_eq!(json!(actions), json!(expected.actions));
+    serde_json::from_str(&serde_json::to_string(&expected).unwrap()).unwrap()
 }

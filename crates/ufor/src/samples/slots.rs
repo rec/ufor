@@ -32,6 +32,7 @@ use references::TakeReferences;
 /// Slot data used by sampler traces and render preparation.
 #[derive(Debug)]
 pub struct PreparedSlots {
+    pub(super) trace_source_digest: [u8; 32],
     eligibility: Eligibility,
     settings: BTreeMap<Identifier, ResolvedSlotSettings>,
     modulated_lfos: BTreeSet<String>,
@@ -338,6 +339,7 @@ impl PreparedSlots {
         }
         takes.validate_microphones()?;
         Ok(Self {
+            trace_source_digest: <sha2::Sha256 as sha2::Digest>::digest(text.as_bytes()).into(),
             eligibility: Eligibility::prepare(slots)?,
             settings,
             modulated_lfos,
