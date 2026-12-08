@@ -212,6 +212,7 @@ def test_portable_settings_and_context(case: dict) -> None:
     assert restored.validate_context() == checks
     assert restored.processing == settings.processing
     assert restored.modulation == settings.modulation
+    assert restored.bindings == settings.bindings
     for value in (settings, restored):
         if 'filter_order' in case:
             assert [f.name for f in value.processing.filters] == case['filter_order']
@@ -250,6 +251,9 @@ def test_route_depth_is_sampler_specific() -> None:
     score.body.settings.validate_context(
         score.body.settings.controls
     ).require_complete()
+    layer['controls']['pitch-cc'] = {'polarity': 'bipolar'}
+    with pytest.raises(ValueError, match='Callback controls require a unipolar'):
+        parse_score(json.dumps(document), 'json')
 
     synth = json.loads((CORPUS / 'synth-voice-sources.json').read_text())
     with pytest.raises(ValueError, match='Route depth requires a sampler instrument'):
@@ -276,9 +280,11 @@ def test_route_depth_rejects_an_unbounded_or_nongenerator_dependency() -> None:
         parse_sound_settings(json.dumps(document), 'json')
     document = json.loads(json.dumps(settings))
     document['modulation']['routes'][2]['source'] = 'wobble'
-    with pytest.raises(
-        ValueError, match='Route depth requires control bindings'
-    ):
+    with pytest.raises(ValueError, match='Route depth requires control bindings'):
+        parse_sound_settings(json.dumps(document), 'json')
+    document = json.loads(json.dumps(settings))
+    document['bindings'][2]['callback']['points'][1] = -0.5
+    with pytest.raises(ValueError, match='Callback control points exceed'):
         parse_sound_settings(json.dumps(document), 'json')
     document = json.loads(json.dumps(settings))
     document['envelfos']['wobble'].update(center=0.25, depth=0.5)

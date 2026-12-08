@@ -424,6 +424,17 @@ class EventBinding(Model):
     model_config = pydantic.ConfigDict(revalidate_instances='always')
 
 
+class CallbackControlResponse(Model, frozen=True):
+    """Map evenly spaced unipolar inputs before callback interpolation."""
+
+    points: list[Annotated[modulation_contract.Scalar, Field(allow_inf_nan=False)]] = (
+        Field(min_length=2, max_length=128)
+    )
+    step: modulation_contract.Scalar = Field(default=0.0, ge=0, allow_inf_nan=False)
+
+    model_config = pydantic.ConfigDict(revalidate_instances='always')
+
+
 class ControlBinding(Model):
     name: modulation_contract.Identifier
     kind: Literal['control'] = 'control'
@@ -433,6 +444,9 @@ class ControlBinding(Model):
         units.unit_validator('second', exact=True),
         pydantic.BeforeValidator(portable_smoothing),
     ] = Field(default=Fraction(1, 200), ge=0)
+    callback: CallbackControlResponse | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     model_config = pydantic.ConfigDict(revalidate_instances='always')
 
@@ -577,11 +591,12 @@ def _validate_available_bindings(
         if isinstance(binding, ControlBinding):
             if source.scope == 'voice':
                 raise ValueError('Control source must not have voice scope')
+            _validate_callback_control(source, binding, definition.routes)
             if controls is None:
                 continue
             if binding.control not in controls:
                 raise ValueError(f'Unknown control: {binding.control}')
-            _validate_control_source(source, controls[binding.control])
+            _validate_control_source(source, binding, controls[binding.control])
         elif isinstance(binding, EventBinding):
             _validate_event_source(source, binding, definition.routes)
         elif isinstance(binding, FollowerBinding):
@@ -641,7 +656,9 @@ def validate_local_bindings(
         if isinstance(binding, ControlBinding):
             if binding.control not in controls:
                 raise ValueError(f'Unknown control: {binding.control}')
-            _validate_control_source(source, controls[binding.control])
+            if binding.callback is not None:
+                raise ValueError('Callback controls require sampler route depth')
+            _validate_control_source(source, binding, controls[binding.control])
         elif isinstance(binding, EventBinding):
             _validate_event_source(source, binding, definition.routes)
         else:
@@ -670,7 +687,9 @@ class ModulationSettings(Model):
         patch_release_timings: dict[tuple[str, str], ReleaseTiming] = {}
         for binding in self.bindings:
             source = sources[binding.name]
-            if isinstance(binding, FollowerBinding):
+            if isinstance(binding, ControlBinding):
+                _validate_callback_control(source, binding, self.modulation.routes)
+            elif isinstance(binding, FollowerBinding):
                 if not self.follower_bindings:
                     raise ValueError('Follower bindings require an effect graph')
                 _validate_follower_source(source)
@@ -905,7 +924,7 @@ class SoundSettings(ModulationSettings):
                 if binding.control not in controls:
                     raise ValueError(f'Unknown control: {binding.control}')
                 _validate_control_source(
-                    sources[binding.name], controls[binding.control]
+                    sources[binding.name], binding, controls[binding.control]
                 )
         for name in self._stage_control_names():
             if not allow_stage_controls:
@@ -1289,9 +1308,26 @@ def _binding_sources(
     return sources
 
 
-def _validate_control_source(
-    source: modulation.Source, declaration: ControlDeclaration
+def _validate_callback_control(
+    source: modulation.Source, binding: ControlBinding, routes: list[modulation.Route]
 ) -> None:
+    if binding.callback is None:
+        return
+    if source.scope != 'part' or any(
+        route_depth_name(r.target) is None for r in routes if r.source == source.name
+    ):
+        raise ValueError('Callback controls require part-scoped sampler route depth')
+    if any(not source.minimum <= p <= source.maximum for p in binding.callback.points):
+        raise ValueError('Callback control points exceed the source domain')
+
+
+def _validate_control_source(
+    source: modulation.Source, binding: ControlBinding, declaration: ControlDeclaration
+) -> None:
+    if binding.callback is not None:
+        if declaration.polarity != control.Polarity.unipolar:
+            raise ValueError('Callback controls require a unipolar declaration')
+        return
     minimum = -1 if declaration.polarity == control.Polarity.bipolar else 0
     if source.scope == 'voice' or (source.minimum, source.maximum) != (minimum, 1):
         raise ValueError(

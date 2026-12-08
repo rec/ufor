@@ -2340,6 +2340,32 @@
       "title": "ByteOrder",
       "type": "string"
     },
+    "CallbackControlResponse": {
+      "additionalProperties": false,
+      "description": "Map evenly spaced unipolar inputs before callback interpolation.",
+      "properties": {
+        "points": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 128,
+          "minItems": 2,
+          "title": "Points",
+          "type": "array"
+        },
+        "step": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Step",
+          "type": "number"
+        }
+      },
+      "required": [
+        "points"
+      ],
+      "title": "CallbackControlResponse",
+      "type": "object"
+    },
     "CandleBank": {
       "additionalProperties": false,
       "properties": {
@@ -22244,6 +22270,17 @@
           ],
           "default": "1/200",
           "title": "Smoothing"
+        },
+        "callback": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallbackControlResponse"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

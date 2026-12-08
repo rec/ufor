@@ -66,6 +66,18 @@ Multiply the generator sample by this depth before evaluating the named
 route's mapping. Then apply the generator's usual activity weight.
 Routes sharing one generator can use different depth values.
 
+A part-scoped sampler route-depth control binding can declare `callback`
+with `points` and an optional `step`. The two to 128 points are evenly
+spaced across the unipolar input domain and must fit the modulation source
+domain. A renderer maps the carried input and incoming event values through
+this curve before interpolating within the callback. A positive step
+quantizes in the mapped domain. The binding's `smoothing` duration applies
+after interpolation, using groups of up to 16 frames measured from the
+callback start. Bindings on the same part with the same control, points,
+step, and smoothing share the controller trajectory. Destination depth
+is applied by the modulation route. Without `callback`, the binding
+retains its event-time ramp.
+
 LFO routes also accept control bindings, with a nonnegative rate domain and
 depth bounded by `1 - abs(center)`. The instrument contract specifies
 [frame ordering and phase advance](instrument-format.md#source-bindings-and-parameter-addresses).
