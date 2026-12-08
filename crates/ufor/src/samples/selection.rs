@@ -20,6 +20,7 @@ pub enum Mode {
 }
 
 /// One preparation's take choices and their state, independent of voice lifetime.
+#[derive(Clone)]
 pub struct TakeSelector {
     seed: u64,
     selections: Vec<Selection>,
@@ -222,12 +223,13 @@ pub(super) struct SlotSelection {
     pub(super) take: Option<Identifier>,
 }
 
+#[derive(Clone)]
 struct Slot {
     group: Option<usize>,
     take: Option<Identifier>,
 }
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Partition {
     part: Identifier,
     selection: Identifier,

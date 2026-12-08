@@ -236,7 +236,7 @@ struct RandomRange {
 #[derive(Debug)]
 pub struct Eligibility(Vec<Slot>);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct History {
     pub(super) held_keys: bool,
     pub(super) previous_keys: bool,

@@ -11,7 +11,7 @@ use crate::samples::variation::DrawEvent;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SelectionSnapshot {
     pub seed: u64,
@@ -32,6 +32,7 @@ pub struct SelectionSnapshot {
 }
 
 /// Selection and event facts owned by one trace preparation.
+#[derive(Clone)]
 pub struct SelectionState<'a> {
     slots: &'a PreparedSlots,
     selector: TakeSelector,
@@ -277,5 +278,12 @@ impl<'a> SelectionState<'a> {
     pub fn into_snapshot(mut self) -> SelectionSnapshot {
         self.state.sequences = self.selector.sequences().cloned().collect();
         self.state
+    }
+
+    pub(in crate::samples) fn snapshot(&self) -> SelectionSnapshot {
+        SelectionSnapshot {
+            sequences: self.selector.sequences().cloned().collect(),
+            ..self.state.clone()
+        }
     }
 }
