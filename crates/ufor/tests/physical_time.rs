@@ -3,7 +3,7 @@ use ufor::codec::{Format, parse_timebase};
 use ufor::error::Error;
 use ufor::identifier::Identifier;
 use ufor::number::Rational;
-use ufor::time::{PpqnClock, Rate, Timebase, convert_tick, duration_frames};
+use ufor::time::{PpqnClock, Rate, Timebase, convert_tick, convert_tick_exact, duration_frames};
 
 const CASES: &str = include_str!("../../../conformance/physical-time.json");
 
@@ -40,6 +40,20 @@ fn tick_conversion_matches_exact_shared_vectors() {
     let slow = timebase("slow", 1, i64::MAX);
     let fast = timebase("fast", i64::MAX, 1);
     assert!(convert_tick(i64::MAX, &slow, &fast).is_err());
+}
+
+#[test]
+fn exact_tick_conversion_preserves_event_coordinates_without_rounding() {
+    let score = Rate::new(1_000, 1).unwrap();
+    let audio = Rate::new(48_000, 1).unwrap();
+    assert_eq!(convert_tick_exact(-2, score, audio), Ok(-96));
+    assert_eq!(convert_tick_exact(96, audio, score), Ok(2));
+    assert!(convert_tick_exact(95, audio, score).is_err());
+    assert_eq!(convert_tick_exact(i64::MIN, audio, audio), Ok(i64::MIN));
+    assert_eq!(
+        convert_tick_exact(i64::MAX, score, audio),
+        Err(Error::ArithmeticRange)
+    );
 }
 
 #[test]

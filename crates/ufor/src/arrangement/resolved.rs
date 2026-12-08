@@ -25,7 +25,7 @@ use crate::{
     score::Score,
     sequence::EventStream,
     synth::score::{AudioOutput, AudioStream, PerformanceInput},
-    time::{Rate, TickRange, Timebase, convert_exact_distance},
+    time::{Rate, TickRange, Timebase, convert_tick_exact},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -580,7 +580,8 @@ impl<'a> Ports<'a> {
                 let child = &children[&selection.part];
                 let child_path = format!("{path}/{}", selection.part.as_str());
                 let source = child.output(&selection.output, &child_path)?;
-                let convert = |tick| exact_tick(tick, port.contract.rate, source.contract.rate);
+                let convert =
+                    |tick| convert_tick_exact(tick, port.contract.rate, source.contract.rate);
                 let native_window =
                     TickRange::new(convert(window.start())?, convert(window.end())?)?;
                 child.request(&child_path, &selection.output, native_window, requests)?;
@@ -666,7 +667,8 @@ impl Output<'_> {
                 let child = &children[&selection.part];
                 let source = child.output(&selection.output, path)?;
                 let (start, end) = source.extent(child, path)?;
-                let convert = |tick| exact_tick(tick, source.contract.rate, self.contract.rate);
+                let convert =
+                    |tick| convert_tick_exact(tick, source.contract.rate, self.contract.rate);
                 Ok((convert(start)?, end.map(convert).transpose()?))
             }
         }
@@ -700,7 +702,7 @@ impl EventPositions<'_> {
                 .try_fold(
                     (event.tick, self.rates[0]),
                     |(tick, source), destination| {
-                        Ok((exact_tick(tick, source, destination)?, destination))
+                        Ok((convert_tick_exact(tick, source, destination)?, destination))
                     },
                 )
                 .map(|(tick, _)| tick)
@@ -868,9 +870,4 @@ fn rate(clocks: &[Timebase], name: &Identifier) -> Rate {
         .find(|clock| clock.name() == name)
         .expect("validated port timebase")
         .rate()
-}
-
-fn exact_tick(tick: i64, source: Rate, target: Rate) -> Result<i64, Error> {
-    let magnitude = i128::from(convert_exact_distance(tick.unsigned_abs(), source, target)?);
-    i64::try_from(if tick < 0 { -magnitude } else { magnitude }).map_err(|_| Error::ArithmeticRange)
 }
