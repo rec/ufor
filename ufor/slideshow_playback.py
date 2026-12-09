@@ -66,6 +66,7 @@ class TransitionPlayback(Model, frozen=True):
 
 class SlideshowPlayback(StillPlayback):
     local_tick: int | None
+    score_tick: int | None
     waiting: bool
     next_boundary: int | None
     transition: TransitionPlayback | None
@@ -107,6 +108,8 @@ def evaluate_slideshow(
         t.outgoing: t for t in show.transitions if t.kind != 'cut' and t.duration > 0
     }
     incoming = 0
+    origins: list[int] = []
+    origin = 0
     for item in show.items:
         if item.visual_kind == VisualKind.video and (
             item.source_start is None
@@ -125,8 +128,15 @@ def evaluate_slideshow(
         )
         if incoming + outgoing > item.duration:
             raise ValueError(f'{item.name}: timed transitions overlap on this slide')
+        end = origin + item.duration
+        if end > MAX_INTEGER:
+            raise ValueError(
+                'authored slideshow position exceeds the signed 64-bit range'
+            )
+        origins.append(origin)
+        origin = end - outgoing
         incoming = outgoing
-    return _evaluate(show, commands, through, timed)
+    return _evaluate(show, commands, through, timed, origins)
 
 
 def _evaluate(
@@ -134,6 +144,7 @@ def _evaluate(
     commands: Sequence[StillCommand | PlaybackCommand],
     through: int,
     transitions: dict[str, Transition] | None = None,
+    origins: list[int] | None = None,
 ) -> SlideshowPlayback:
     if type(through) is not int or not 0 <= through <= MAX_INTEGER:
         raise ValueError('run tick must be a nonnegative signed 64-bit integer')
@@ -147,7 +158,7 @@ def _evaluate(
             timeline.apply(command)
         previous = tick
     timeline.expire(through)
-    return timeline.snapshot(through)
+    return timeline.snapshot(through, origins)
 
 
 class _Timeline:
@@ -254,15 +265,19 @@ class _Timeline:
                     self.observe(tick, 'cue', index, command.cue)
                     self.advance(index, tick, 'cue')
 
-    def snapshot(self, tick: int) -> SlideshowPlayback:
+    def snapshot(self, tick: int, origins: list[int] | None) -> SlideshowPlayback:
         item = self.show.items[self.index] if self.index is not None else None
         local_tick = None
+        score_tick = None
         waiting = False
         next_boundary = self.deadline
         transition = None
         if item is not None:
             position = self.held_at if self.held_at is not None else tick
             local_tick = min(position - self.started, item.duration)
+            if origins is not None:
+                assert self.index is not None
+                score_tick = origins[self.index] + local_tick
             manual = (item.advance or self.show.default_advance) != Advance.automatic
             waiting = manual and local_tick == item.duration
             boundaries = [next_boundary] if next_boundary is not None else []
@@ -292,6 +307,7 @@ class _Timeline:
             held=self.held_at is not None,
             deadline=self.deadline,
             local_tick=local_tick,
+            score_tick=score_tick,
             waiting=waiting,
             next_boundary=next_boundary,
             transition=transition,
