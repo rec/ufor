@@ -536,7 +536,7 @@ class SampleInstrument(Model):
                     if (
                         isinstance(binding, ControlBinding)
                         and binding.callback is not None
-                        and binding.callback.key_pressure_group is not None
+                        and sources[binding.name].scope == 'trigger'
                         and (
                             binding.control != self.settings.key_pressure_control
                             or slot.trigger != enums.TriggerKind.start

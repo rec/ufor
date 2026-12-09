@@ -1030,6 +1030,19 @@ def test_callback_key_pressure_requires_a_bound_note_on_source() -> None:
     assert restored == instrument
     callback = restored.model_dump()['slots'][0]['bindings'][0]['callback']
     assert callback == data['slots'][0]['bindings'][0]['callback']
+    raw = data['slots'][1]['bindings'][0]
+    assert restored.model_dump()['slots'][1]['bindings'][0]['callback'] == {
+        'points': [0, 1],
+        'step': 0,
+    }
+    raw['control'] = 'other'
+    with pytest.raises(ValidationError, match='requires the key pressure control'):
+        SampleInstrument.model_validate(data)
+    raw['control'] = 'pressure'
+    raw['smoothing'] = '1/100 s'
+    with pytest.raises(ValidationError, match='Per-key callback pressure requires raw'):
+        SampleInstrument.model_validate(data)
+    raw['smoothing'] = '0 s'
     slot = data['slots'][0]
     slot['bindings'][0]['control'] = 'other'
     with pytest.raises(ValidationError, match='requires the key pressure control'):

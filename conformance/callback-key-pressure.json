@@ -49,6 +49,32 @@
           }
         ]
       }
+    },
+    {
+      "name": "own-key",
+      "trigger": "start",
+      "slice": "sample",
+      "playback": {"mode": "one_shot"},
+      "channels": [{"input": "mono", "output": "mono", "gain": 1}],
+      "mapping": {"lowest_key": 60, "highest_key": 61, "pitch_tracking": false},
+      "envelfos": {"wobble": {"kind": "lfo", "rate": 0}},
+      "bindings": [
+        {"kind": "control", "name": "lane", "control": "pressure",
+         "smoothing": "0 s", "callback": {"points": [0, 1]}}
+      ],
+      "modulation": {
+        "sources": [{"name": "lane", "scope": "trigger", "minimum": 0, "maximum": 1}],
+        "parameters": [
+          {"target": {"name": "envelfo-wobble", "parameter": "rate"},
+           "scope": "voice", "unit": "hz", "minimum": 0, "maximum": 24, "default": 0}
+        ],
+        "routes": [
+          {"name": "rate", "source": "lane",
+           "target": {"name": "envelfo-wobble", "parameter": "rate"},
+           "operation": "add", "unit": "hz",
+           "points": [{"input": 0, "amount": 0}, {"input": 1, "amount": 24}]}
+        ]
+      }
     }
   ]
 }

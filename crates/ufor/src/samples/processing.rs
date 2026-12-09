@@ -310,19 +310,33 @@ pub(crate) fn validate_local_with_limit(
                                 "callback key pressure requires a trigger-scoped source",
                             ));
                         }
-                    } else if source.scope() != SourceScope::Part
-                        || definition.routes().iter().any(|r| {
-                            let target = r.target();
-                            let lfo_parameter = target.name().as_str().starts_with("envelfo-")
-                                && matches!(target.parameter().as_str(), "rate" | "depth");
-                            r.source() == source.name()
-                                && route_depth_name(target).is_none()
-                                && !lfo_parameter
-                        })
-                    {
-                        return Err(invalid(
-                            "callback controls require a part-scoped sampler route depth or LFO parameter",
-                        ));
+                    } else {
+                        if !matches!(source.scope(), SourceScope::Part | SourceScope::Trigger)
+                            || definition.routes().iter().any(|r| {
+                                let target = r.target();
+                                let lfo_parameter = target.name().as_str().starts_with("envelfo-")
+                                    && matches!(target.parameter().as_str(), "rate" | "depth");
+                                r.source() == source.name()
+                                    && route_depth_name(target).is_none()
+                                    && !lfo_parameter
+                            })
+                        {
+                            return Err(invalid(
+                                "callback controls require a sampler route depth or LFO parameter",
+                            ));
+                        }
+                        if source.scope() == SourceScope::Trigger
+                            && (source.minimum() != 0.0
+                                || source.maximum() != 1.0
+                                || callback.points() != [0.0, 1.0]
+                                || callback.step() != 0.0
+                                || callback.initial().is_some()
+                                || binding.smoothing().numerator() != 0)
+                        {
+                            return Err(invalid(
+                                "per-key callback pressure requires raw unipolar input",
+                            ));
+                        }
                     }
                     if callback
                         .points()

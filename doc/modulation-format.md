@@ -147,8 +147,20 @@ or its carried value. When no voice requests the source, use zero raw
 pressure. Map through the evenly spaced points, truncate to a multiple of
 the step if positive, then apply the existing callback smoother. The
 shared smoother retains its state across changes of requesting voice and
-through snapshot restore. Omission of the group keeps the existing
-part-scoped interpolated callback response.
+through snapshot restore.
+
+A trigger-scoped callback binding with no group reads the raw pressure
+of the voice's own key. It uses points `[0, 1]`, zero step and smoothing,
+and no initial override. The route can target an LFO parameter or a
+sampler route depth. For each part and key, interpolate from the carried
+value at the start of the callback through its queued pressure changes.
+Keep the last value through silent callbacks and snapshot restore. A
+voice starting partway through a callback reads its rate input from the
+start of that first buffer. Depth uses the actual output frame. Both
+use the output-frame offset in subsequent callbacks.
+
+Part-scoped bindings without a group use the normal callback response
+for their declared part controls.
 
 `Envelope` and `LFO` inherit clock, scope, and position policy from `EnveLFO`.
 Their generator-specific fields are flat, without a `body` wrapper. Patch and
