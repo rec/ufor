@@ -672,13 +672,13 @@ class SampleInstrument(Model):
                         sample_slice, self.settings.controls, direction
                     )
                 if slot.loop_point_controls is not None:
-                    if (
-                        slot.trigger != enums.TriggerKind.start
-                        or slot.source_window is not None
+                    if slot.trigger != enums.TriggerKind.start or (
+                        slot.source_window is not None
+                        and slot.source_window.loop_policy != 'preserve_continuous'
                     ):
                         raise ValueError(
-                            'Callback loop points require note-on slots '
-                            'without source windows'
+                            'Callback loop points require note-on slots and '
+                            'an unchanged end when using a source window'
                         )
                     slot.loop_point_controls.validate_slice(
                         sample_slice, direction, self.settings.controls
