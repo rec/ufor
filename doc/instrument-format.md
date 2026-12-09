@@ -294,6 +294,15 @@ This policy uses the authored slice throughout playback and release.
 It requires end depths, zero `offset_frames`, no `offset_depths`, and the
 default `empty_policy`. The unlooped policy remains the default.
 
+With `loop_policy = "capture_containing_loop"`, a forward note-on slot
+captures both bounds while retaining its authored forward loop. The
+latest possible start must be at or before the loop start, and the
+earliest possible end must be at or after the exclusive loop end. The
+captured end limits traversal after a sustain loop releases or a finite
+loop runs out of repetitions. This policy requires the default
+`empty_policy` and allows loop repetitions, while still excluding
+whole-sample repetitions, sample-end processing and other onset offsets.
+
 An optional file slot `onset_grid` sets an exact positive `period_beats`
 and an optional nonnegative `offset_beats` (default zero) on the host's
 quarter-note clock. It applies to ordinary note-on slots. This profile

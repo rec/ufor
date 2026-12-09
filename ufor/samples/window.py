@@ -38,14 +38,14 @@ class SourceWindowControls(Model):
     empty_policy: Literal['reject', 'choke_only'] = Field(
         default='reject', exclude_if=lambda v: v == 'reject'
     )
-    loop_policy: Literal['unlooped', 'preserve_continuous'] = Field(
-        default='unlooped', exclude_if=lambda v: v == 'unlooped'
-    )
+    loop_policy: Literal[
+        'unlooped', 'preserve_continuous', 'capture_containing_loop'
+    ] = Field(default='unlooped', exclude_if=lambda v: v == 'unlooped')
 
     @property
     def captures_onset(self) -> bool:
         """Whether the renderer needs a captured file interval at each onset."""
-        return self.loop_policy == 'unlooped'
+        return self.loop_policy != 'preserve_continuous'
 
     def validate_slice(
         self, source: Slice, declarations: dict[Identifier, ControlDeclaration]
@@ -70,12 +70,25 @@ class SourceWindowControls(Model):
                     'an indefinite forward loop through release'
                 )
             return
+        loop = source.loop
         extent = source.end_frame - source.start_frame
         latest_start = self.offset_frames + sum(
             max(0, d) for d in self.offset_depths.values()
         )
         earliest_end = extent + sum(min(0, d) for d in self.end_depths.values())
-        if self.empty_policy == 'reject' and latest_start >= earliest_end:
+        if self.loop_policy == 'capture_containing_loop':
+            if loop is None or loop.direction != Direction.forward:
+                raise ValueError('Captured loop windows require a forward loop')
+            if self.empty_policy != 'reject':
+                raise ValueError(
+                    'Captured loop windows require the reject empty policy'
+                )
+            if (
+                latest_start > loop.start_frame - source.start_frame
+                or earliest_end < loop.end_frame - source.start_frame
+            ):
+                raise ValueError('Source window controls can exclude part of the loop')
+        elif self.empty_policy == 'reject' and latest_start >= earliest_end:
             raise ValueError('Source window controls can produce an empty interval')
 
     def capture(

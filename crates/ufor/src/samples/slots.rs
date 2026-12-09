@@ -5,9 +5,7 @@ use super::controls::ControlDeclaration;
 use super::crossfade::Crossfade;
 use super::eligibility::{Eligibility, Slot, Trigger};
 use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
-use super::playback::{
-    Direction, Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback,
-};
+use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
 use super::processing::{Processing, SoundSettings};
 use super::routing::{ChannelRoute, PanLaw, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
@@ -642,15 +640,6 @@ impl SlotDeclaration {
                 return Err(invalid(
                     "Source window controls require note-on slots without repeats, \
                     end processing or other onset offsets",
-                ));
-            }
-            if window.captures_onset()
-                && (traversal.playback.direction == Direction::Mirror
-                    || slice.loop_settings().is_some())
-            {
-                return Err(invalid(
-                    "Source window controls require directional unlooped playback \
-                    when capturing an onset interval",
                 ));
             }
             window.prepare(slice, traversal.playback.direction, controls)?

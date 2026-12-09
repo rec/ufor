@@ -60,6 +60,7 @@ enum LoopPolicy {
     #[default]
     Unlooped,
     PreserveContinuous,
+    CaptureContainingLoop,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -78,10 +79,6 @@ pub(super) struct PreparedSourceWindow {
 }
 
 impl SourceWindowControls {
-    pub(super) fn captures_onset(&self) -> bool {
-        self.loop_policy == LoopPolicy::Unlooped
-    }
-
     pub(super) fn prepare(
         &self,
         slice: &Slice,
@@ -106,7 +103,7 @@ impl SourceWindowControls {
                 ));
             }
         }
-        if !self.captures_onset() {
+        if self.loop_policy == LoopPolicy::PreserveContinuous {
             if direction != Direction::Forward {
                 return Err(Error::Invalid(
                     "Continuous source windows require forward playback".into(),
@@ -129,6 +126,15 @@ impl SourceWindowControls {
             }
             return Ok(None);
         }
+        if self.loop_policy == LoopPolicy::Unlooped
+            && (direction == Direction::Mirror || slice.loop_settings().is_some())
+        {
+            return Err(Error::Invalid(
+                "Source window controls require directional unlooped playback \
+                when capturing an onset interval"
+                    .into(),
+            ));
+        }
         let latest_start = i128::from(self.offset_frames)
             + self
                 .offset_depths
@@ -141,7 +147,31 @@ impl SourceWindowControls {
                 .values()
                 .map(|d| i128::from((*d).min(0)))
                 .sum::<i128>();
-        if self.empty_policy == EmptyPolicy::Reject && latest_start >= earliest_end {
+        if self.loop_policy == LoopPolicy::CaptureContainingLoop {
+            if direction != Direction::Forward {
+                return Err(Error::Invalid(
+                    "Captured loop windows require forward playback".into(),
+                ));
+            }
+            let loop_ = slice
+                .loop_settings()
+                .filter(|loop_| loop_.direction() == Direction::Forward)
+                .ok_or_else(|| {
+                    Error::Invalid("Captured loop windows require a forward loop".into())
+                })?;
+            if self.empty_policy != EmptyPolicy::Reject {
+                return Err(Error::Invalid(
+                    "Captured loop windows require the reject empty policy".into(),
+                ));
+            }
+            if latest_start > i128::from(loop_.start_frame() - slice.start_frame())
+                || earliest_end < i128::from(loop_.end_frame() - slice.start_frame())
+            {
+                return Err(Error::Invalid(
+                    "Source window controls can exclude part of the loop".into(),
+                ));
+            }
+        } else if self.empty_policy == EmptyPolicy::Reject && latest_start >= earliest_end {
             return Err(Error::Invalid(
                 "Source window controls can produce an empty interval".into(),
             ));
