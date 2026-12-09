@@ -287,7 +287,6 @@ impl Cursor {
         };
         if mirror
             || overlap != 0
-            || self.loop_exit_terminal.is_some()
             || points.start_frame < head
             || points.end_frame > tail
             || points.end_frame <= points.start_frame

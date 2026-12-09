@@ -631,7 +631,7 @@ impl SlotDeclaration {
                 || self
                     .source_window
                     .as_ref()
-                    .is_some_and(|window| !window.preserves_continuous_end())
+                    .is_some_and(|window| !window.preserves_playback_end())
             {
                 return Err(invalid(
                     "Callback loop points require note-on slots and an unchanged end when using a source window",

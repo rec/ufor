@@ -90,8 +90,9 @@ pub(super) struct PreparedSourceWindow {
 }
 
 impl SourceWindowControls {
-    pub(super) fn preserves_continuous_end(&self) -> bool {
+    pub(super) fn preserves_playback_end(&self) -> bool {
         self.loop_policy == LoopPolicy::PreserveContinuous
+            || self.loop_exit_release_time_constant_seconds.is_some()
     }
 
     pub(super) fn prepare(

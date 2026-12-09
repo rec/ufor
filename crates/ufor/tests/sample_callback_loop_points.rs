@@ -6,6 +6,7 @@ use ufor::samples::cursor::Cursor;
 use ufor::samples::loop_points::ResolvedLoopPoints;
 use ufor::samples::playback::{Direction, Playback};
 use ufor::samples::slots::PreparedSlots;
+use ufor::samples::window::SourceWindow;
 
 #[test]
 fn callback_loop_points_resolve_in_playback_order() {
@@ -137,5 +138,63 @@ fn callback_loop_changes_preserve_cursor_phase_and_authored_onset() {
                     -1
                 },
         );
+    }
+}
+
+#[test]
+fn callback_loop_points_keep_the_captured_terminal_for_release() {
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/sample-callback-loop-points.json"
+    ))
+    .unwrap();
+    for (direction, mut raw, terminal, point) in [
+        (
+            Direction::Forward,
+            case["instrument"]["slices"][0].clone(),
+            115,
+            640,
+        ),
+        (
+            Direction::Backward,
+            case["backward_slice"].clone(),
+            3980,
+            3455,
+        ),
+    ] {
+        raw["loop"]["mode"] = json!("until_release");
+        let slice = parse_sample_slice(&raw.to_string(), Format::Json).unwrap();
+        let mut cursor = Cursor::new(
+            &slice,
+            Playback {
+                direction,
+                ..Playback::default()
+            },
+            4096,
+            48_000.0,
+            0,
+            0.0,
+        )
+        .unwrap()
+        .with_source_window(SourceWindow {
+            start_frame: slice.start_frame(),
+            end_frame: slice.end_frame(),
+            terminal_frame: Some(terminal),
+        })
+        .unwrap();
+        cursor
+            .update_loop_points(ResolvedLoopPoints {
+                start_frame: point,
+                end_frame: point + 1,
+                pre_entry_fade_frames: 0,
+            })
+            .unwrap();
+        cursor.advance(1200.0 * 48_000.0, 1).unwrap();
+        cursor.settle(1);
+        assert_eq!(cursor.state().index, point);
+        assert_eq!(cursor.state().terminal_at, None);
+        cursor.release();
+        cursor.settle(2);
+        assert_eq!(cursor.state().index, terminal);
+        assert_eq!(cursor.state().terminal_at, Some(2));
     }
 }
