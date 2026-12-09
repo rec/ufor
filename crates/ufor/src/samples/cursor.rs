@@ -224,7 +224,7 @@ impl Cursor {
 
     /// Narrow an unstarted, directional cursor to a captured physical interval.
     ///
-    /// Forward windows can retain a loop in its entirety, including its
+    /// Directional windows can retain a loop in its entirety, including its
     /// configured pre-entry crossfade. This operation does not allocate.
     pub fn with_source_window(mut self, window: SourceWindow) -> Option<Self> {
         let (start, end, mirror, loop_) = self.selection;
@@ -232,9 +232,7 @@ impl Cursor {
             || window.end_frame > end
             || window.start_frame >= window.end_frame
             || mirror
-            || loop_.is_some_and(|(a, b, _, _)| {
-                self.state.direction != 1 || window.start_frame > a || window.end_frame < b
-            })
+            || loop_.is_some_and(|(a, b, _, _)| window.start_frame > a || window.end_frame < b)
             || self.end_fade_frames != 0.0
             || self.end_hold
             || self.repeat_span_frames.is_some()

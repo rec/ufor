@@ -175,11 +175,11 @@ def test_continuous_source_window_keeps_the_authored_trace() -> None:
     for overrides in case['invalid_loops']:
         invalid = json.loads(fixture.read_text())['instrument']
         invalid['slices'][0]['loop'].update(overrides)
-        with pytest.raises(ValueError, match='indefinite forward loop'):
+        with pytest.raises(ValueError, match='indefinite directional loop'):
             SampleInstrument.model_validate(invalid)
     invalid = json.loads(fixture.read_text())['instrument']
     invalid['slots'][0]['playback'] = {'direction': 'backward'}
-    with pytest.raises(ValueError, match='require forward playback'):
+    with pytest.raises(ValueError, match='loop matching playback'):
         SampleInstrument.model_validate(invalid)
     authored = case['instrument']
     del authored['slots'][0]['source_window']
@@ -188,11 +188,21 @@ def test_continuous_source_window_keeps_the_authored_trace() -> None:
     )
 
 
-def test_source_windows_capture_bounds_around_the_authored_loop() -> None:
+@pytest.mark.parametrize('reverse', [False, True])
+def test_source_windows_capture_bounds_around_the_authored_loop(reverse: bool) -> None:
     fixture = (
         Path(__file__).parents[1] / 'conformance/sample-contained-loop-window.json'
     )
     case = json.loads(fixture.read_text())
+    if reverse:
+        case['instrument']['slots'][0]['playback'] = {'direction': 'backward'}
+        case['instrument']['slices'][0]['loop'].update(
+            direction='backward', start_frame=868, end_frame=1380
+        )
+        case['windows'] = [
+            {'start_frame': 868, 'end_frame': 1380},
+            {'start_frame': 100, 'end_frame': 2020},
+        ]
     instrument = SampleInstrument.model_validate(case['instrument'])
     events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
     prepared = trace.prepare(instrument, events, seed=0)
@@ -202,7 +212,7 @@ def test_source_windows_capture_bounds_around_the_authored_loop() -> None:
         if isinstance(a, trace.VoiceStart)
     ] == case['windows']
     for overrides in case['invalid_windows']:
-        invalid = json.loads(fixture.read_text())['instrument']
+        invalid = json.loads(instrument.model_dump_json())
         invalid['slots'][0]['source_window'].update(overrides)
         with pytest.raises(ValueError, match='can exclude part of the loop'):
             SampleInstrument.model_validate(invalid)

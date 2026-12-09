@@ -104,23 +104,20 @@ impl SourceWindowControls {
             }
         }
         if self.loop_policy == LoopPolicy::PreserveContinuous {
-            if direction != Direction::Forward {
-                return Err(Error::Invalid(
-                    "Continuous source windows require forward playback".into(),
-                ));
-            }
-            if slice.loop_settings().is_none_or(|loop_| {
-                loop_.direction() != Direction::Forward
-                    || loop_.mode() != LoopMode::ThroughRelease
-                    || loop_.repeat_count().is_some()
-            }) || self.offset_frames != 0
+            if direction == Direction::Mirror
+                || slice.loop_settings().is_none_or(|loop_| {
+                    loop_.direction() != direction
+                        || loop_.mode() != LoopMode::ThroughRelease
+                        || loop_.repeat_count().is_some()
+                })
+                || self.offset_frames != 0
                 || !self.offset_depths.is_empty()
                 || self.end_depths.is_empty()
                 || self.empty_policy != EmptyPolicy::Reject
             {
                 return Err(Error::Invalid(
                     "Continuous source windows require end-only depths and \
-                    an indefinite forward loop through release"
+                    an indefinite directional loop matching playback through release"
                         .into(),
                 ));
             }
@@ -148,25 +145,31 @@ impl SourceWindowControls {
                 .map(|d| i128::from((*d).min(0)))
                 .sum::<i128>();
         if self.loop_policy == LoopPolicy::CaptureContainingLoop {
-            if direction != Direction::Forward {
-                return Err(Error::Invalid(
-                    "Captured loop windows require forward playback".into(),
-                ));
-            }
             let loop_ = slice
                 .loop_settings()
-                .filter(|loop_| loop_.direction() == Direction::Forward)
+                .filter(|loop_| direction != Direction::Mirror && loop_.direction() == direction)
                 .ok_or_else(|| {
-                    Error::Invalid("Captured loop windows require a forward loop".into())
+                    Error::Invalid(
+                        "Captured loop windows require a directional loop matching playback".into(),
+                    )
                 })?;
             if self.empty_policy != EmptyPolicy::Reject {
                 return Err(Error::Invalid(
                     "Captured loop windows require the reject empty policy".into(),
                 ));
             }
-            if latest_start > i128::from(loop_.start_frame() - slice.start_frame())
-                || earliest_end < i128::from(loop_.end_frame() - slice.start_frame())
-            {
+            let (loop_start, loop_end) = if direction == Direction::Backward {
+                (
+                    slice.end_frame() - loop_.end_frame(),
+                    slice.end_frame() - loop_.start_frame(),
+                )
+            } else {
+                (
+                    loop_.start_frame() - slice.start_frame(),
+                    loop_.end_frame() - slice.start_frame(),
+                )
+            };
+            if latest_start > i128::from(loop_start) || earliest_end < i128::from(loop_end) {
                 return Err(Error::Invalid(
                     "Source window controls can exclude part of the loop".into(),
                 ));
