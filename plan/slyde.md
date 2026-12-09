@@ -273,8 +273,10 @@ downloads against their checksums and record the precise OS and architecture
 used for each result.
 
 On each physical test machine, launch an extracted archive with no project
-environment and open the [sealed media fixture](https://github.com/rec/slyde/tree/main/test/fixtures)
-as a local show. Check a second display at a different scale, then disconnect
+environment and open `hardware-check.json` from the sealed hardware-check ZIP
+attached to the release draft. The 40-second show includes an audible timing
+cue and a long still for device-disconnect checks. Follow the [fixture instructions](https://github.com/rec/slyde/blob/286911c/test/fixtures/HARDWARE.md).
+Check a second display at a different scale, then disconnect
 it during playback and confirm that the audience window closes and playback
 pauses. Check selected speaker output, pause/resume, device loss, and video
 and caption timing. Save a run report and confirm that Stop and Quit silence
