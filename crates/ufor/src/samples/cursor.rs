@@ -883,8 +883,7 @@ impl Cursor {
             }
             if finite_count.map_or(count > consumed, |c| c > 0)
                 || self.state.position != 0.0
-                || self.end_hold
-                || self.loop_exit_terminal.is_some()
+                || self.active_terminal_sample().is_some()
                 || self.pending_repeat_span().is_some()
             {
                 self.settle(frame);

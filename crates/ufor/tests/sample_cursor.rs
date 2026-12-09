@@ -158,6 +158,30 @@ fn held_loop_exit_reads_the_terminal_frame_outside_the_onset_window() {
 }
 
 #[test]
+fn held_sustain_exit_can_cancel_a_wrap_at_the_release_tick() {
+    let slice = parse_sample_slice(
+        r#"{"asset":"clip","name":"section","end_frame":12,
+            "loop":{"start_frame":5,"end_frame":8,"mode":"until_release"}}"#,
+        Format::Json,
+    )
+    .unwrap();
+    let mut cursor = Cursor::new(&slice, Playback::default(), 12, RATE, 0, 0.0)
+        .unwrap()
+        .with_source_window(SourceWindow {
+            start_frame: 0,
+            end_frame: 12,
+            terminal_frame: Some(7),
+        })
+        .unwrap();
+    cursor.advance(8.0 * RATE, 1).unwrap();
+    assert_eq!(cursor.state().index, 8);
+    cursor.release();
+    cursor.settle(1);
+    assert_eq!(cursor.state().terminal_at, Some(1));
+    assert_eq!(cursor.state().index, 7);
+}
+
+#[test]
 fn onset_offsets_follow_direction_and_exhaust_outside_the_slice() {
     let slice = parse_sample_slice(
         r#"{"asset":"clip","name":"section","start_frame":3,"end_frame":12}"#,
