@@ -249,8 +249,9 @@ and CLI call the same preparation and controller code.
 5. **Run observations and resilience.** Persist independent run records, test
    failure recovery and shutdown, and add replay only after the format can
    represent it completely.
-6. **Distribution.** Produce signed/notarized macOS artifacts, Windows release
-   bundles, and a documented Linux distribution target. Verify included Qt/media
+6. **Distribution.** Produce macOS bundles without Developer ID signing or
+   notarization, Windows release bundles, and a documented Linux distribution
+   target. Verify included Qt/media
    components, notices, fonts, fixtures, and applicable distribution obligations.
    Test the actual release artifacts on clean machines before declaring support.
 

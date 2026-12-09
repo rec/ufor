@@ -34,6 +34,30 @@ name exactly when it is `cue`. Serialization preserves omission separately from
 an explicit mode. Each adjacent slide pair may have only one transition, cuts
 have zero duration, and every embedded caption must use its track's language.
 
+## Media timing
+
+The score's timebase applies to slideshow duration, video and accompaniment
+source ranges, and the accompaniment's start in the show. A source range is
+half-open. At normal speed, a video's source range must span the slide's full
+authored duration, including any visible transition. A host rejects a source
+range that the available media cannot supply. Decoder end before the declared
+range is a playback failure. A manual or cue slide may wait after that range
+ends, with its last frame remaining visible.
+
+An automatic outgoing slide can overlap its next slide by the declared
+transition duration.
+The incoming slide starts at the beginning of the overlap. Both slides use
+their normal local positions until the outgoing slide ends. Crossfade opacity
+and wipe progress are linear over the overlap, with a wipe revealing the
+incoming image from left to right. A cut has no overlap. Operator navigation
+cuts to the destination and starts its local time from zero.
+
+Accompaniment is a separate finite source. Explicit Pause freezes the show
+clock and all media. During manual waits, the continue policy follows elapsed
+playback and the pause policy freezes accompaniment. The seek policy aligns
+accompaniment with the authored show position on slide entry. The accompaniment
+time and the elapsed performance time are distinct.
+
 ## Still-image playback
 
 The still-image profile follows the authored item order. The first item enters
