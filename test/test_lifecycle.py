@@ -167,10 +167,15 @@ def test_continuous_source_window_keeps_the_authored_trace() -> None:
     (voice,) = (a for a in prepared.actions if isinstance(a, trace.VoiceStart))
     assert voice.start_frame == 128
     assert 'window' not in voice.model_dump()
-    for overrides in case['invalid_windows']:
+    captured = json.loads(fixture.read_text())['instrument']
+    captured['slots'][0]['source_window'].update(case['captured_offset'])
+    result = trace.prepare(SampleInstrument.model_validate(captured), events, seed=0)
+    (start,) = (a for a in result.actions if isinstance(a, trace.VoiceStart))
+    assert start.model_dump()['window'] == case['captured_window']
+    for overrides, message in case['invalid_windows']:
         invalid = json.loads(fixture.read_text())['instrument']
         invalid['slots'][0]['source_window'].update(overrides)
-        with pytest.raises(ValueError, match='require end-only depths'):
+        with pytest.raises(ValueError, match=message):
             SampleInstrument.model_validate(invalid)
     for overrides in case['invalid_loops']:
         invalid = json.loads(fixture.read_text())['instrument']

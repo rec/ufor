@@ -103,25 +103,27 @@ impl SourceWindowControls {
                 ));
             }
         }
-        if self.loop_policy == LoopPolicy::PreserveContinuous {
+        let preserve_end = self.loop_policy == LoopPolicy::PreserveContinuous;
+        if preserve_end {
+            let capture_offset = self.offset_frames != 0 || !self.offset_depths.is_empty();
             if direction == Direction::Mirror
                 || slice.loop_settings().is_none_or(|loop_| {
                     loop_.direction() != direction
                         || loop_.mode() != LoopMode::ThroughRelease
                         || loop_.repeat_count().is_some()
                 })
-                || self.offset_frames != 0
-                || !self.offset_depths.is_empty()
-                || self.end_depths.is_empty()
+                || (!capture_offset && self.end_depths.is_empty())
                 || self.empty_policy != EmptyPolicy::Reject
             {
                 return Err(Error::Invalid(
-                    "Continuous source windows require end-only depths and \
+                    "Continuous source windows require bounds and \
                     an indefinite directional loop matching playback through release"
                         .into(),
                 ));
             }
-            return Ok(None);
+            if !capture_offset {
+                return Ok(None);
+            }
         }
         if self.loop_policy == LoopPolicy::Unlooped
             && (direction == Direction::Mirror || slice.loop_settings().is_some())
@@ -144,7 +146,7 @@ impl SourceWindowControls {
                 .values()
                 .map(|d| i128::from((*d).min(0)))
                 .sum::<i128>();
-        if self.loop_policy == LoopPolicy::CaptureContainingLoop {
+        if self.loop_policy != LoopPolicy::Unlooped {
             let loop_ = slice
                 .loop_settings()
                 .filter(|loop_| direction != Direction::Mirror && loop_.direction() == direction)
@@ -169,7 +171,9 @@ impl SourceWindowControls {
                     loop_.end_frame() - slice.start_frame(),
                 )
             };
-            if latest_start > i128::from(loop_start) || earliest_end < i128::from(loop_end) {
+            if latest_start > i128::from(loop_start)
+                || (!preserve_end && earliest_end < i128::from(loop_end))
+            {
                 return Err(Error::Invalid(
                     "Source window controls can exclude part of the loop".into(),
                 ));
@@ -214,7 +218,11 @@ impl PreparedSourceWindow {
         let start = (i128::from(self.declaration.offset_frames)
             + contribution(&self.declaration.offset_depths))
         .max(0);
-        let end = (extent + contribution(&self.declaration.end_depths)).min(extent);
+        let end = if self.declaration.loop_policy == LoopPolicy::PreserveContinuous {
+            extent
+        } else {
+            (extent + contribution(&self.declaration.end_depths)).min(extent)
+        };
         if start >= end {
             return None;
         }

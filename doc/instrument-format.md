@@ -289,10 +289,13 @@ Later controller changes affect subsequent note onsets.
 
 With `loop_policy = "preserve_continuous"`, the model retains declared
 `end_depths` for a directional slot with a matching indefinite
-`through_release` loop. The fixed offset is the first frame in playback order.
-This policy uses the authored slice throughout playback and release.
-It requires end depths, zero `offset_frames`, no `offset_depths`, and the
-default `empty_policy`. The unlooped policy remains the default.
+`through_release` loop. The authored end applies throughout playback and
+release. The slot captures the onset if it declares an offset or offset
+depths. The latest possible onset must be at or before the loop start in
+playback order. Without a captured offset the slot starts at the first
+frame of the authored slice and requires end depths. This policy
+requires the default `empty_policy`. The unlooped policy remains the
+default.
 
 With `loop_policy = "capture_containing_loop"`, a directional note-on
 slot captures both bounds while retaining its matching authored loop.
