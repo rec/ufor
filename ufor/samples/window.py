@@ -48,16 +48,27 @@ class SourceWindowControls(Model):
         return self.loop_policy != 'preserve_continuous'
 
     def validate_slice(
-        self, source: Slice, declarations: dict[Identifier, ControlDeclaration]
+        self,
+        source: Slice,
+        declarations: dict[Identifier, ControlDeclaration],
+        direction: Direction = Direction.forward,
     ) -> None:
         for name in self.offset_depths.keys() | self.end_depths.keys():
             if name not in declarations:
                 raise ValueError(f'Unknown source window control: {name}')
+        loop = source.loop
+        if self.loop_policy == 'unlooped' and (
+            loop is not None or direction == Direction.mirror
+        ):
+            raise ValueError(
+                'Source window controls require directional unlooped '
+                'playback when capturing an onset interval'
+            )
         if not self.captures_onset:
-            loop = source.loop
             if (
                 loop is None
-                or loop.direction != Direction.forward
+                or direction == Direction.mirror
+                or loop.direction != direction
                 or loop.mode != LoopMode.through_release
                 or loop.repeat_count is not None
                 or self.offset_frames
@@ -67,26 +78,34 @@ class SourceWindowControls(Model):
             ):
                 raise ValueError(
                     'Continuous source windows require end-only depths and '
-                    'an indefinite forward loop through release'
+                    'an indefinite directional loop matching playback through release'
                 )
             return
-        loop = source.loop
         extent = source.end_frame - source.start_frame
         latest_start = self.offset_frames + sum(
             max(0, d) for d in self.offset_depths.values()
         )
         earliest_end = extent + sum(min(0, d) for d in self.end_depths.values())
         if self.loop_policy == 'capture_containing_loop':
-            if loop is None or loop.direction != Direction.forward:
-                raise ValueError('Captured loop windows require a forward loop')
+            if (
+                loop is None
+                or direction == Direction.mirror
+                or loop.direction != direction
+            ):
+                raise ValueError(
+                    'Captured loop windows require a directional loop matching playback'
+                )
             if self.empty_policy != 'reject':
                 raise ValueError(
                     'Captured loop windows require the reject empty policy'
                 )
-            if (
-                latest_start > loop.start_frame - source.start_frame
-                or earliest_end < loop.end_frame - source.start_frame
-            ):
+            if direction == Direction.backward:
+                loop_start = source.end_frame - loop.end_frame
+                loop_end = source.end_frame - loop.start_frame
+            else:
+                loop_start = loop.start_frame - source.start_frame
+                loop_end = loop.end_frame - source.start_frame
+            if latest_start > loop_start or earliest_end < loop_end:
                 raise ValueError('Source window controls can exclude part of the loop')
         elif self.empty_policy == 'reject' and latest_start >= earliest_end:
             raise ValueError('Source window controls can produce an empty interval')

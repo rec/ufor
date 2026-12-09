@@ -391,13 +391,13 @@ fn continuous_source_window_keeps_the_authored_trace() {
             .extend(overrides.as_object().unwrap().clone());
         let error = PreparedSlots::from_json(&invalid.to_string(), PreparationLimits::default())
             .unwrap_err();
-        assert!(error.to_string().contains("indefinite forward loop"));
+        assert!(error.to_string().contains("indefinite directional loop"));
     }
     let mut invalid = case["instrument"].clone();
     invalid["slots"][0]["playback"] = json!({"direction": "backward"});
     let error =
         PreparedSlots::from_json(&invalid.to_string(), PreparationLimits::default()).unwrap_err();
-    assert!(error.to_string().contains("require forward playback"));
+    assert!(error.to_string().contains("loop matching playback"));
     case["instrument"]["slots"][0]
         .as_object_mut()
         .unwrap()
@@ -407,11 +407,22 @@ fn continuous_source_window_keeps_the_authored_trace() {
 
 #[test]
 fn source_windows_capture_bounds_around_the_authored_loop() {
-    let case: Value = serde_json::from_str(include_str!(
+    let mut case: Value = serde_json::from_str(include_str!(
         "../../../conformance/sample-contained-loop-window.json"
     ))
     .unwrap();
-    let result = run(&case);
+    check_contained_loop_window(&case);
+    case["instrument"]["slots"][0]["playback"] = json!({"direction": "backward"});
+    case["instrument"]["slices"][0]["loop"] = json!({
+        "direction": "backward", "mode": "until_release", "start_frame": 868, "end_frame": 1380
+    });
+    case["windows"] = json!([{"start_frame":868,"end_frame":1380},
+                            {"start_frame":100,"end_frame":2020}]);
+    check_contained_loop_window(&case);
+}
+
+fn check_contained_loop_window(case: &Value) {
+    let result = run(case);
     let windows: Vec<_> = result["actions"]
         .as_array()
         .unwrap()

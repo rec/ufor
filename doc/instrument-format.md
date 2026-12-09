@@ -288,17 +288,18 @@ and uses no voice capacity, even if the slot has an authored start delay.
 Later controller changes affect subsequent note onsets.
 
 With `loop_policy = "preserve_continuous"`, the model retains declared
-`end_depths` for a forward slot with an indefinite forward
-`through_release` loop. The fixed offset is the slice's start frame.
+`end_depths` for a directional slot with a matching indefinite
+`through_release` loop. The fixed offset is the first frame in playback order.
 This policy uses the authored slice throughout playback and release.
 It requires end depths, zero `offset_frames`, no `offset_depths`, and the
 default `empty_policy`. The unlooped policy remains the default.
 
-With `loop_policy = "capture_containing_loop"`, a forward note-on slot
-captures both bounds while retaining its authored forward loop. The
-latest possible start must be at or before the loop start, and the
-earliest possible end must be at or after the exclusive loop end. The
-captured end limits traversal after a sustain loop releases or a finite
+With `loop_policy = "capture_containing_loop"`, a directional note-on
+slot captures both bounds while retaining its matching authored loop.
+In playback order the latest possible start must be at or before the
+loop start, and the earliest possible end must be at or after the
+exclusive loop end. The captured end limits traversal after a sustain
+loop releases or a finite
 loop runs out of repetitions. This policy requires the default
 `empty_policy` and allows loop repetitions, while still excluding
 whole-sample repetitions, sample-end processing and other onset offsets.
