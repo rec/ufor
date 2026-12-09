@@ -251,8 +251,8 @@ and CLI call the same preparation and controller code.
    represent it completely.
 6. **Distribution.** Produce macOS bundles without Developer ID signing or
    notarization, Windows release bundles, and a documented Linux distribution
-   target. Verify included Qt/media
-   components, notices, fonts, fixtures, and applicable distribution obligations.
+   target. Verify included Qt/media components, notices, fonts, fixtures,
+   and applicable distribution obligations.
    Test the actual release artifacts on clean machines before declaring support.
 
 Use focused controller tests with a fake clock and local media fixtures. Add
@@ -262,6 +262,24 @@ unsupported codecs, repeated navigation, cancellation, device/display loss,
 run-write failure, and interruption during preparation and playback. Audio
 regression files use 48 kHz and at least one second. Automated tests supplement
 manual multi-monitor, high-DPI, audio-device, and packaged-app tests on each OS.
+
+## First-release qualification
+
+Build the [slyde release candidate](https://github.com/rec/slyde/actions/workflows/qualify.yml)
+from one revision on all three platforms. Keep each verified archive and its
+SHA-256 file. Inspect its `BUILD.json`, `BUNDLE-FILES.txt`, third-party notices,
+and source references before publishing the candidate. Verify the release
+downloads against their checksums and record the precise OS and architecture
+used for each result.
+
+On each physical test machine, launch an extracted archive with no project
+environment and open the [sealed media fixture](https://github.com/rec/slyde/tree/main/test/fixtures)
+as a local show. Check a second display at a different scale, then disconnect
+it during playback and confirm that the audience window closes and playback
+pauses. Check selected speaker output, pause/resume, device loss, and video
+and caption timing. Save a run report and confirm that Stop and Quit silence
+audio and release media. Record physical playback separately from offscreen
+rendering and the Linux virtual-output timing measurement.
 
 ## Additional work beyond the prompt
 
