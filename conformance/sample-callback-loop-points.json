@@ -1,0 +1,39 @@
+{
+  "asset_frames": 4096,
+  "instrument": {
+    "settings": {"controls": {"start": {}, "end": {}, "earlier": {}, "later": {}}},
+    "slices": [{
+      "name": "sample", "asset": "sample", "start_frame": 100, "end_frame": 2048,
+      "loop": {"start_frame": 128, "end_frame": 1536, "mode": "through_release",
+               "crossfade_frames": 48, "crossfade_mode": "pre_entry"}
+    }],
+    "slots": [{
+      "name": "held", "slice": "sample",
+      "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+      "channels": [{"input": "mono", "output": "mono", "gain": 1}],
+      "loop_point_controls": {
+        "start_depths": {"start": 512, "earlier": -256},
+        "end_depths": {"end": -1024, "later": 4096},
+        "pre_entry_fade_frames": "48 frames"
+      }
+    }]
+  },
+  "backward_slice": {
+    "name": "sample", "asset": "sample", "start_frame": 2048, "end_frame": 3996,
+    "loop": {"start_frame": 2560, "end_frame": 3968, "mode": "through_release",
+             "direction": "backward", "crossfade_frames": 48,
+             "crossfade_mode": "pre_entry"}
+  },
+  "callbacks": [
+    {"controls": {"start": 0, "end": 0, "earlier": 0, "later": 0},
+     "forward": [128, 1536, 48], "backward": [2560, 3968, 48]},
+    {"controls": {"start": 0.49999999, "end": 0.49999999, "earlier": 0, "later": 0},
+     "forward": [384, 1024, 48], "backward": [3072, 3712, 48]},
+    {"controls": {"start": 1, "end": 1, "earlier": 0, "later": 0},
+     "forward": [640, 641, 48], "backward": [3455, 3456, 48]},
+    {"controls": {"start": 0, "end": 0, "earlier": 0.375, "later": 0},
+     "forward": [32, 1536, 32], "backward": [2560, 4064, 32]},
+    {"controls": {"start": 0, "end": 0, "earlier": 1, "later": 1},
+     "forward": [0, 2048, 0], "backward": [2048, 4096, 0]}
+  ]
+}

@@ -5,6 +5,7 @@ use super::controls::ControlDeclaration;
 use super::crossfade::Crossfade;
 use super::eligibility::{Eligibility, Slot, Trigger};
 use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
+use super::loop_points::CallbackLoopControls;
 use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
 use super::processing::{Processing, SoundSettings};
 use super::routing::{ChannelRoute, PanLaw, SpatialTarget};
@@ -61,6 +62,7 @@ pub(super) struct TraceSlot {
     pub(super) source: PreparedSource,
     pub(super) onset_grid: Option<OnsetGrid>,
     pub(super) source_window: Option<PreparedSourceWindow>,
+    loop_point_controls: Option<CallbackLoopControls>,
     // Standalone slot settings can be resolved without complete audio routes.
     pub(super) channels: Result<Vec<ChannelRoute>, String>,
     pub(super) trigger: Trigger,
@@ -321,6 +323,7 @@ impl PreparedSlots {
                     source,
                     onset_grid: slot.onset_grid,
                     source_window,
+                    loop_point_controls: slot.loop_point_controls,
                     channels,
                     trigger: slot.predicate.trigger,
                     event_key: slot.predicate.mapping.event_key(),
@@ -408,6 +411,11 @@ impl PreparedSlots {
 
     pub fn playback(&self, slot: &str) -> Option<ResolvedSlotPlayback> {
         self.playback.get(slot).copied()
+    }
+
+    /// Fetch the validated callback loop declaration for a file slot.
+    pub fn loop_point_controls(&self, slot: &Identifier) -> Option<&CallbackLoopControls> {
+        self.trace_slots.get(slot)?.loop_point_controls.as_ref()
     }
 
     pub fn controls(&self) -> &BTreeMap<Identifier, ControlDeclaration> {
@@ -523,6 +531,7 @@ struct SlotDeclaration {
     source: SlotSource,
     onset_grid: Option<OnsetGrid>,
     source_window: Option<SourceWindowControls>,
+    loop_point_controls: Option<CallbackLoopControls>,
     group: Option<Identifier>,
     #[serde(default)]
     playback: SlotPlayback,
@@ -581,6 +590,11 @@ impl SlotDeclaration {
             if self.predicate.trigger != Trigger::Start {
                 return Err(invalid("Generated sources require a note-on slot"));
             }
+            if self.loop_point_controls.is_some() {
+                return Err(invalid(
+                    "Callback loop points require file-backed sampler slots",
+                ));
+            }
             if self.alignment_frames != 0
                 || self.variation.offset_frames != 0
                 || self.source_window.is_some()
@@ -612,6 +626,14 @@ impl SlotDeclaration {
             .get(slice_name)
             .ok_or_else(|| invalid(format!("Unknown slice: {}", slice_name.as_str())))?;
         let traversal = self.playback.resolve(defaults)?;
+        if let Some(loop_points) = &self.loop_point_controls {
+            if self.predicate.trigger != Trigger::Start || self.source_window.is_some() {
+                return Err(invalid(
+                    "Callback loop points require note-on slots without source windows",
+                ));
+            }
+            loop_points.validate_slice(slice, traversal.playback.direction, controls)?;
+        }
         if let Some(grid) = self.onset_grid {
             if grid.period_beats <= 0.into() || grid.offset_beats < 0.into() {
                 return Err(invalid(

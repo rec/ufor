@@ -7,6 +7,7 @@ pub mod crossfade;
 pub mod cursor;
 pub mod eligibility;
 pub mod inheritance;
+pub mod loop_points;
 pub mod playback;
 pub mod processing;
 mod random;
