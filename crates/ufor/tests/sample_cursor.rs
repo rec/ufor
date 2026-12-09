@@ -43,7 +43,8 @@ fn captured_window_clips_fractional_reads_and_survives_resume() {
         assert!(
             base.with_source_window(SourceWindow {
                 start_frame: 1,
-                end_frame: 7
+                end_frame: 7,
+                terminal_frame: None
             })
             .is_none()
         );
@@ -74,6 +75,7 @@ fn captured_window_preserves_sustain_wrap_and_shortens_the_release_tail() {
         base.with_source_window(SourceWindow {
             start_frame: 6,
             end_frame: 10,
+            terminal_frame: None,
         })
         .is_none()
     );
@@ -81,6 +83,7 @@ fn captured_window_preserves_sustain_wrap_and_shortens_the_release_tail() {
         .with_source_window(SourceWindow {
             start_frame: 4,
             end_frame: 10,
+            terminal_frame: None,
         })
         .unwrap();
     let mut cursor = initial;
@@ -100,6 +103,58 @@ fn captured_window_preserves_sustain_wrap_and_shortens_the_release_tail() {
     }
     restored.settle(9);
     assert!(restored.read_plan(9).is_none());
+}
+
+#[test]
+fn held_loop_exit_reads_the_terminal_frame_outside_the_onset_window() {
+    for (loop_direction, direction, mode, count, terminal) in [
+        ("forward", Direction::Forward, "until_release", "null", 2),
+        ("backward", Direction::Backward, "until_release", "null", 10),
+        ("forward", Direction::Forward, "through_release", "1", 2),
+        ("backward", Direction::Backward, "through_release", "1", 10),
+    ] {
+        let slice = parse_sample_slice(
+            &format!(
+                r#"{{"asset":"clip","name":"section","end_frame":12,
+                    "loop":{{"start_frame":5,"end_frame":8,"direction":"{loop_direction}",
+                    "mode":"{mode}","repeat_count":{count}}}}}"#
+            ),
+            Format::Json,
+        )
+        .unwrap();
+        let playback = Playback {
+            direction,
+            ..Playback::default()
+        };
+        let initial = Cursor::new(&slice, playback, 12, RATE, 0, 0.0)
+            .unwrap()
+            .with_source_window(SourceWindow {
+                start_frame: 4,
+                end_frame: 9,
+                terminal_frame: Some(terminal),
+            })
+            .unwrap();
+        let mut cursor = initial;
+        if mode == "until_release" {
+            cursor.advance(6.25 * RATE, 1).unwrap();
+            assert!(cursor.state().looping);
+            assert!(cursor.state().terminal_at.is_none());
+            cursor.release();
+            cursor.settle(2);
+        } else {
+            // A stride covering multiple loops must still stop at the tail.
+            assert_eq!(cursor.active_prefix(0, false, RATE, 100), 3);
+            cursor.advance(12.25 * RATE, 2).unwrap();
+        }
+        assert_eq!(cursor.state().terminal_at, Some(2));
+        assert_eq!(cursor.state().index, terminal);
+        let mut restored = initial.resume(*cursor.state(), 2).unwrap();
+        restored.advance(3.0 * RATE, 3).unwrap();
+        assert_eq!(
+            restored.read_plan(3).unwrap().sample(|index| index as f64),
+            terminal as f64
+        );
+    }
 }
 
 #[test]

@@ -221,6 +221,18 @@ def test_source_windows_capture_bounds_around_the_authored_loop(reverse: bool) -
         invalid['slots'][0]['source_window'].update(overrides)
         with pytest.raises(ValueError, match='can exclude part of the loop'):
             SampleInstrument.model_validate(invalid)
+    held = case['instrument']
+    window = held['slots'][0]['source_window']
+    window.update(case['held_exit'])
+    prepared = trace.prepare(SampleInstrument.model_validate(held), events, seed=0)
+    assert [
+        a.model_dump(mode='json')['window']
+        for a in prepared.actions
+        if isinstance(a, trace.VoiceStart)
+    ] == case['backward_exit_windows' if reverse else 'forward_exit_windows']
+    window['end_depths'] = {'bounds': -1948}
+    with pytest.raises(ValueError, match='requires a terminal frame in the slice'):
+        SampleInstrument.model_validate(held)
 
 
 def test_empty_source_window_chokes_without_admitting_a_voice() -> None:

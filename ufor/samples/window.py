@@ -4,7 +4,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
-from ..base import Frame, Identifier, Model
+from ..base import Frame, Identifier, Model, PositiveSeconds
 from ..control import Polarity
 from ..number import MAX_INTEGER
 from .controls import ControlDeclaration
@@ -13,10 +13,11 @@ from .playback import Slice
 
 
 class SourceWindow(Model):
-    """An absolute half-open interval in physical source frames."""
+    """An absolute half-open playback interval and optional held loop exit."""
 
     start_frame: Frame
     end_frame: Frame
+    terminal_frame: Frame | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode='after')
     def ordered(self) -> Self:
@@ -41,6 +42,9 @@ class SourceWindowControls(Model):
     loop_policy: Literal[
         'unlooped', 'preserve_continuous', 'capture_containing_loop'
     ] = Field(default='unlooped', exclude_if=lambda v: v == 'unlooped')
+    loop_exit_release_time_constant_seconds: PositiveSeconds | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @property
     def captures_onset(self) -> bool:
@@ -61,6 +65,15 @@ class SourceWindowControls(Model):
             if name not in declarations:
                 raise ValueError(f'Unknown source window control: {name}')
         loop = source.loop
+        hold_on_exit = self.loop_exit_release_time_constant_seconds is not None
+        if hold_on_exit and (
+            self.loop_policy != 'capture_containing_loop'
+            or loop is None
+            or (loop.mode == LoopMode.through_release and loop.repeat_count is None)
+        ):
+            raise ValueError(
+                'A held loop exit requires a sustain or finite loop window'
+            )
         if self.loop_policy == 'unlooped' and (
             loop is not None or direction == Direction.mirror
         ):
@@ -109,8 +122,12 @@ class SourceWindowControls(Model):
             else:
                 loop_start = loop.start_frame - source.start_frame
                 loop_end = loop.end_frame - source.start_frame
+            if hold_on_exit and earliest_end < 1:
+                raise ValueError(
+                    'A held loop exit requires a terminal frame in the slice'
+                )
             if latest_start > loop_start or (
-                not preserve_end and earliest_end < loop_end
+                not (preserve_end or hold_on_exit) and earliest_end < loop_end
             ):
                 raise ValueError('Source window controls can exclude part of the loop')
         elif self.empty_policy == 'reject' and latest_start >= earliest_end:
@@ -147,12 +164,23 @@ class SourceWindowControls(Model):
                 extent,
                 extent + sum(contribution(n, d) for n, d in self.end_depths.items()),
             )
+        terminal_frame = None
+        if self.loop_exit_release_time_constant_seconds is not None:
+            if direction == Direction.backward:
+                terminal_frame = source.end_frame - end
+            else:
+                terminal_frame = source.start_frame + end - 1
+            end = extent
         if start >= end:
             return None
         if direction == Direction.backward:
             return SourceWindow(
-                start_frame=source.end_frame - end, end_frame=source.end_frame - start
+                start_frame=source.end_frame - end,
+                end_frame=source.end_frame - start,
+                terminal_frame=terminal_frame,
             )
         return SourceWindow(
-            start_frame=source.start_frame + start, end_frame=source.start_frame + end
+            start_frame=source.start_frame + start,
+            end_frame=source.start_frame + end,
+            terminal_frame=terminal_frame,
         )

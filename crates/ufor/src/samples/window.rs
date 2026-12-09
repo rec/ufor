@@ -6,12 +6,15 @@ use crate::{control::Polarity, error::Error, identifier::Identifier, time::deser
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Absolute half-open interval in physical source frames.
+/// Absolute half-open playback interval and optional held loop exit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(try_from = "SourceWindowDefinition")]
 pub struct SourceWindow {
     pub start_frame: i64,
     pub end_frame: i64,
+    /// Physical sample frame to hold after looping ends, within the authored slice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal_frame: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -21,6 +24,8 @@ struct SourceWindowDefinition {
     start_frame: i64,
     #[serde(deserialize_with = "deserialize_frame")]
     end_frame: i64,
+    #[serde(default, deserialize_with = "crate::time::deserialize_optional_frame")]
+    terminal_frame: Option<i64>,
 }
 
 impl TryFrom<SourceWindowDefinition> for SourceWindow {
@@ -35,6 +40,7 @@ impl TryFrom<SourceWindowDefinition> for SourceWindow {
         Ok(Self {
             start_frame: value.start_frame,
             end_frame: value.end_frame,
+            terminal_frame: value.terminal_frame,
         })
     }
 }
@@ -52,6 +58,11 @@ pub(super) struct SourceWindowControls {
     empty_policy: EmptyPolicy,
     #[serde(default)]
     loop_policy: LoopPolicy,
+    #[serde(
+        default,
+        deserialize_with = "crate::quantity::deserialize_optional_seconds"
+    )]
+    loop_exit_release_time_constant_seconds: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -104,6 +115,23 @@ impl SourceWindowControls {
             }
         }
         let preserve_end = self.loop_policy == LoopPolicy::PreserveContinuous;
+        let hold_on_exit = self.loop_exit_release_time_constant_seconds.is_some();
+        if let Some(time_constant) = self.loop_exit_release_time_constant_seconds {
+            if !time_constant.is_finite() || time_constant <= 0.0 {
+                return Err(Error::Invalid(
+                    "Held loop exit requires a finite positive release time constant".into(),
+                ));
+            }
+            if self.loop_policy != LoopPolicy::CaptureContainingLoop
+                || slice.loop_settings().is_none_or(|loop_| {
+                    loop_.mode() == LoopMode::ThroughRelease && loop_.repeat_count().is_none()
+                })
+            {
+                return Err(Error::Invalid(
+                    "A held loop exit requires a sustain or finite loop window".into(),
+                ));
+            }
+        }
         if preserve_end {
             let capture_offset = self.offset_frames != 0 || !self.offset_depths.is_empty();
             if direction == Direction::Mirror
@@ -171,8 +199,13 @@ impl SourceWindowControls {
                     loop_.end_frame() - slice.start_frame(),
                 )
             };
+            if hold_on_exit && earliest_end < 1 {
+                return Err(Error::Invalid(
+                    "A held loop exit requires a terminal frame in the slice".into(),
+                ));
+            }
             if latest_start > i128::from(loop_start)
-                || (!preserve_end && earliest_end < i128::from(loop_end))
+                || (!(preserve_end || hold_on_exit) && earliest_end < i128::from(loop_end))
             {
                 return Err(Error::Invalid(
                     "Source window controls can exclude part of the loop".into(),
@@ -188,6 +221,7 @@ impl SourceWindowControls {
             slice: SourceWindow {
                 start_frame: slice.start_frame(),
                 end_frame: slice.end_frame(),
+                terminal_frame: None,
             },
             direction,
         }))
@@ -223,6 +257,21 @@ impl PreparedSourceWindow {
         } else {
             (extent + contribution(&self.declaration.end_depths)).min(extent)
         };
+        let terminal_frame = self
+            .declaration
+            .loop_exit_release_time_constant_seconds
+            .map(|_| {
+                if self.direction == Direction::Backward {
+                    self.slice.end_frame - end as i64
+                } else {
+                    self.slice.start_frame + end as i64 - 1
+                }
+            });
+        let end = if terminal_frame.is_some() {
+            extent
+        } else {
+            end
+        };
         if start >= end {
             return None;
         }
@@ -231,11 +280,13 @@ impl PreparedSourceWindow {
             Some(SourceWindow {
                 start_frame: self.slice.end_frame - end,
                 end_frame: self.slice.end_frame - start,
+                terminal_frame,
             })
         } else {
             Some(SourceWindow {
                 start_frame: self.slice.start_frame + start,
                 end_frame: self.slice.start_frame + end,
+                terminal_frame,
             })
         }
     }

@@ -307,6 +307,18 @@ loop runs out of repetitions. This policy requires the default
 `empty_policy` and allows loop repetitions, while still excluding
 whole-sample repetitions, sample-end processing and other onset offsets.
 
+`capture_containing_loop` also accepts
+`loop_exit_release_time_constant_seconds` on sustain or finite loops.
+The onset must stay at or before loop entry and the captured end must
+identify a terminal sample in the authored slice. The trace retains the
+authored playback end while looping and reports the separate physical
+`terminal_frame`. That frame can precede the captured onset in playback
+order. After sustain release or the last finite wrap, the portable cursor
+holds the terminal sample upon reaching its penultimate frame or if the
+cursor is already past it. It reports the hold frame so the consumer can
+start the specified fast release. Retirement is evaluated on individual
+output frames.
+
 An optional file slot `onset_grid` sets an exact positive `period_beats`
 and an optional nonnegative `offset_beats` (default zero) on the host's
 quarter-note clock. It applies to ordinary note-on slots. This profile
