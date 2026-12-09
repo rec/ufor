@@ -62,6 +62,47 @@ fn captured_window_clips_fractional_reads_and_survives_resume() {
 }
 
 #[test]
+fn captured_window_preserves_sustain_wrap_and_shortens_the_release_tail() {
+    let slice = parse_sample_slice(
+        r#"{"asset":"clip","name":"section","start_frame":2,"end_frame":12,
+            "loop":{"start_frame":5,"end_frame":8,"mode":"until_release"}}"#,
+        Format::Json,
+    )
+    .unwrap();
+    let base = Cursor::new(&slice, Playback::default(), 12, RATE, 0, 0.0).unwrap();
+    assert!(
+        base.with_source_window(SourceWindow {
+            start_frame: 6,
+            end_frame: 10,
+        })
+        .is_none()
+    );
+    let initial = base
+        .with_source_window(SourceWindow {
+            start_frame: 4,
+            end_frame: 10,
+        })
+        .unwrap();
+    let mut cursor = initial;
+    for frame in 0..4 {
+        cursor.settle(frame);
+        assert_eq!(cursor.state().index, 4 + frame);
+        cursor.advance(RATE, frame + 1).unwrap();
+    }
+    cursor.settle(4);
+    assert_eq!(cursor.state().index, 5);
+    let mut restored = initial.resume(*cursor.state(), 4).unwrap();
+    restored.release();
+    for frame in 4..9 {
+        restored.settle(frame);
+        assert_eq!(restored.state().index, frame + 1);
+        restored.advance(RATE, frame + 1).unwrap();
+    }
+    restored.settle(9);
+    assert!(restored.read_plan(9).is_none());
+}
+
+#[test]
 fn onset_offsets_follow_direction_and_exhaust_outside_the_slice() {
     let slice = parse_sample_slice(
         r#"{"asset":"clip","name":"section","start_frame":3,"end_frame":12}"#,

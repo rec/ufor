@@ -18939,7 +18939,8 @@
           "default": "unlooped",
           "enum": [
             "unlooped",
-            "preserve_continuous"
+            "preserve_continuous",
+            "capture_containing_loop"
           ],
           "title": "Loop Policy",
           "type": "string"

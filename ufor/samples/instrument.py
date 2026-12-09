@@ -652,7 +652,7 @@ class SampleInstrument(Model):
                     raise ValueError(f'Slot {slot.name}: play_count requires one_shot')
                 repeat_span = slot.playback.repeat_span_frames
                 if slot.source_window is not None:
-                    captures_onset = slot.source_window.captures_onset
+                    loop_policy = slot.source_window.loop_policy
                     if (
                         slot.trigger != enums.TriggerKind.start
                         or slot.playback.play_count not in (None, 1)
@@ -665,7 +665,7 @@ class SampleInstrument(Model):
                             'Source window controls require note-on slots without '
                             'repeats, end processing or other onset offsets'
                         )
-                    if captures_onset and (
+                    if loop_policy == 'unlooped' and (
                         direction == enums.Direction.mirror
                         or sample_slice.loop is not None
                     ):
@@ -673,9 +673,19 @@ class SampleInstrument(Model):
                             'Source window controls require directional unlooped '
                             'playback when capturing an onset interval'
                         )
-                    if not captures_onset and direction != enums.Direction.forward:
+                    if (
+                        loop_policy == 'preserve_continuous'
+                        and direction != enums.Direction.forward
+                    ):
                         raise ValueError(
                             'Continuous source windows require forward playback'
+                        )
+                    if (
+                        loop_policy == 'capture_containing_loop'
+                        and direction != enums.Direction.forward
+                    ):
+                        raise ValueError(
+                            'Captured loop windows require forward playback'
                         )
                     slot.source_window.validate_slice(
                         sample_slice, self.settings.controls

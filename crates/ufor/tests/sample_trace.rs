@@ -406,6 +406,33 @@ fn continuous_source_window_keeps_the_authored_trace() {
 }
 
 #[test]
+fn source_windows_capture_bounds_around_the_authored_loop() {
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/sample-contained-loop-window.json"
+    ))
+    .unwrap();
+    let result = run(&case);
+    let windows: Vec<_> = result["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|action| action["kind"] == "voice_start")
+        .map(|action| &action["window"])
+        .collect();
+    assert_eq!(json!(windows), case["windows"]);
+    for overrides in case["invalid_windows"].as_array().unwrap() {
+        let mut invalid = case["instrument"].clone();
+        invalid["slots"][0]["source_window"]
+            .as_object_mut()
+            .unwrap()
+            .extend(overrides.as_object().unwrap().clone());
+        let error = PreparedSlots::from_json(&invalid.to_string(), PreparationLimits::default())
+            .unwrap_err();
+        assert!(error.to_string().contains("can exclude part of the loop"));
+    }
+}
+
+#[test]
 fn empty_source_window_chokes_without_admitting_a_voice() {
     let case: Value = serde_json::from_str(include_str!(
         "../../../conformance/sample-empty-window.json"

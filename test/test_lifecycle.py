@@ -188,6 +188,26 @@ def test_continuous_source_window_keeps_the_authored_trace() -> None:
     )
 
 
+def test_source_windows_capture_bounds_around_the_authored_loop() -> None:
+    fixture = (
+        Path(__file__).parents[1] / 'conformance/sample-contained-loop-window.json'
+    )
+    case = json.loads(fixture.read_text())
+    instrument = SampleInstrument.model_validate(case['instrument'])
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    prepared = trace.prepare(instrument, events, seed=0)
+    assert [
+        a.model_dump(mode='json')['window']
+        for a in prepared.actions
+        if isinstance(a, trace.VoiceStart)
+    ] == case['windows']
+    for overrides in case['invalid_windows']:
+        invalid = json.loads(fixture.read_text())['instrument']
+        invalid['slots'][0]['source_window'].update(overrides)
+        with pytest.raises(ValueError, match='can exclude part of the loop'):
+            SampleInstrument.model_validate(invalid)
+
+
 def test_empty_source_window_chokes_without_admitting_a_voice() -> None:
     fixture = Path(__file__).parents[1] / 'conformance/sample-empty-window.json'
     case = json.loads(fixture.read_text())
