@@ -53,6 +53,7 @@ pub struct Cursor {
     end_fade_frames: f64,
     pre_entry_width: i64,
     end_hold: bool,
+    loop_exit_terminal: Option<i64>,
     repeat_span_frames: Option<i64>,
     state: CursorState,
 }
@@ -160,6 +161,7 @@ impl Cursor {
             end_fade_frames,
             pre_entry_width,
             end_hold: false,
+            loop_exit_terminal: None,
             repeat_span_frames: None,
             state: CursorState {
                 index: if backward {
@@ -233,8 +235,16 @@ impl Cursor {
             || window.start_frame >= window.end_frame
             || mirror
             || loop_.is_some_and(|(a, b, _, _)| window.start_frame > a || window.end_frame < b)
+            || window.terminal_frame.is_some_and(|terminal| {
+                loop_.is_none_or(|(_, _, _, sustain)| {
+                    !sustain && self.state.repeats_remaining.is_none()
+                }) || !(start..end).contains(&terminal)
+                    || (self.state.direction == 1 && terminal >= window.end_frame)
+                    || (self.state.direction == -1 && terminal < window.start_frame)
+            })
             || self.end_fade_frames != 0.0
             || self.end_hold
+            || self.loop_exit_terminal.is_some()
             || self.repeat_span_frames.is_some()
             || self.state.plays_remaining != 0
             || self.state.index != self.directional_start()
@@ -246,6 +256,7 @@ impl Cursor {
             return None;
         }
         self.selection = (window.start_frame, window.end_frame, false, loop_);
+        self.loop_exit_terminal = window.terminal_frame;
         self.state.index = self.directional_start();
         Some(self)
     }
@@ -273,12 +284,16 @@ impl Cursor {
                 }
         });
         let invalid_terminal = state.terminal_at.is_some_and(|at| {
-            !self.end_hold
-                || at < 0
+            let invalid_endpoint = if let Some(terminal) = self.loop_exit_terminal {
+                state.looping || state.overlap || state.index != terminal
+            } else {
+                !self.end_hold || state.index != self.end_hold_entry() + self.state.direction
+            };
+            at < 0
                 || at > frame
                 || state.exhausted.is_some()
                 || state.plays_remaining != 0
-                || state.index != self.end_hold_entry() + self.state.direction
+                || invalid_endpoint
                 || state.position != 0.0
                 || state.error != 0.0
         });
@@ -290,10 +305,13 @@ impl Cursor {
                     || state.end_fade_at.is_some()
                     || state.repeats_remaining.is_some()))
             || (self.end_hold && self.repeat_span_frames.is_none() && state.plays_remaining != 0)
+            || (self.loop_exit_terminal.is_some() && state.direction != self.state.direction)
             || (state.looping && loop_.is_none())
             || (state.overlap && !valid_overlap)
             || ![-1, 1].contains(&state.direction)
-            || (state.exhausted.is_none() && !(start - 1..=end).contains(&state.index))
+            || (state.exhausted.is_none()
+                && state.terminal_at.is_none()
+                && !(start - 1..=end).contains(&state.index))
             || (state.exhausted.is_none()
                 && state.plays_remaining > 0
                 && self.repeat_span_frames.is_some_and(|span| {
@@ -356,7 +374,7 @@ impl Cursor {
         if self.state.position != 0.0 {
             self.state.index += self.state.direction;
             self.state.position = 0.0;
-            if !self.end_hold && self.pending_repeat_span().is_none() {
+            if self.active_terminal_sample().is_none() && self.pending_repeat_span().is_none() {
                 self.settle(frame);
             }
         }
@@ -432,7 +450,8 @@ impl Cursor {
 
     fn tap(&self) -> Option<Tap> {
         if self.state.exhausted.is_some()
-            || !(self.selection.0..self.selection.1).contains(&self.state.index)
+            || (self.state.terminal_at.is_none()
+                && !(self.selection.0..self.selection.1).contains(&self.state.index))
         {
             return None;
         }
@@ -496,11 +515,21 @@ impl Cursor {
                     - self.state.position / self.rate
             });
         }
-        if self.end_hold {
+        if let Some(terminal) = self.active_terminal_sample() {
             return self.state.terminal_at.is_none().then(|| {
-                (self.state.direction * (self.end_hold_entry() - self.state.index)) as f64
+                ((terminal - self.state.index) * self.state.direction - 1) as f64
                     - self.state.position / self.rate
             });
+        }
+        if self.loop_exit_terminal.is_some()
+            && (self.state.overlap || self.state.repeats_remaining.is_some())
+        {
+            // After a wrap, a captured exit can be closer than the slice end.
+            let next = self.boundary().0;
+            return Some(
+                ((next - self.state.index) * self.state.direction) as f64
+                    - self.state.position / self.rate,
+            );
         }
         let (start, end, mirror, loop_) = self.selection;
         let mut distance = if self.state.direction == 1 {
@@ -653,6 +682,23 @@ impl Cursor {
         {
             self.state.direction = -1;
         }
+        if self.loop_exit_terminal.is_some()
+            && self.state.repeats_remaining == Some(0)
+            && !self.state.overlap
+        {
+            self.state.looping = false;
+        }
+        if let Some(terminal) = self.loop_exit_terminal
+            && !self.state.looping
+            && !self.state.overlap
+            && (terminal - self.state.index) * self.state.direction <= 1
+        {
+            self.state.index = terminal;
+            self.state.position = 0.0;
+            self.state.error = 0.0;
+            self.state.terminal_at = Some(frame);
+            return;
+        }
         if !(start..end).contains(&self.state.index) {
             if self.state.plays_remaining > 0 {
                 self.state.plays_remaining -= 1;
@@ -695,8 +741,16 @@ impl Cursor {
         if let Some(span) = self.pending_repeat_span() {
             return (self.directional_start() + self.state.direction * span, 0);
         }
-        if self.end_hold {
-            return (self.end_hold_entry(), 0);
+        if let Some(terminal) = self.active_terminal_sample() {
+            let entry = terminal - self.state.direction;
+            return (
+                if (entry - self.state.index) * self.state.direction < 0 {
+                    self.state.index
+                } else {
+                    entry
+                },
+                0,
+            );
         }
         let (start, end, mirror, loop_) = self.selection;
         if let Some((a, b, overlap, _)) = loop_.filter(|_| self.state.looping || self.state.overlap)
@@ -799,8 +853,10 @@ impl Cursor {
                 if let Some(left) = &mut finite_count {
                     let traversals = if self.selection.2 { 2 } else { 1 };
                     let remaining = self.state.repeats_remaining.as_mut().expect("finite count");
-                    let skipped =
-                        ((*left - 1) / period as u128).min((*remaining / traversals) as u128);
+                    let skippable = remaining
+                        .saturating_sub(u64::from(self.loop_exit_terminal.is_some()))
+                        / traversals;
+                    let skipped = ((*left - 1) / period as u128).min(skippable as u128);
                     *remaining -= skipped as u64 * traversals;
                     *left -= skipped * period as u128;
                     if skipped > 0 && *remaining == 0 {
@@ -828,6 +884,7 @@ impl Cursor {
             if finite_count.map_or(count > consumed, |c| c > 0)
                 || self.state.position != 0.0
                 || self.end_hold
+                || self.loop_exit_terminal.is_some()
                 || self.pending_repeat_span().is_some()
             {
                 self.settle(frame);
@@ -837,6 +894,16 @@ impl Cursor {
             }
         }
         Ok(())
+    }
+
+    fn active_terminal_sample(&self) -> Option<i64> {
+        if self.end_hold {
+            Some(self.end_hold_entry() + self.state.direction)
+        } else if !self.state.looping && !self.state.overlap {
+            self.loop_exit_terminal
+        } else {
+            None
+        }
     }
 
     fn end_hold_entry(&self) -> i64 {

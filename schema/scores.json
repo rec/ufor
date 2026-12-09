@@ -18944,6 +18944,24 @@
           ],
           "title": "Loop Policy",
           "type": "string"
+        },
+        "loop_exit_release_time_constant_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Loop Exit Release Time Constant Seconds"
         }
       },
       "title": "SourceWindowControls",

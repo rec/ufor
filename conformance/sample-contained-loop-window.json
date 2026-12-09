@@ -25,5 +25,17 @@
     {"kind": "trigger", "tick": 1536, "ordinal": 0, "part": "main", "trigger_id": "second", "key": 60}
   ],
   "windows": [{"start_frame": 768, "end_frame": 1280}, {"start_frame": 128, "end_frame": 2048}],
+  "held_exit": {
+    "end_depths": {"bounds": -1900},
+    "loop_exit_release_time_constant_seconds": "0.001 s"
+  },
+  "forward_exit_windows": [
+    {"start_frame": 768, "end_frame": 2048, "terminal_frame": 147},
+    {"start_frame": 128, "end_frame": 2048, "terminal_frame": 2047}
+  ],
+  "backward_exit_windows": [
+    {"start_frame": 100, "end_frame": 1380, "terminal_frame": 2000},
+    {"start_frame": 100, "end_frame": 2020, "terminal_frame": 100}
+  ],
   "invalid_windows": [{"offset_depths": {"bounds": 641}}, {"end_depths": {"bounds": -769}}]
 }
