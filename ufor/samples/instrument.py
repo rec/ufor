@@ -34,6 +34,7 @@ from ..time import Timebase
 from . import enums
 from .controls import ControlDeclaration
 from .crossfade import ControlCrossfade, LayerCrossfade
+from .loop_points import CallbackLoopControls
 from .onset import OnsetGrid
 from .playback import Mapping, Playback, Slice, SlotPlayback
 from .processing import (
@@ -321,6 +322,9 @@ class SampleSlot(_Slot):
     slice: Identifier
     onset_grid: OnsetGrid | None = Field(default=None, exclude_if=lambda v: v is None)
     source_window: SourceWindowControls | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    loop_point_controls: CallbackLoopControls | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
 
@@ -666,6 +670,18 @@ class SampleInstrument(Model):
                         )
                     slot.source_window.validate_slice(
                         sample_slice, self.settings.controls, direction
+                    )
+                if slot.loop_point_controls is not None:
+                    if (
+                        slot.trigger != enums.TriggerKind.start
+                        or slot.source_window is not None
+                    ):
+                        raise ValueError(
+                            'Callback loop points require note-on slots '
+                            'without source windows'
+                        )
+                    slot.loop_point_controls.validate_slice(
+                        sample_slice, direction, self.settings.controls
                     )
                 if repeat_span is not None and (
                     repeat_span >= sample_slice.end_frame - sample_slice.start_frame

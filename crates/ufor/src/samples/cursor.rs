@@ -1,5 +1,6 @@
 //! Sample traversal in native asset frames, independent of decoded audio.
 
+use super::loop_points::ResolvedLoopPoints;
 use super::playback::{Direction, LoopCrossfadeMode, LoopMode, Playback, Slice};
 use super::window::SourceWindow;
 use crate::error::Error;
@@ -49,6 +50,8 @@ pub struct CursorState {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cursor {
     selection: Selection,
+    asset_frames: i64,
+    callback_onset: Option<i64>,
     rate: f64,
     end_fade_frames: f64,
     pre_entry_width: i64,
@@ -140,6 +143,8 @@ impl Cursor {
             ));
         }
         Ok(Self {
+            asset_frames: available_frames,
+            callback_onset: None,
             selection: (
                 slice.start_frame(),
                 slice.end_frame(),
@@ -234,6 +239,7 @@ impl Cursor {
             || window.end_frame > end
             || window.start_frame >= window.end_frame
             || mirror
+            || self.callback_onset.is_some()
             || loop_.is_some_and(|(a, b, _, _)| window.start_frame > a || window.end_frame < b)
             || window.terminal_frame.is_some_and(|terminal| {
                 loop_.is_none_or(|(_, _, _, sustain)| {
@@ -259,6 +265,45 @@ impl Cursor {
         self.loop_exit_terminal = window.terminal_frame;
         self.state.index = self.directional_start();
         Some(self)
+    }
+
+    /// Install this callback's loop points without resetting the cursor.
+    ///
+    /// Settle the first output frame only after processing releases due at
+    /// that frame. To resume, install the same points before restoring state.
+    pub fn update_loop_points(&mut self, points: ResolvedLoopPoints) -> Result<(), Error> {
+        let invalid = || Error::Invalid("Invalid callback loop points".into());
+        let (start, end, mirror, loop_) = self.selection;
+        let (_, _, overlap, sustain) = loop_.ok_or_else(invalid)?;
+        let forward = self.state.direction == 1;
+        let (head, tail, pre_entry_frames) = if forward {
+            (0, end, points.start_frame)
+        } else {
+            (
+                start,
+                self.asset_frames,
+                self.asset_frames.saturating_sub(points.end_frame),
+            )
+        };
+        if mirror
+            || overlap != 0
+            || self.loop_exit_terminal.is_some()
+            || points.start_frame < head
+            || points.end_frame > tail
+            || points.end_frame <= points.start_frame
+            || !(0..=pre_entry_frames).contains(&points.pre_entry_fade_frames)
+        {
+            return Err(invalid());
+        }
+        self.callback_onset = Some(self.directional_start());
+        self.selection = (
+            head,
+            tail,
+            false,
+            Some((points.start_frame, points.end_frame, 0, sustain)),
+        );
+        self.pre_entry_width = points.pre_entry_fade_frames;
+        Ok(())
     }
 
     #[inline]
@@ -666,6 +711,8 @@ impl Cursor {
                             a + overlap - 1
                         }
                         && self.take_repeat();
+                } else if self.callback_onset.is_some() {
+                    self.wrap_callback_loop(a, b);
                 } else if self.state.direction == 1 && self.state.index == b && self.take_repeat() {
                     self.state.index = a;
                 } else if self.state.direction == -1
@@ -914,11 +961,39 @@ impl Cursor {
     }
 
     fn directional_start(&self) -> i64 {
-        if self.state.direction == 1 {
-            self.selection.0
+        self.callback_onset.unwrap_or_else(|| {
+            if self.state.direction == 1 {
+                self.selection.0
+            } else {
+                self.selection.1 - 1
+            }
+        })
+    }
+
+    fn wrap_callback_loop(&mut self, start: i64, end: i64) {
+        let excess = if self.state.direction == 1 {
+            self.state.index - end
         } else {
-            self.selection.1 - 1
+            start - 1 - self.state.index
+        };
+        if excess < 0 {
+            return;
         }
+        let length = end - start;
+        let wraps = (excess / length) as u64 + 1;
+        let allowed = self
+            .state
+            .repeats_remaining
+            .map_or(wraps, |left| wraps.min(left));
+        if let Some(left) = &mut self.state.repeats_remaining {
+            *left -= allowed;
+            if allowed < wraps {
+                self.state.looping = false;
+            }
+        }
+        let displacement =
+            i128::from(length) * i128::from(allowed) * i128::from(self.state.direction);
+        self.state.index = (i128::from(self.state.index) - displacement) as i64;
     }
 
     fn pending_repeat_span(&self) -> Option<i64> {

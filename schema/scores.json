@@ -2391,6 +2391,47 @@
       "title": "CallbackControlResponse",
       "type": "object"
     },
+    "CallbackLoopControls": {
+      "additionalProperties": false,
+      "description": "Scale loop points by the final values retained in a render callback.",
+      "properties": {
+        "start_depths": {
+          "additionalProperties": {
+            "maximum": 9007199254740992,
+            "minimum": -9007199254740992,
+            "type": "integer"
+          },
+          "title": "Start Depths",
+          "type": "object"
+        },
+        "end_depths": {
+          "additionalProperties": {
+            "maximum": 9007199254740992,
+            "minimum": -9007199254740992,
+            "type": "integer"
+          },
+          "title": "End Depths",
+          "type": "object"
+        },
+        "pre_entry_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Pre Entry Fade Frames"
+        }
+      },
+      "title": "CallbackLoopControls",
+      "type": "object"
+    },
     "CandleBank": {
       "additionalProperties": false,
       "properties": {
@@ -17518,6 +17559,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/SourceWindowControls"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "loop_point_controls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallbackLoopControls"
             },
             {
               "type": "null"

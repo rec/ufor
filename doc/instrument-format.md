@@ -319,6 +319,33 @@ cursor is already past it. It reports the hold frame so the consumer can
 start the specified fast release. Retirement is evaluated on individual
 output frames.
 
+A directional file note-on slot can declare `loop_point_controls` with
+independent signed integer `start_depths` and `end_depths`. These maps
+refer to declared unipolar part controls. A consumer supplies the final
+value of each control for its render callback and uses the resulting
+geometry throughout that callback. Each depth is measured in playback-order
+source frames. Multiply with binary32 arithmetic and truncate toward zero
+before adding the contributions to the authored bounds. Clamp both bounds
+to the interval from the beginning of the playback stream to the authored
+sample end. Raise the inclusive end to the resolved start if they cross.
+The result is a nonempty half-open interval in physical file frames.
+Backward playback uses the decoded asset length to reflect the bounds.
+
+`pre_entry_fade_frames` is the maximum fade width in native frames.
+The resolver limits that width to the source audio before the resolved
+entry, including when the loop collapses to one frame. A callback can move
+the loop before the authored onset offset. File slices may use a pre-entry
+fade or no authored fade. The format excludes alternating traversal,
+overlap fades, and controller-dependent source windows in combination
+with callback loop controls.
+
+The shared Rust cursor can install the resolved points before it settles
+the first frame of the callback. The update preserves fractional source
+position. If a smaller loop leaves the current index beyond its wrap
+boundary, the cursor wraps by the new period when it settles the frame.
+A release due at that frame can cancel a sustain wrap. Install the same
+resolved points before restoring a cursor snapshot.
+
 An optional file slot `onset_grid` sets an exact positive `period_beats`
 and an optional nonnegative `offset_beats` (default zero) on the host's
 quarter-note clock. It applies to ordinary note-on slots. This profile
