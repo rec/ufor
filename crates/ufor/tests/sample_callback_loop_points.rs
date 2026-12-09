@@ -46,6 +46,16 @@ fn callback_loop_points_resolve_in_playback_order() {
             );
         }
 
+        raw["slots"][0]["source_window"] = case["onset_window"].clone();
+        PreparedSlots::from_json(&raw.to_string(), PreparationLimits::default()).unwrap();
+        raw["slots"][0]["source_window"]["loop_policy"] = json!("capture_containing_loop");
+        let error =
+            PreparedSlots::from_json(&raw.to_string(), PreparationLimits::default()).unwrap_err();
+        assert!(error.to_string().contains("an unchanged end"));
+        raw["slots"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("source_window");
         raw["settings"]["controls"]["start"] = json!({"polarity": "bipolar"});
         let error =
             PreparedSlots::from_json(&raw.to_string(), PreparationLimits::default()).unwrap_err();

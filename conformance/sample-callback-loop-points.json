@@ -24,6 +24,10 @@
              "direction": "backward", "crossfade_frames": 48,
              "crossfade_mode": "pre_entry"}
   },
+  "onset_window": {
+    "offset_depths": {"start": 16},
+    "loop_policy": "preserve_continuous"
+  },
   "callbacks": [
     {"controls": {"start": 0, "end": 0, "earlier": 0, "later": 0},
      "forward": [128, 1536, 48], "backward": [2560, 3968, 48]},

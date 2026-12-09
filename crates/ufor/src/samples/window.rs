@@ -90,6 +90,10 @@ pub(super) struct PreparedSourceWindow {
 }
 
 impl SourceWindowControls {
+    pub(super) fn preserves_continuous_end(&self) -> bool {
+        self.loop_policy == LoopPolicy::PreserveContinuous
+    }
+
     pub(super) fn prepare(
         &self,
         slice: &Slice,

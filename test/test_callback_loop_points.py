@@ -28,6 +28,12 @@ def test_callback_loop_points_resolve_in_playback_order(direction: Direction) ->
             callback[direction]
         )
 
+    raw['slots'][0]['source_window'] = case['onset_window']
+    assert SampleInstrument.model_validate(raw).slots[0].source_window is not None
+    raw['slots'][0]['source_window']['loop_policy'] = 'capture_containing_loop'
+    with pytest.raises(ValueError, match='an unchanged end'):
+        SampleInstrument.model_validate(raw)
+    del raw['slots'][0]['source_window']
     raw['settings']['controls']['start'] = {'polarity': 'bipolar'}
     with pytest.raises(ValueError, match='requires? a declared unipolar control'):
         SampleInstrument.model_validate(raw)

@@ -627,9 +627,14 @@ impl SlotDeclaration {
             .ok_or_else(|| invalid(format!("Unknown slice: {}", slice_name.as_str())))?;
         let traversal = self.playback.resolve(defaults)?;
         if let Some(loop_points) = &self.loop_point_controls {
-            if self.predicate.trigger != Trigger::Start || self.source_window.is_some() {
+            if self.predicate.trigger != Trigger::Start
+                || self
+                    .source_window
+                    .as_ref()
+                    .is_some_and(|window| !window.preserves_continuous_end())
+            {
                 return Err(invalid(
-                    "Callback loop points require note-on slots without source windows",
+                    "Callback loop points require note-on slots and an unchanged end when using a source window",
                 ));
             }
             loop_points.validate_slice(slice, traversal.playback.direction, controls)?;
