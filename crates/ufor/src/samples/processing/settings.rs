@@ -1,6 +1,6 @@
 //! Shared processing declarations and authored target resolution.
 #![doc = include_str!("../../../../../doc/rust-sound-settings.md")]
-use super::{Binding, EnvelfoEventConnection, invalid};
+use super::{Binding, ControlBinding, EnvelfoEventConnection, invalid};
 use crate::control::{Polarity, Scope};
 use crate::envelfo::wire::{Ordered, RootWire};
 use crate::envelfo::{
@@ -11,7 +11,8 @@ use crate::error::Error;
 use crate::identifier::Identifier;
 use crate::modulation::math::{add_partial, sum_partials};
 use crate::modulation::{
-    Interpolation, Modulation, ModulationDefinition, Operation, Parameter, Target, Unit,
+    Interpolation, Modulation, ModulationDefinition, Operation, Parameter, SourceScope, Target,
+    Unit,
 };
 use crate::number::Rational;
 use crate::quantity;
@@ -598,6 +599,20 @@ impl SoundSettings {
     pub fn bindings(&self) -> &[Binding] {
         &self.bindings
     }
+
+    pub(crate) fn callback_key_pressure_bindings(&self) -> impl Iterator<Item = &ControlBinding> {
+        self.bindings.iter().filter_map(|binding| match binding {
+            Binding::Control(b)
+                if b.callback().is_some()
+                    && self.modulation().sources().iter().any(|source| {
+                        source.name() == b.name() && source.scope() == SourceScope::Trigger
+                    }) =>
+            {
+                Some(b)
+            }
+            _ => None,
+        })
+    }
     pub fn event_connections(&self) -> &[EnvelfoEventConnection] {
         &self.event_connections
     }
@@ -787,11 +802,7 @@ impl SoundSettings {
                 "Modulation envelope stage controls require a sampler",
             ));
         }
-        if !self.sampler
-            && self.bindings.iter().any(|b| {
-                matches!(b, Binding::Control(b) if b.callback().is_some_and(|c| c.key_pressure_group().is_some()))
-            })
-        {
+        if !self.sampler && self.callback_key_pressure_bindings().next().is_some() {
             return Err(invalid("Callback key pressure requires a sampler"));
         }
         if !self.amplitude_stage_controls().is_empty()

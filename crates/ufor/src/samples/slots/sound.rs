@@ -88,18 +88,14 @@ pub(super) fn validate_layers(
     }
     for settings in [common, effective] {
         let mapping = slot.mapping.note_range();
+        if settings.callback_key_pressure_bindings().any(|binding| {
+            Some(binding.control()) != key_pressure_control || slot.trigger != Trigger::Start
+        }) {
+            return Err(invalid(
+                "callback key pressure requires the key pressure control and a note-on sampler slot",
+            ));
+        }
         for binding in settings.bindings() {
-            if matches!(
-                binding,
-                Binding::Control(binding)
-                    if binding.callback().is_some_and(|c| c.key_pressure_group().is_some())
-                        && (Some(binding.control()) != key_pressure_control
-                            || slot.trigger != Trigger::Start)
-            ) {
-                return Err(invalid(
-                    "callback key pressure requires the key pressure control and a note-on sampler slot",
-                ));
-            }
             if let Binding::Event(binding) = binding {
                 if binding.kind() != EventKind::Key {
                     continue;

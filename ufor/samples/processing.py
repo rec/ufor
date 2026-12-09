@@ -850,10 +850,13 @@ class SoundSettings(ModulationSettings):
             raise ValueError('Amplitude envelope must be unipolar and voice scoped')
         if not self._sampler and any(self.modulation_stage_controls()):
             raise ValueError('Modulation envelope stage controls require a sampler')
+        trigger_sources = {
+            s.name for s in self.modulation.sources if s.scope == 'trigger'
+        }
         if not self._sampler and any(
             isinstance(b, ControlBinding)
             and b.callback is not None
-            and b.callback.key_pressure_group is not None
+            and b.name in trigger_sources
             for b in self.bindings
         ):
             raise ValueError('Callback key pressure requires a sampler')
@@ -1329,14 +1332,24 @@ def _validate_callback_control(
     if callback.key_pressure_group is not None:
         if source.scope != 'trigger':
             raise ValueError('Callback key pressure requires a trigger-scoped source')
-    elif source.scope != 'part' or any(
-        route_depth_name(r.target) is None and not r.target.is_lfo_parameter()
-        for r in routes
-        if r.source == source.name
-    ):
-        raise ValueError(
-            'Callback controls require part scope and a sampler depth or LFO parameter'
-        )
+    else:
+        if source.scope not in ('part', 'trigger') or any(
+            route_depth_name(r.target) is None and not r.target.is_lfo_parameter()
+            for r in routes
+            if r.source == source.name
+        ):
+            raise ValueError(
+                'Callback controls require part or trigger scope and a sampler '
+                'depth or LFO parameter'
+            )
+        if source.scope == 'trigger' and (
+            (source.minimum, source.maximum) != (0, 1)
+            or callback.points != [0, 1]
+            or callback.step
+            or callback.initial is not None
+            or binding.smoothing
+        ):
+            raise ValueError('Per-key callback pressure requires raw unipolar input')
     if any(not source.minimum <= p <= source.maximum for p in callback.points):
         raise ValueError('Callback control points exceed the source domain')
     if (initial := callback.initial) is not None and not (

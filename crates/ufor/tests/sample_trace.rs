@@ -724,6 +724,17 @@ fn callback_key_pressure_requires_a_bound_note_on_source() {
             "requires the key pressure control",
         ),
         ("/slots/0/trigger", json!("release"), "note-on sampler slot"),
+        ("/slots/1/trigger", json!("release"), "note-on sampler slot"),
+        (
+            "/slots/1/bindings/0/control",
+            json!("other"),
+            "requires the key pressure control",
+        ),
+        (
+            "/slots/1/bindings/0/smoothing",
+            json!("1/100 s"),
+            "per-key callback pressure requires raw",
+        ),
         (
             "/slots/0/modulation/sources/0/scope",
             json!("part"),
