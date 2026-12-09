@@ -688,11 +688,11 @@ impl Cursor {
         {
             self.state.looping = false;
         }
-        if let Some(terminal) = self.loop_exit_terminal
-            && !self.state.looping
-            && !self.state.overlap
-            && (terminal - self.state.index) * self.state.direction <= 1
-        {
+        if let Some(terminal) = self.loop_exit_terminal.filter(|terminal| {
+            !self.state.looping
+                && !self.state.overlap
+                && (terminal - self.state.index) * self.state.direction <= 1
+        }) {
             self.state.index = terminal;
             self.state.position = 0.0;
             self.state.error = 0.0;
