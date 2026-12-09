@@ -674,7 +674,7 @@ class SampleInstrument(Model):
                 if slot.loop_point_controls is not None:
                     if slot.trigger != enums.TriggerKind.start or (
                         slot.source_window is not None
-                        and slot.source_window.loop_policy != 'preserve_continuous'
+                        and not slot.source_window.preserves_playback_end
                     ):
                         raise ValueError(
                             'Callback loop points require note-on slots and '

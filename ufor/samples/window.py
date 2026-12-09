@@ -55,6 +55,14 @@ class SourceWindowControls(Model):
             or bool(self.offset_depths)
         )
 
+    @property
+    def preserves_playback_end(self) -> bool:
+        """Whether the onset window preserves the authored end while looping."""
+        return (
+            self.loop_policy == 'preserve_continuous'
+            or self.loop_exit_release_time_constant_seconds is not None
+        )
+
     def validate_slice(
         self,
         source: Slice,
