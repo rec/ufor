@@ -117,12 +117,18 @@ display host.
 
 The Python `ufor.slideshow_playback.evaluate_slideshow` and Rust
 `ufor::slideshow::playback::evaluate_slideshow` add cue commands and return the
-current local tick, whether a manual or cue slide has reached the end of its
+current local tick, the authored score tick, whether a manual or cue slide has reached the end of its
 duration, and the next automatic, transition-end, or wait boundary. During an
 overlap the result also gives the outgoing item, its local tick, and the
 overlap's elapsed and total ticks. Positions stay at the authored duration
 during a manual or cue wait. A decoder uses that boundary to retain the last
 frame strictly inside a half-open source range.
+
+The authored score tick is the current item's authored start plus its local
+tick. Authored starts follow item order and subtract automatic overlap
+durations. Waiting and Hold stop this position. An operator cut moves it
+to the destination's authored start. The elapsed run tick continues to
+identify when a command was received.
 
 A matching cue records the cue name on the outgoing item, then advances with
 detail `cue`. An automatic overlap records a `transition` observation after

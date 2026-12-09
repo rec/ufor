@@ -27,7 +27,7 @@
       "name": "crossfade advances both positions",
       "through": 7,
       "commands": [],
-      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 1, "waiting": false, "next_boundary": 10,
+      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 1, "score_tick": 7, "waiting": false, "next_boundary": 10,
         "transition": {"kind": "crossfade", "outgoing": "one", "outgoing_tick": 7, "elapsed": 1, "duration": 4}},
       "events": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},
@@ -40,7 +40,7 @@
       "name": "hold freezes both positions and resumes the same crossfade",
       "through": 14,
       "commands": [{"tick": 7, "action": "hold"}, {"tick": 12, "action": "hold"}],
-      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 3, "waiting": false, "next_boundary": 15,
+      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 3, "score_tick": 9, "waiting": false, "next_boundary": 15,
         "transition": {"kind": "crossfade", "outgoing": "one", "outgoing_tick": 9, "elapsed": 3, "duration": 4}},
       "events": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},
@@ -55,7 +55,7 @@
       "name": "waiting clamps position and an unrelated cue has no effect",
       "through": 14,
       "commands": [{"tick": 13, "action": "cue", "cue": "other"}],
-      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 6, "waiting": true, "next_boundary": null, "transition": null},
+      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 6, "score_tick": 12, "waiting": true, "next_boundary": null, "transition": null},
       "events": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},
         {"tick": 6, "ordinal": 1, "action": "advance", "item": "two", "detail": "automatic"},
@@ -67,7 +67,7 @@
       "name": "matching cue cuts immediately during crossfade",
       "through": 8,
       "commands": [{"tick": 7, "action": "cue", "cue": "continue"}],
-      "state": {"item": "three", "held": false, "deadline": 11, "local_tick": 1, "waiting": false, "next_boundary": 11, "transition": null},
+      "state": {"item": "three", "held": false, "deadline": 11, "local_tick": 1, "score_tick": 13, "waiting": false, "next_boundary": 11, "transition": null},
       "events": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},
         {"tick": 6, "ordinal": 1, "action": "advance", "item": "two", "detail": "automatic"},
@@ -82,7 +82,7 @@
       "name": "operator advance at the overlap deadline cuts",
       "through": 6,
       "commands": [{"tick": 6, "action": "next"}],
-      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 0, "waiting": false, "next_boundary": 12, "transition": null},
+      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 0, "score_tick": 6, "waiting": false, "next_boundary": 12, "transition": null},
       "events": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},
         {"tick": 6, "ordinal": 1, "action": "advance", "item": "two", "detail": "next"},
@@ -94,7 +94,7 @@
       "middle": {"advance": "automatic", "cue": null},
       "through": 10,
       "commands": [],
-      "state": {"item": "three", "held": false, "deadline": 14, "local_tick": 0, "waiting": false, "next_boundary": 12,
+      "state": {"item": "three", "held": false, "deadline": 14, "local_tick": 0, "score_tick": 10, "waiting": false, "next_boundary": 12,
         "transition": {"kind": "wipe", "outgoing": "two", "outgoing_tick": 4, "elapsed": 0, "duration": 2}},
       "events": [
         {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},

@@ -63,6 +63,7 @@ pub struct SlideshowPlayback {
     pub held: bool,
     pub deadline: Option<i64>,
     pub local_tick: Option<i64>,
+    pub score_tick: Option<i64>,
     pub waiting: bool,
     pub next_boundary: Option<i64>,
     pub transition: Option<TransitionPlayback>,
@@ -104,6 +105,7 @@ pub fn evaluate_still_run(
         }),
         through,
         BTreeMap::new(),
+        &[],
     )?;
     Ok(StillPlayback {
         item: result.item,
@@ -131,6 +133,8 @@ pub fn evaluate_slideshow(
         .map(|t| (&t.outgoing, t))
         .collect();
     let mut incoming = 0;
+    let mut origin = 0_i64;
+    let mut origins = Vec::with_capacity(show.items.len());
     for (index, item) in show.items.iter().enumerate() {
         if item.visual_kind == VisualKind::Video
             && item
@@ -165,6 +169,11 @@ pub fn evaluate_slideshow(
                 item.name.as_str()
             )));
         }
+        let end = origin
+            .checked_add(item.duration)
+            .ok_or(Error::ArithmeticRange)?;
+        origins.push(origin);
+        origin = end - outgoing;
         incoming = outgoing;
     }
     evaluate(
@@ -174,6 +183,7 @@ pub fn evaluate_slideshow(
             .map(|command| (command.tick, command.action, command.cue.as_ref())),
         through,
         timed,
+        &origins,
     )
 }
 
@@ -182,6 +192,7 @@ fn evaluate<'a>(
     commands: impl IntoIterator<Item = (i64, PlaybackAction, Option<&'a Identifier>)>,
     through: i64,
     transitions: BTreeMap<&'a Identifier, &'a Transition>,
+    origins: &[i64],
 ) -> Result<SlideshowPlayback, Error> {
     if through < 0 {
         return Err(Error::Invalid("run tick must be nonnegative".into()));
@@ -217,7 +228,7 @@ fn evaluate<'a>(
         previous = Some(tick);
     }
     timeline.expire(through)?;
-    timeline.snapshot(through)
+    timeline.snapshot(through, origins)
 }
 
 struct Timeline<'a> {
@@ -352,15 +363,17 @@ impl<'a> Timeline<'a> {
         Ok(())
     }
 
-    fn snapshot(self, tick: i64) -> Result<SlideshowPlayback, Error> {
+    fn snapshot(self, tick: i64, origins: &[i64]) -> Result<SlideshowPlayback, Error> {
         let mut next_boundary = self.deadline;
         let mut transition = None;
         let mut waiting = false;
         let mut local_tick = None;
+        let mut score_tick = None;
         let item = self.index.map(|index| &self.show.items[index]);
         if let (Some(index), Some(item)) = (self.index, item) {
             let position = (self.held_at.unwrap_or(tick) - self.started).min(item.duration);
             local_tick = Some(position);
+            score_tick = origins.get(index).map(|origin| origin + position);
             let manual = item.advance.unwrap_or(self.show.default_advance) != Advance::Automatic;
             waiting = manual && position == item.duration;
             let wait_at = if self.held_at.is_none() && manual && !waiting {
@@ -396,6 +409,7 @@ impl<'a> Timeline<'a> {
             held: self.held_at.is_some(),
             deadline: self.deadline,
             local_tick,
+            score_tick,
             waiting,
             next_boundary,
             transition,
