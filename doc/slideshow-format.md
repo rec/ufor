@@ -52,6 +52,14 @@ and wipe progress are linear over the overlap, with a wipe revealing the
 incoming image from left to right. A cut has no overlap. Operator navigation
 cuts to the destination and starts its local time from zero.
 
+The visual playback profile supports at most two simultaneous visuals. It
+rejects consecutive automatic overlaps whose combined duration exceeds the
+middle slide's duration. Consecutive overlaps may meet at a boundary. A
+zero-duration transition is an instantaneous cut. During an overlap, the
+incoming item is current for navigation and cue matching. Hold freezes both
+visual positions and resumes the same overlap. Matching cues advance once;
+unrelated cues leave the current item and deadline unchanged.
+
 Accompaniment is a separate finite source. Explicit Pause freezes the show
 clock and all media. During manual waits, the continue policy follows elapsed
 playback and the pause policy freezes accompaniment. The seek policy aligns
@@ -104,6 +112,24 @@ The player owns image decoding, asset verification, and presentation. A
 logical entry identifies when the item becomes current on the run timeline.
 An observation of when the image actually appeared requires evidence from the
 display host.
+
+## Visual playback evaluator
+
+The Python `ufor.slideshow_playback.evaluate_slideshow` and Rust
+`ufor::slideshow::playback::evaluate_slideshow` add cue commands and return the
+current local tick, whether a manual or cue slide has reached the end of its
+duration, and the next automatic, transition-end, or wait boundary. During an
+overlap the result also gives the outgoing item, its local tick, and the
+overlap's elapsed and total ticks. Positions stay at the authored duration
+during a manual or cue wait. A decoder uses that boundary to retain the last
+frame strictly inside a half-open source range.
+
+A matching cue records the cue name on the outgoing item, then advances with
+detail `cue`. An automatic overlap records a `transition` observation after
+the incoming `enter` event at the same tick, with its kind as detail. As in the
+still evaluator, commands at a deadline run before the automatic boundary.
+These results describe logical visual playback. The host owns media decoding,
+audio, captions, and observed presentation. [Shared visual playback cases](../conformance/slideshow-playback.json)
 
 ## Codecs and conformance
 

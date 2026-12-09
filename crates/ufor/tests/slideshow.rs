@@ -3,12 +3,61 @@ use ufor::{
     codec::{Format, parse_score, score_text},
     envelfo::PreparationLimits,
     score::Score,
-    slideshow::playback::{StillCommand, evaluate_still_run},
+    slideshow::playback::{PlaybackCommand, StillCommand, evaluate_slideshow, evaluate_still_run},
     slideshow::{Advance, ManualAudioPolicy, RunAction, VisualKind, resolve_selection},
 };
 
 const SHOW: &str = include_str!("../../../conformance/slideshow.json");
 const STILLS: &str = include_str!("../../../conformance/slideshow-stills.json");
+const PLAYBACK: &str = include_str!("../../../conformance/slideshow-playback.json");
+
+#[test]
+fn visual_playback_matches_shared_conformance() {
+    let fixture: Value = serde_json::from_str(PLAYBACK).unwrap();
+    for case in fixture["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(fixture["invalid_cases"].as_array().unwrap().iter())
+    {
+        let mut document = fixture["score"].clone();
+        for (index, key) in ["first", "middle"].into_iter().enumerate() {
+            if let Some(fields) = case[key].as_object() {
+                for (field, value) in fields {
+                    document["body"]["items"][index][field] = value.clone();
+                }
+            }
+        }
+        let Score::Slideshow(score) = parse_score(
+            &document.to_string(),
+            Format::Json,
+            PreparationLimits::default(),
+        )
+        .unwrap() else {
+            panic!("expected a slideshow score");
+        };
+        let commands: Vec<PlaybackCommand> =
+            case.get("commands").map_or_else(Vec::new, |commands| {
+                serde_json::from_value(commands.clone()).unwrap()
+            });
+        let actual = evaluate_slideshow(
+            score.body(),
+            &commands,
+            case["through"].as_i64().unwrap_or(0),
+        );
+        if let Some(error) = case["error"].as_str() {
+            assert!(
+                actual.unwrap_err().to_string().contains(error),
+                "{}",
+                case["name"]
+            );
+        } else {
+            let mut expected = case["state"].clone();
+            expected["run"] = json!({"events": case["events"]});
+            assert_eq!(json!(actual.unwrap()), expected, "{}", case["name"]);
+        }
+    }
+}
 
 #[test]
 fn still_playback_matches_shared_run_observations_and_state() {

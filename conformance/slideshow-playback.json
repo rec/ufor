@@ -1,0 +1,114 @@
+{
+  "score": {
+    "format": "recs",
+    "version": 4,
+    "kind": "slideshow",
+    "name": "timed",
+    "title": "Timed slideshow",
+    "timebase": {"name": "show", "rate": {"numerator": 10}},
+    "body": {
+      "assets": [
+        {"name": "clip", "encoding": "mp4", "location": {"kind": "relative_file", "path": "clip.mp4"}, "content": {"byte_length": 21}},
+        {"name": "image", "encoding": "png", "location": {"kind": "relative_file", "path": "image.png"}, "content": {"byte_length": 42}}
+      ],
+      "items": [
+        {"name": "one", "asset": "clip", "alt": "First", "visual_kind": "video", "duration": 10, "source_start": 2, "source_end": 12},
+        {"name": "two", "asset": "image", "alt": "Second", "duration": 6, "advance": "cue", "cue": "continue"},
+        {"name": "three", "asset": "image", "alt": "Third", "duration": 4}
+      ],
+      "transitions": [
+        {"outgoing": "one", "incoming": "two", "kind": "crossfade", "duration": 4},
+        {"outgoing": "two", "incoming": "three", "kind": "wipe", "duration": 2}
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "crossfade advances both positions",
+      "through": 7,
+      "commands": [],
+      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 1, "waiting": false, "next_boundary": 10,
+        "transition": {"kind": "crossfade", "outgoing": "one", "outgoing_tick": 7, "elapsed": 1, "duration": 4}},
+      "events": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},
+        {"tick": 6, "ordinal": 1, "action": "advance", "item": "two", "detail": "automatic"},
+        {"tick": 6, "ordinal": 2, "action": "enter", "item": "two"},
+        {"tick": 6, "ordinal": 3, "action": "transition", "item": "two", "detail": "crossfade"}
+      ]
+    },
+    {
+      "name": "hold freezes both positions and resumes the same crossfade",
+      "through": 14,
+      "commands": [{"tick": 7, "action": "hold"}, {"tick": 12, "action": "hold"}],
+      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 3, "waiting": false, "next_boundary": 15,
+        "transition": {"kind": "crossfade", "outgoing": "one", "outgoing_tick": 9, "elapsed": 3, "duration": 4}},
+      "events": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},
+        {"tick": 6, "ordinal": 1, "action": "advance", "item": "two", "detail": "automatic"},
+        {"tick": 6, "ordinal": 2, "action": "enter", "item": "two"},
+        {"tick": 6, "ordinal": 3, "action": "transition", "item": "two", "detail": "crossfade"},
+        {"tick": 7, "ordinal": 4, "action": "hold", "item": "two", "detail": "on"},
+        {"tick": 12, "ordinal": 5, "action": "hold", "item": "two", "detail": "off"}
+      ]
+    },
+    {
+      "name": "waiting clamps position and an unrelated cue has no effect",
+      "through": 14,
+      "commands": [{"tick": 13, "action": "cue", "cue": "other"}],
+      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 6, "waiting": true, "next_boundary": null, "transition": null},
+      "events": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},
+        {"tick": 6, "ordinal": 1, "action": "advance", "item": "two", "detail": "automatic"},
+        {"tick": 6, "ordinal": 2, "action": "enter", "item": "two"},
+        {"tick": 6, "ordinal": 3, "action": "transition", "item": "two", "detail": "crossfade"}
+      ]
+    },
+    {
+      "name": "matching cue cuts immediately during crossfade",
+      "through": 8,
+      "commands": [{"tick": 7, "action": "cue", "cue": "continue"}],
+      "state": {"item": "three", "held": false, "deadline": 11, "local_tick": 1, "waiting": false, "next_boundary": 11, "transition": null},
+      "events": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},
+        {"tick": 6, "ordinal": 1, "action": "advance", "item": "two", "detail": "automatic"},
+        {"tick": 6, "ordinal": 2, "action": "enter", "item": "two"},
+        {"tick": 6, "ordinal": 3, "action": "transition", "item": "two", "detail": "crossfade"},
+        {"tick": 7, "ordinal": 4, "action": "cue", "item": "two", "detail": "continue"},
+        {"tick": 7, "ordinal": 5, "action": "advance", "item": "three", "detail": "cue"},
+        {"tick": 7, "ordinal": 6, "action": "enter", "item": "three"}
+      ]
+    },
+    {
+      "name": "operator advance at the overlap deadline cuts",
+      "through": 6,
+      "commands": [{"tick": 6, "action": "next"}],
+      "state": {"item": "two", "held": false, "deadline": null, "local_tick": 0, "waiting": false, "next_boundary": 12, "transition": null},
+      "events": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},
+        {"tick": 6, "ordinal": 1, "action": "advance", "item": "two", "detail": "next"},
+        {"tick": 6, "ordinal": 2, "action": "enter", "item": "two"}
+      ]
+    },
+    {
+      "name": "crossfade end and automatic wipe start can touch",
+      "middle": {"advance": "automatic", "cue": null},
+      "through": 10,
+      "commands": [],
+      "state": {"item": "three", "held": false, "deadline": 14, "local_tick": 0, "waiting": false, "next_boundary": 12,
+        "transition": {"kind": "wipe", "outgoing": "two", "outgoing_tick": 4, "elapsed": 0, "duration": 2}},
+      "events": [
+        {"tick": 0, "ordinal": 0, "action": "enter", "item": "one"},
+        {"tick": 6, "ordinal": 1, "action": "advance", "item": "two", "detail": "automatic"},
+        {"tick": 6, "ordinal": 2, "action": "enter", "item": "two"},
+        {"tick": 6, "ordinal": 3, "action": "transition", "item": "two", "detail": "crossfade"},
+        {"tick": 10, "ordinal": 4, "action": "advance", "item": "three", "detail": "automatic"},
+        {"tick": 10, "ordinal": 5, "action": "enter", "item": "three"},
+        {"tick": 10, "ordinal": 6, "action": "transition", "item": "three", "detail": "wipe"}
+      ]
+    }
+  ],
+  "invalid_cases": [
+    {"name": "source range must match normal-speed extent", "first": {"source_end": 11}, "error": "one: video source range must span the slide duration"},
+    {"name": "three simultaneous visuals are unsupported", "middle": {"advance": "automatic", "cue": null, "duration": 5}, "error": "two: timed transitions overlap on this slide"}
+  ]
+}
