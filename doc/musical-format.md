@@ -92,18 +92,19 @@ Ufor does not yet provide an MTS byte decoder or sparse update score.
 
 ## Oscillator contract
 
-`Oscillator` carries `waveform` (sine, square, triangle), `duty_cycle` in [0,1],
+`Oscillator` carries `waveform` (sine, square, triangle, parabolic), `duty_cycle` in [0,1],
 `key_scale_note`, and `key_scale_db_per_12_steps` in dB per twelve note steps. Gain is
 `10^(key_scale_db_per_12_steps*(note-key_scale_note)/240)`. The twelve-step gain unit is an
 existing Tuney convention, independent of tuning period.
 
-For phase p in [0,1), the existing Tuney realization uses:
+For phase p in [0,1), the portable waveform equations are:
 
 - sine: sin(2*pi*p), independent of duty cycle;
 - square: +1 when p < duty, otherwise -1;
 - triangle: 2*p/duty-1 when p < duty, otherwise
   (1+duty-2*p)/(1-duty). At duty=0 only the falling branch applies; at duty=1
   only the rising branch applies. Duty=0.5 is a symmetric triangle.
+- parabolic: -4*x*(1-abs(x)) for x = 2*p-1, independent of duty cycle.
 
 Tuney samples positions start through start+length, excluding the endpoint,
 with phase position/period. Its implementation is not band-limited. These are

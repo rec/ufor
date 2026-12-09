@@ -305,18 +305,21 @@ stop are also instrument/host decisions, not alternate spellings of release.
 `LFO.rate` is nonnegative cycles per clock unit. Zero freezes phase. `phase`
 is the reset phase in [0,1), default zero; `duty_cycle` lies in [0,1], default
 1/2. Both are rational, so transition comparisons are exact. Shape names reuse
-`ufor.oscillator.Waveform`: sine, square, triangle. For phase p and duty d:
+`ufor.oscillator.Waveform`: sine, square, triangle, parabolic. For phase p and duty d:
 
 ```text
 sine:     sin(2*pi*p), ignoring d
 square:   +1 when p < d, otherwise -1
 triangle: 2*p/d-1 when p < d, otherwise (1+d-2*p)/(1-d)
+parabolic: -4*x*(1-abs(x)) for x = 2*p-1, ignoring d
 ```
 
 At d=0, only the falling triangle branch is used; at d=1, only the rising
 branch is used. The triangle peak is +1 at p=d for 0<d<1. A square is -1
-exactly at its falling transition. These are Tuney's documented equations.
-They describe single control observations, not band-limited audio generation.
+exactly at its falling transition. The parabolic waveform starts at zero
+with positive slope and reaches +1 and -1 at the first and third quarter
+cycles. These equations describe single control observations, not
+band-limited audio generation.
 
 The state stores an anchor position a, its phase p, current rate r, activation
 start, and last event ordinal. At x >= a, phase is exactly
