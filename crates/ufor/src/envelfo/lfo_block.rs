@@ -334,6 +334,7 @@ fn fill_phases(
             let phase = origin + increment * index as f64;
             sample[0] = match definition.shape() {
                 Waveform::Sine => (TAU * phase).sin(),
+                Waveform::Parabolic => oscillator::sample_at_phase(Waveform::Parabolic, phase, 0.0),
                 Waveform::Square if rising => 1.0,
                 Waveform::Square => -1.0,
                 Waveform::Triangle if rising => 2.0 * phase - 1.0,

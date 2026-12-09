@@ -21266,7 +21266,8 @@
       "enum": [
         "sine",
         "square",
-        "triangle"
+        "triangle",
+        "parabolic"
       ],
       "title": "Waveform",
       "type": "string"

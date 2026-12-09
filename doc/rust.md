@@ -317,7 +317,7 @@ final hold and signed exponential interpolation.
 sample-rate units. It reduces the exact frame-frequency product modulo the
 sample rate before rounding to binary64. Whole frames retain signed 64-bit
 precision and fractional origins retain their binary64 value.
-`oscillator::sample_at_angle` evaluates sine, square and triangle render
+`oscillator::sample_at_angle` evaluates sine, square, triangle and parabolic render
 samples with a prepared binary64 duty value. Enge uses it for block and
 persistent synth oscillators and FM graph operators.
 `oscillator::advance_phase` carries the compensated-addition error through
@@ -354,7 +354,7 @@ layout order, signed gains, and the pan endpoints.
 declarations in JSON and TOML with a checked exact duty cycle. The common
 score codec also reads and writes version 4 oscillator scores. The oscillator
 provides key-scaled linear gain, correctly rounded binary64 duty for
-renderers, and scalar sine, square and triangle shape observations.
+renderers, and scalar sine, square, triangle and parabolic shape observations.
 The [shared cases](../conformance/oscillator.json) cover gain, asymmetric
 and endpoint duty cycles, and rounding near a discontinuity.
 

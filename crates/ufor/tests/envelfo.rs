@@ -119,6 +119,10 @@ fn transport_lfo_follows_song_phase_and_accumulates_only_stopped_voice_time() {
     let tempo = codec::parse_tempo_map(&data["map"].to_string(), Format::Json, limits).unwrap();
     let definition =
         codec::parse_generator(&data["definition"].to_string(), Format::Json, limits).unwrap();
+    let mut raw = data["definition"].clone();
+    raw["shape"] = Value::from("parabolic");
+    raw["phase"] = Value::from("7/8");
+    let parabolic = codec::parse_generator(&raw.to_string(), Format::Json, limits).unwrap();
     let rate = data["sample_rate"].as_i64().unwrap();
     for voice in data["voices"].as_array().unwrap() {
         let first = voice["onset_frame"].as_i64().unwrap();
@@ -139,6 +143,20 @@ fn transport_lfo_follows_song_phase_and_accumulates_only_stopped_voice_time() {
         )
         .unwrap();
         assert_eq!(whole, expected);
+        let shaped = lfo_block::sample_transport_exact(
+            &parabolic,
+            onset,
+            first,
+            expected.len(),
+            rate,
+            &tempo,
+        )
+        .unwrap();
+        let shaped_expected: Vec<_> = expected
+            .iter()
+            .map(|&[value, weight]| [value * (2.0 - value.abs()), weight])
+            .collect();
+        assert_eq!(shaped, shaped_expected);
         let chunk =
             lfo_block::sample_transport_exact(&definition, onset, first + 3, 4, rate, &tempo)
                 .unwrap();
@@ -191,6 +209,28 @@ fn transport_lfo_follows_song_phase_and_accumulates_only_stopped_voice_time() {
         lfo_block::sample_exact(&legacy, anchor, Motion::Forward, 0, 3, rate, Some(&tempo))
             .unwrap();
     assert_eq!(stopped, [[0.0, 1.0]; 3]);
+}
+
+#[test]
+fn parabolic_lfo_block_preserves_phase_across_cycle_wrap() {
+    let generator = codec::parse_generator(
+        r#"{"kind":"lfo","shape":"parabolic","rate":1,"duty_cycle":0,"phase":"1/8"}"#,
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let Body::Lfo(lfo) = generator.body() else {
+        panic!("expected LFO");
+    };
+    let anchor = Anchor {
+        at: 0.into(),
+        coordinate: Rational::new(1, 8).unwrap(),
+        age: 0.into(),
+        rate: 1.into(),
+    };
+    let values = lfo_block::sample(lfo, anchor, 0, 10, 8, 1).unwrap();
+    let expected = [0.75, 1.0, 0.75, 0.0, -0.75, -1.0, -0.75, 0.0, 0.75, 1.0];
+    assert_eq!(values, expected.map(|value| [value, 1.0]));
 }
 
 #[test]

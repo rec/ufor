@@ -156,8 +156,8 @@ pub fn advance_phase(
 
 /// Evaluate a prepared oscillator waveform at an angle in radians.
 ///
-/// The caller supplies a validated duty cycle in [0, 1]. For square and
-/// triangle waves, the angle is converted back to cycles before wrapping.
+/// The caller supplies a validated duty cycle in [0, 1]. Non-sine waves
+/// convert the angle back to cycles before wrapping.
 #[inline]
 pub fn sample_at_angle(waveform: Waveform, angle: f64, duty: f64) -> f64 {
     if waveform == Waveform::Sine {
@@ -172,6 +172,10 @@ pub fn sample_at_angle(waveform: Waveform, angle: f64, duty: f64) -> f64 {
 pub fn sample_at_phase(waveform: Waveform, phase: f64, duty: f64) -> f64 {
     match waveform {
         Waveform::Sine => (TAU * phase).sin(),
+        Waveform::Parabolic => {
+            let centered = 2.0 * phase - 1.0;
+            -4.0 * centered * (1.0 - centered.abs())
+        }
         Waveform::Square => {
             if phase < duty {
                 1.0
@@ -199,6 +203,7 @@ pub fn shape_value(
     }
     match waveform {
         Waveform::Sine => Ok((TAU * phase.to_f64()).sin()),
+        Waveform::Parabolic => Ok(sample_at_phase(waveform, phase.to_f64(), 0.0)),
         Waveform::Square => Ok(if phase < duty_cycle { 1.0 } else { -1.0 }),
         Waveform::Triangle => {
             let twice = phase.checked_mul(2.into())?;

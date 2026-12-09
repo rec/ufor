@@ -15,6 +15,7 @@ class Waveform(StrEnum):
     sine = auto()
     square = auto()
     triangle = auto()
+    parabolic = auto()
 
 
 class Shape(Model):
@@ -43,11 +44,14 @@ class Oscillator(Shape):
 
 
 def shape_value(waveform: Waveform, phase: Fraction, duty_cycle: Fraction) -> float:
-    """Single control observation using Tuney's documented shape equations."""
+    """Evaluate a single oscillator observation at an exact wrapped phase."""
     if not 0 <= phase < 1 or not 0 <= duty_cycle <= 1:
         raise ValueError('shape requires phase in [0, 1) and duty in [0, 1]')
     if waveform == Waveform.sine:
         return sin(2 * pi * float(phase))
+    if waveform == Waveform.parabolic:
+        centered = 2 * float(phase) - 1
+        return -4 * centered * (1 - abs(centered))
     if waveform == Waveform.square:
         return 1.0 if phase < duty_cycle else -1.0
     if phase < duty_cycle:
