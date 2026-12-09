@@ -373,15 +373,28 @@ fn continuous_source_window_keeps_the_authored_trace() {
         .unwrap();
     assert_eq!(voice["start_frame"], 128);
     assert!(voice.get("window").is_none());
+    let mut captured = case.clone();
+    captured["instrument"]["slots"][0]["source_window"]
+        .as_object_mut()
+        .unwrap()
+        .extend(case["captured_offset"].as_object().unwrap().clone());
+    let captured = run(&captured);
+    let voice = captured["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["kind"] == "voice_start")
+        .unwrap();
+    assert_eq!(voice["window"], case["captured_window"]);
     for overrides in case["invalid_windows"].as_array().unwrap() {
         let mut invalid = case["instrument"].clone();
         invalid["slots"][0]["source_window"]
             .as_object_mut()
             .unwrap()
-            .extend(overrides.as_object().unwrap().clone());
+            .extend(overrides[0].as_object().unwrap().clone());
         let error = PreparedSlots::from_json(&invalid.to_string(), PreparationLimits::default())
             .unwrap_err();
-        assert!(error.to_string().contains("require end-only depths"));
+        assert!(error.to_string().contains(overrides[1].as_str().unwrap()));
     }
     for overrides in case["invalid_loops"].as_array().unwrap() {
         let mut invalid = case["instrument"].clone();

@@ -45,7 +45,11 @@ class SourceWindowControls(Model):
     @property
     def captures_onset(self) -> bool:
         """Whether the renderer needs a captured file interval at each onset."""
-        return self.loop_policy != 'preserve_continuous'
+        return (
+            self.loop_policy != 'preserve_continuous'
+            or self.offset_frames != 0
+            or bool(self.offset_depths)
+        )
 
     def validate_slice(
         self,
@@ -64,29 +68,29 @@ class SourceWindowControls(Model):
                 'Source window controls require directional unlooped '
                 'playback when capturing an onset interval'
             )
-        if not self.captures_onset:
+        preserve_end = self.loop_policy == 'preserve_continuous'
+        if preserve_end:
             if (
                 loop is None
                 or direction == Direction.mirror
                 or loop.direction != direction
                 or loop.mode != LoopMode.through_release
                 or loop.repeat_count is not None
-                or self.offset_frames
-                or self.offset_depths
-                or not self.end_depths
+                or not (self.captures_onset or self.end_depths)
                 or self.empty_policy != 'reject'
             ):
                 raise ValueError(
-                    'Continuous source windows require end-only depths and '
+                    'Continuous source windows require bounds and '
                     'an indefinite directional loop matching playback through release'
                 )
-            return
+            if not self.captures_onset:
+                return
         extent = source.end_frame - source.start_frame
         latest_start = self.offset_frames + sum(
             max(0, d) for d in self.offset_depths.values()
         )
         earliest_end = extent + sum(min(0, d) for d in self.end_depths.values())
-        if self.loop_policy == 'capture_containing_loop':
+        if self.loop_policy != 'unlooped':
             if (
                 loop is None
                 or direction == Direction.mirror
@@ -105,7 +109,9 @@ class SourceWindowControls(Model):
             else:
                 loop_start = loop.start_frame - source.start_frame
                 loop_end = loop.end_frame - source.start_frame
-            if latest_start > loop_start or earliest_end < loop_end:
+            if latest_start > loop_start or (
+                not preserve_end and earliest_end < loop_end
+            ):
                 raise ValueError('Source window controls can exclude part of the loop')
         elif self.empty_policy == 'reject' and latest_start >= earliest_end:
             raise ValueError('Source window controls can produce an empty interval')
@@ -135,9 +141,12 @@ class SourceWindowControls(Model):
             self.offset_frames
             + sum(contribution(n, d) for n, d in self.offset_depths.items()),
         )
-        end = min(
-            extent, extent + sum(contribution(n, d) for n, d in self.end_depths.items())
-        )
+        end = extent
+        if self.loop_policy != 'preserve_continuous':
+            end = min(
+                extent,
+                extent + sum(contribution(n, d) for n, d in self.end_depths.items()),
+            )
         if start >= end:
             return None
         if direction == Direction.backward:

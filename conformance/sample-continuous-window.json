@@ -21,11 +21,13 @@
     {"kind": "control_change", "tick": 768, "ordinal": 0, "scope": "part", "part": "main", "control": "end", "value": 0},
     {"kind": "release", "tick": 2304, "ordinal": 0, "part": "main", "trigger_id": "held"}
   ],
+  "captured_offset": {"offset_depths": {"end": 128}},
+  "captured_window": {"start_frame": 256, "end_frame": 2048},
   "invalid_windows": [
-    {"offset_frames": 1},
-    {"offset_depths": {"end": 1}},
-    {"end_depths": {}},
-    {"empty_policy": "choke_only"}
+    [{"offset_frames": 641}, "can exclude part of the loop"],
+    [{"offset_depths": {"end": 641}}, "can exclude part of the loop"],
+    [{"end_depths": {}}, "require bounds"],
+    [{"empty_policy": "choke_only"}, "require bounds"]
   ],
   "invalid_loops": [
     {"mode": "until_release"},
