@@ -5,7 +5,41 @@ import pytest
 from pydantic import ValidationError
 
 from ufor.slideshow import DirectorySelection, SlideshowScore, resolve_selection
-from ufor.slideshow_playback import StillCommand, evaluate_still_run
+from ufor.slideshow_playback import (
+    PlaybackCommand,
+    StillCommand,
+    evaluate_slideshow,
+    evaluate_still_run,
+)
+
+
+def test_visual_playback_matches_shared_conformance() -> None:
+    path = Path(__file__).parents[1] / 'conformance/slideshow-playback.json'
+    fixture = loads(path.read_text())
+    base = fixture['score']['body']
+    for case in fixture['cases'] + fixture['invalid_cases']:
+        first, middle, last = base['items']
+        body = {
+            **base,
+            'items': [
+                {**first, **case.get('first', {})},
+                {**middle, **case.get('middle', {})},
+                last,
+            ],
+        }
+        score = SlideshowScore.model_validate(
+            {**fixture['score'], 'body': body}, context={'portable': True}
+        )
+        commands = [PlaybackCommand.model_validate(c) for c in case.get('commands', [])]
+        if 'error' in case:
+            with pytest.raises(ValueError, match=case['error']):
+                evaluate_slideshow(score.body, commands, 0)
+        else:
+            actual = evaluate_slideshow(score.body, commands, case['through'])
+            assert actual.model_dump(mode='json', exclude={'run'}) == case['state']
+            assert actual.run.model_dump(mode='json', exclude_none=True) == {
+                'events': case['events']
+            }
 
 
 def test_still_playback_matches_shared_run_observations_and_state() -> None:
