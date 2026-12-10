@@ -5371,6 +5371,7 @@
                 "phaser": "#/$defs/Phaser",
                 "resonant_delay": "#/$defs/ResonantDelay",
                 "reverb": "#/$defs/Reverb",
+                "spectral_freeze": "#/$defs/SpectralFreeze",
                 "tap_delay": "#/$defs/TapDelay",
                 "transient_shaper": "#/$defs/TransientShaper",
                 "waveshaper": "#/$defs/Waveshaper"
@@ -5383,6 +5384,9 @@
               },
               {
                 "$ref": "#/$defs/CapturedBuffer"
+              },
+              {
+                "$ref": "#/$defs/SpectralFreeze"
               },
               {
                 "$ref": "#/$defs/Looper"
@@ -19142,6 +19146,49 @@
         }
       },
       "title": "SourceWindowControls",
+      "type": "object"
+    },
+    "SpectralFreeze": {
+      "additionalProperties": false,
+      "description": "Fixed-hop spectral capture with continuous phase during a hold.",
+      "properties": {
+        "kind": {
+          "const": "spectral_freeze",
+          "default": "spectral_freeze",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SpectralFreeze",
       "type": "object"
     },
     "Stage": {

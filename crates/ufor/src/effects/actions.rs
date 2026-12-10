@@ -263,10 +263,14 @@ impl Topology {
                 | Definition::Crossfader { .. }
                 | Definition::Follower { .. },
             ) => Err(invalid("mixers, crossfaders and followers have no bypass")),
-            (Record::Freeze { .. }, Definition::Granulator { .. }) | (Record::Bypass { .. }, _) => {
-                Ok(())
-            }
-            (Record::Freeze { .. }, _) => Err(invalid("freeze actions require a granulator")),
+            (
+                Record::Freeze { .. },
+                Definition::Granulator { .. } | Definition::SpectralFreeze { .. },
+            )
+            | (Record::Bypass { .. }, _) => Ok(()),
+            (Record::Freeze { .. }, _) => Err(invalid(
+                "freeze actions require a granulator or spectral freeze",
+            )),
             _ => unreachable!("checked action"),
         }
     }

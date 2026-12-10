@@ -40,6 +40,8 @@ FREEZE_CROSSFADE_FRAMES = 64
 DELAY_RETIME_FADE_FRAMES = 64
 WAVESHAPER_LATENCY_FRAMES = 48
 FREQUENCY_SHIFTER_LATENCY_FRAMES = 512
+SPECTRAL_FREEZE_WINDOW_FRAMES = 1024
+SPECTRAL_FREEZE_HOP_FRAMES = 256
 CAPTURE_FADE_FRAMES = 64
 
 
@@ -690,6 +692,17 @@ class CapturedBuffer(Model):
         return self
 
 
+class SpectralFreeze(Model):
+    """Fixed-hop spectral capture with continuous phase during a hold."""
+
+    kind: Literal['spectral_freeze'] = 'spectral_freeze'
+    name: Identifier
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
 class Looper(Model):
     """Finite recording and replay addressed by host-scheduled frame actions."""
 
@@ -743,6 +756,7 @@ class Granulator(Model):
 Processor = Annotated[
     Gain
     | CapturedBuffer
+    | SpectralFreeze
     | Looper
     | Waveshaper
     | FrequencyShifter
@@ -1244,8 +1258,10 @@ def validate_action(graph: EffectGraph, action: EffectAction) -> None:
             processor, (Mixer, Crossfader, Follower)
         ):
             raise ValueError('mixers, crossfaders and followers have no bypass')
-        elif isinstance(action, FreezeAction) and not isinstance(processor, Granulator):
-            raise ValueError('freeze actions require a granulator')
+        elif isinstance(action, FreezeAction) and not isinstance(
+            processor, (Granulator, SpectralFreeze)
+        ):
+            raise ValueError('freeze actions require a granulator or spectral freeze')
     elif isinstance(action, InputEndAction) and action.input not in {
         i.name for i in graph.inputs
     }:
@@ -1799,6 +1815,8 @@ def processor_latency(processor: Processor, sample_rate: int) -> int:
         return WAVESHAPER_LATENCY_FRAMES
     if isinstance(processor, FrequencyShifter):
         return FREQUENCY_SHIFTER_LATENCY_FRAMES
+    if isinstance(processor, SpectralFreeze):
+        return SPECTRAL_FREEZE_WINDOW_FRAMES
     if isinstance(processor, Convolution):
         return processor.partition_frames
     return 0
