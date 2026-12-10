@@ -193,6 +193,20 @@ silence. The smoothed response can overshoot unity on transients.
 Only the resampler contributes an audio tail after input ends.
 Snapshots preserve the detector, gain, and resampler history.
 
+### Oversampled gate
+
+`OversampledGate` uses independent detectors at twice the render rate
+with the rectifier's all-pass resampler. The magnitude detector uses
+the shorter of the attack and release time constants. Crossing above
+the threshold requests unity gain. Crossing back to or below it starts
+the hold, truncated to an integer number of oversampled frames.
+After the hold, the gate requests zero gain. Gain follows the requested
+level with separate attack and release time constants. A zero time is
+an immediate step. All four settings default to zero.
+
+Snapshots preserve the detector, hold, gain and resampler history.
+Resampling contributes one pipeline frame on each side of the detector.
+
 ### Oversampled waveshaper
 
 `Waveshaper` replaces `SoftClip` and its `soft_clip` discriminator, without an

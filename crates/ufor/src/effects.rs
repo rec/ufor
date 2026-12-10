@@ -72,6 +72,7 @@ impl Processor {
             | Definition::Lofi { name, .. }
             | Definition::AutoPan { name, .. }
             | Definition::PeakFollowerLimiter { name, .. }
+            | Definition::OversampledGate { name, .. }
             | Definition::OctaveDivider { name, .. }
             | Definition::Bitcrusher { name, .. }
             | Definition::Phaser { name, .. }
@@ -121,6 +122,7 @@ impl Processor {
             | Definition::Lofi { mix, .. }
             | Definition::AutoPan { mix, .. }
             | Definition::PeakFollowerLimiter { mix, .. }
+            | Definition::OversampledGate { mix, .. }
             | Definition::OctaveDivider { mix, .. }
             | Definition::Bitcrusher { mix, .. }
             | Definition::Phaser { mix, .. }
@@ -879,6 +881,21 @@ enum Definition {
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
+    OversampledGate {
+        name: Identifier,
+        #[serde(default, deserialize_with = "decibels")]
+        threshold_db: f64,
+        #[serde(default, deserialize_with = "seconds")]
+        attack_seconds: f64,
+        #[serde(default, deserialize_with = "seconds")]
+        hold_seconds: f64,
+        #[serde(default, deserialize_with = "seconds")]
+        release_seconds: f64,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     PeakFollowerLimiter {
         name: Identifier,
         #[serde(default = "one")]
@@ -1267,6 +1284,11 @@ impl Definition {
                 bypass_fade_frames,
                 ..
             }
+            | Definition::OversampledGate {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
             | Definition::OctaveDivider {
                 mix,
                 bypass_fade_frames,
@@ -1578,6 +1600,19 @@ impl TryFrom<Definition> for Processor {
             }
             Definition::Waveshaper { .. } => &["drive", "bias", "output_gain_db"],
             Definition::PeakFollowerLimiter { .. } => &[],
+            Definition::OversampledGate {
+                threshold_db,
+                attack_seconds,
+                hold_seconds,
+                release_seconds,
+                ..
+            } => {
+                Domain::Closed(-100.0, 0.0).check(*threshold_db)?;
+                for time in [attack_seconds, hold_seconds, release_seconds] {
+                    Domain::Closed(0.0, 10.0).check(*time)?;
+                }
+                &[]
+            }
             Definition::Rectifier { amount, .. } => {
                 Domain::Closed(0.0, 1.0).check(*amount)?;
                 &[]

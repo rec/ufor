@@ -5527,6 +5527,7 @@
                 "multiband_compressor": "#/$defs/MultibandCompressor",
                 "multiply": "#/$defs/Multiply",
                 "octave_divider": "#/$defs/OctaveDivider",
+                "oversampled_gate": "#/$defs/OversampledGate",
                 "peak_follower_limiter": "#/$defs/PeakFollowerLimiter",
                 "phaser": "#/$defs/Phaser",
                 "pitch_tracker": "#/$defs/PitchTracker",
@@ -5592,6 +5593,9 @@
               },
               {
                 "$ref": "#/$defs/PeakFollowerLimiter"
+              },
+              {
+                "$ref": "#/$defs/OversampledGate"
               },
               {
                 "$ref": "#/$defs/FrequencyShifter"
@@ -13815,6 +13819,109 @@
         }
       },
       "title": "OutsideIn",
+      "type": "object"
+    },
+    "OversampledGate": {
+      "additionalProperties": false,
+      "description": "Independent gates with smoothed magnitude detection at twice the render rate.",
+      "properties": {
+        "kind": {
+          "const": "oversampled_gate",
+          "default": "oversampled_gate",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "threshold_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Threshold Db"
+        },
+        "attack_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Attack Seconds"
+        },
+        "hold_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Hold Seconds"
+        },
+        "release_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Release Seconds"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "OversampledGate",
       "type": "object"
     },
     "PacketTraffic": {

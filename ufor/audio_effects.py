@@ -492,6 +492,23 @@ class Gate(Model):
     )
 
 
+class OversampledGate(Model):
+    """Independent gates with smoothed magnitude detection at twice the render rate."""
+
+    kind: Literal['oversampled_gate'] = 'oversampled_gate'
+    name: Identifier
+    threshold_db: Annotated[FiniteScalar, units.unit_validator('decibel')] = Field(
+        default=0.0, ge=-100, le=0
+    )
+    attack_seconds: Seconds = Field(default=0.0, le=10)
+    hold_seconds: Seconds = Field(default=0.0, le=10)
+    release_seconds: Seconds = Field(default=0.0, le=10)
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
 class Expander(Model):
     """Linked peak, hard-knee downward expansion without look-ahead."""
 
@@ -1012,6 +1029,7 @@ Processor = Annotated[
     | Lofi
     | AutoPan
     | PeakFollowerLimiter
+    | OversampledGate
     | FrequencyShifter
     | Bitcrusher
     | OctaveDivider
