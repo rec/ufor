@@ -1,6 +1,20 @@
 {
   "budget": {"band_count":10000,"records":10002},
   "accepted": [
+    {"id":"callback-part-spatial","input":{
+      "modulation":{"parameters":[
+        {"target":{"name":"processing","parameter":"pan"},"unit":"normalized","scope":"voice","minimum":-1,"maximum":1,"default":0},
+        {"target":{"name":"processing","parameter":"stereo_balance"},"unit":"normalized","scope":"voice","minimum":-1,"maximum":1,"default":0},
+        {"target":{"name":"processing","parameter":"stereo_width"},"unit":"normalized","scope":"voice","minimum":-1,"maximum":1,"default":1},
+        {"target":{"name":"processing","parameter":"stereo_position"},"unit":"normalized","scope":"voice","minimum":-1,"maximum":1,"default":0}],
+        "sources":[{"name":"spatial-cc","scope":"part","minimum":0,"maximum":1}],
+        "routes":[
+          {"name":"pan","source":"spatial-cc","target":{"name":"processing","parameter":"pan"},"operation":"add","unit":"normalized","points":[{"input":0,"amount":0},{"input":1,"amount":1}]},
+          {"name":"balance","source":"spatial-cc","target":{"name":"processing","parameter":"stereo_balance"},"operation":"add","unit":"normalized","points":[{"input":0,"amount":0},{"input":1,"amount":-1}]},
+          {"name":"width","source":"spatial-cc","target":{"name":"processing","parameter":"stereo_width"},"operation":"add","unit":"normalized","points":[{"input":0,"amount":0},{"input":1,"amount":-1}]},
+          {"name":"position","source":"spatial-cc","target":{"name":"processing","parameter":"stereo_position"},"operation":"add","unit":"normalized","points":[{"input":0,"amount":0},{"input":1,"amount":1}]}]},
+      "bindings":[{"kind":"control","name":"spatial-cc","control":"stereo","smoothing":"1/500","callback":{"points":[0,1]}}]
+    },"unresolved_controls":["stereo"],"targets":[["processing","pan","normalized",0],["processing","stereo_balance","normalized",0],["processing","stereo_width","normalized",1],["processing","stereo_position","normalized",0]]},
     {"id":"callback-part-amplitude-and-tuning","input":{
       "modulation":{"parameters":[
         {"target":{"name":"processing","parameter":"amplitude"},"unit":"ratio","scope":"voice","minimum":0,"maximum":1,"default":1},

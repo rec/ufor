@@ -320,7 +320,12 @@ pub(crate) fn validate_local_with_limit(
                                     && target.name().as_str() == "processing"
                                     && matches!(
                                         target.parameter().as_str(),
-                                        "amplitude" | "tuning_cents"
+                                        "amplitude"
+                                            | "tuning_cents"
+                                            | "pan"
+                                            | "stereo_balance"
+                                            | "stereo_width"
+                                            | "stereo_position"
                                     );
                                 r.source() == source.name()
                                     && route_depth_name(target).is_none()
@@ -329,7 +334,7 @@ pub(crate) fn validate_local_with_limit(
                             })
                         {
                             return Err(invalid(
-                                "callback controls require a sampler route depth, LFO parameter, or part-scoped amplitude or tuning",
+                                "callback controls require a sampler route depth, LFO parameter, or part-scoped amplitude, tuning, or spatial stage",
                             ));
                         }
                         if source.scope() == SourceScope::Trigger
