@@ -175,6 +175,15 @@ and the part's sustain state. The trace checkpoint retains key-released
 attacks while a pedal holds them. One-shots keep playing, and the original
 trigger pairing still controls physical and logical release-layer selection.
 
+`release_choked_attacks` adds release-layer dispatch for an admitted attack
+retired by a note-triggered group choke. It requires callback attack
+eligibility. The dispatch uses the victim's onset key and velocity without
+changing the held key or its original trigger. Physical release layers
+start at the choke. Logical release layers still observe callback attack
+eligibility, sustain, and the captured sostenuto keys. A sustain-delayed
+dispatch retains the selected layers in the trace checkpoint. Controller
+chokes and voice-limit retirements leave release-layer dispatch unchanged.
+
 `control` preserves an addressed control observation, including changes while
 silent and during release. Context lifetime, smoothing, and pitch composition
 are specified in [instrument control evolution](control-evolution.md).

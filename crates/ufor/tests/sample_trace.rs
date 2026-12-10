@@ -927,6 +927,95 @@ fn logical_release_can_skip_chokes_at_pedal_up() {
 }
 
 #[test]
+fn note_choke_dispatches_release_layers_and_keeps_the_physical_key() {
+    let mut case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/callback-logical-release.json"
+    ))
+    .unwrap();
+    let instrument = &mut case["instrument"];
+    instrument["release_choked_attacks"] = json!(true);
+    instrument["physical_release_without_attack"] = json!(true);
+    instrument["settings"]["controls"]["sustain"]["default"] = json!(0);
+    instrument["slots"][1]["chokes"] = json!([]);
+    let mut release_key = instrument["slots"][1].clone();
+    release_key["name"] = json!("release-key");
+    release_key["trigger"] = json!("release");
+    instrument["slots"].as_array_mut().unwrap().extend([
+        release_key,
+        json!({
+            "name": "choker", "slice": "sample",
+            "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+            "chokes": [{"group": "attack", "mode": "release"}],
+            "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+        }),
+    ]);
+    let slots =
+        PreparedSlots::from_json(&instrument.to_string(), PreparationLimits::default()).unwrap();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let mut session = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    let first = json!(session.advance_callback(2, &events[..2], &[]).unwrap());
+    let starts: Vec<_> = first
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|action| action["kind"] == "voice_start")
+        .map(|action| json!([&action["template"], &action["tick"], &action["key"]]))
+        .collect();
+    assert_eq!(
+        json!(starts),
+        json!([
+            ["attack", 0, 61],
+            ["release-key", 1, 61],
+            ["tail", 1, 61],
+            ["choker", 1, 60]
+        ])
+    );
+    assert!(
+        first
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|action| action["kind"] != "trigger_release")
+    );
+    let release = serde_json::from_value(json!({
+        "kind":"release", "tick":2, "ordinal":0, "part":"main", "trigger_id":"witness"
+    }))
+    .unwrap();
+    let later = json!(session.advance_callback(3, &[release], &[]).unwrap());
+    assert_eq!(later[0]["kind"], "trigger_release");
+    assert_eq!(later[0]["trigger_id"], "witness");
+    assert_eq!(later[1]["template"], "release-key");
+    assert_eq!(later[1]["key"], 61);
+
+    case["instrument"]["settings"]["controls"]["sustain"]["default"] = json!(1);
+    case["instrument"]["slots"][1]["logical_release_without_attack"] = json!(true);
+    let slots = PreparedSlots::from_json(
+        &case["instrument"].to_string(),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let mut session = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    let first = json!(session.advance_callback(2, &events[..2], &[]).unwrap());
+    assert!(
+        first
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|action| action["template"] != "tail")
+    );
+    let saved = session.checkpoint().to_json().unwrap();
+    let mut restored = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    restored
+        .restore(trace::TraceCheckpoint::from_json(&saved).unwrap())
+        .unwrap();
+    let at_pedal_up = json!(restored.advance_callback(5, &events[3..], &[]).unwrap());
+    assert_eq!(at_pedal_up[1]["template"], "tail");
+    assert_eq!(at_pedal_up[1]["tick"], 4);
+    assert_eq!(at_pedal_up[1]["key"], 61);
+    assert_eq!(at_pedal_up[1]["velocity"], 0.75);
+}
+
+#[test]
 fn key_pressure_is_local_to_part_and_key_and_captured_at_note_off() {
     let case: Value =
         serde_json::from_str(include_str!("../../../conformance/key-pressure.json")).unwrap();

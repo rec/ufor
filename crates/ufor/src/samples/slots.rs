@@ -58,6 +58,7 @@ pub struct PreparedSlots {
     pub(super) logical_release_checks_callback_attacks: bool,
     pub(super) suppress_delayed_release_chokes: bool,
     pub(super) release_attacks_by_key: bool,
+    pub(super) release_choked_attacks: bool,
     pub(super) physical_release_without_attack: bool,
     pub(super) release_velocity_from_latest_key: bool,
 }
@@ -98,6 +99,12 @@ impl PreparedSlots {
         {
             return Err(invalid(
                 "key-based attack release requires callback attack eligibility",
+            ));
+        }
+        if instrument.release_choked_attacks && !instrument.logical_release_checks_callback_attacks
+        {
+            return Err(invalid(
+                "choke release requires callback attack eligibility",
             ));
         }
         if instrument.logical_release_checks_callback_attacks
@@ -430,6 +437,7 @@ impl PreparedSlots {
                 .logical_release_checks_callback_attacks,
             suppress_delayed_release_chokes: instrument.suppress_delayed_release_chokes,
             release_attacks_by_key: instrument.release_attacks_by_key,
+            release_choked_attacks: instrument.release_choked_attacks,
             physical_release_without_attack: instrument.physical_release_without_attack,
             release_velocity_from_latest_key: instrument.release_velocity_from_latest_key,
         })
@@ -544,6 +552,8 @@ struct Declaration<'a> {
     suppress_delayed_release_chokes: bool,
     #[serde(default)]
     release_attacks_by_key: bool,
+    #[serde(default)]
+    release_choked_attacks: bool,
     #[serde(default)]
     physical_release_without_attack: bool,
     #[serde(default)]
