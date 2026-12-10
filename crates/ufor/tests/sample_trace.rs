@@ -762,6 +762,91 @@ fn callback_attack_eligibility_precedes_choke_dispatch() {
 }
 
 #[test]
+fn sostenuto_holds_only_prior_attacks_and_restores_transferred_releases() {
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/sostenuto.json")).unwrap();
+    let slots = PreparedSlots::from_json(
+        &case["instrument"].to_string(),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let mut session = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    session.advance_callback(2, &events[..2], &[]).unwrap();
+    let captured = session.checkpoint().to_json().unwrap();
+    let mut session = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    session
+        .restore(trace::TraceCheckpoint::from_json(&captured).unwrap())
+        .unwrap();
+    let allocated: Vec<trace::CallbackVoice> = serde_json::from_value(json!([
+        {"voice_id":"voice-0","attack":{"part":"main","key":60,"velocity":0.25}}
+    ]))
+    .unwrap();
+    let prefix = json!(
+        session
+            .advance_callback(7, &events[2..7], &allocated)
+            .unwrap()
+    );
+    let prefix = prefix.as_array().unwrap();
+    let retired: Vec<_> = prefix
+        .iter()
+        .filter(|action| action["kind"] == "voice_retirement")
+        .map(|action| json!([action["tick"], action["voice_id"]]))
+        .collect();
+    assert_eq!(json!(retired), json!([[3, "voice-1"]]));
+    assert_eq!(prefix.iter().filter(|a| a["template"] == "tail").count(), 1);
+    let mut restored = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    let saved = session.checkpoint().to_json().unwrap();
+    restored
+        .restore(trace::TraceCheckpoint::from_json(&saved).unwrap())
+        .unwrap();
+    let expected = json!(
+        session
+            .advance_callback(8, &events[7..], &allocated)
+            .unwrap()
+    );
+    let replay = json!(
+        restored
+            .advance_callback(8, &events[7..], &allocated)
+            .unwrap()
+    );
+    assert_eq!(replay, expected);
+    assert_eq!(replay[1]["template"], "tail");
+    assert_eq!(replay[1]["velocity"], 0.25);
+    assert_eq!(replay[2]["kind"], "voice_retirement");
+    assert_eq!(replay[2]["voice_id"], "voice-0");
+}
+
+#[test]
+fn sostenuto_starts_a_captured_release_even_while_the_key_is_held() {
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/sostenuto.json")).unwrap();
+    let slots = PreparedSlots::from_json(
+        &case["instrument"].to_string(),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let mut events = case["events"].as_array().unwrap().clone();
+    events[0]["velocity"] = json!(0.75);
+    let events = serde_json::from_value::<Vec<PerformanceEvent>>(json!([
+        events[0], events[1], events[6], {
+            "kind":"release", "tick":8, "ordinal":0, "part":"main", "trigger_id":"early"
+        }
+    ]))
+    .unwrap();
+    let mut session = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    let actions = json!(session.advance_callback(9, &events, &[]).unwrap());
+    let tails: Vec<_> = actions
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["template"] == "tail")
+        .map(|a| a["tick"].clone())
+        .collect();
+    assert_eq!(json!(tails), json!([6, 8]));
+}
+
+#[test]
 fn logical_release_can_skip_chokes_at_pedal_up() {
     let mut case: Value = serde_json::from_str(include_str!(
         "../../../conformance/callback-logical-release.json"

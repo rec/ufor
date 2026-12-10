@@ -268,6 +268,8 @@ pub struct TraceCheckpoint {
     triggers: Vec<ActiveTrigger>,
     latest_key_velocities: BTreeMap<Identifier, BTreeMap<i64, f64>>,
     sustain: BTreeMap<Identifier, bool>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    sostenuto: BTreeMap<Identifier, SostenutoPart>,
     pending: Vec<CheckpointOnset>,
 }
 
@@ -406,6 +408,7 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
             triggers: self.state.triggers.clone(),
             latest_key_velocities: self.state.latest_key_velocities.clone(),
             sustain: self.state.sustain.clone(),
+            sostenuto: self.state.sostenuto.clone(),
             pending: self
                 .state
                 .pending
@@ -438,6 +441,7 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
         self.state.triggers = checkpoint.triggers;
         self.state.latest_key_velocities = checkpoint.latest_key_velocities;
         self.state.sustain = checkpoint.sustain;
+        self.state.sostenuto = checkpoint.sostenuto;
         self.state.pending = pending;
         self.next_frame = checkpoint.next_frame;
         Ok(())
@@ -447,6 +451,18 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
         let invalid =
             || Error::Invalid("Invalid sampler checkpoint lifecycle or pending onset".into());
         let templates = &self.state.slots.trace_slots;
+        if (self.state.slots.sostenuto.is_none() && !checkpoint.sostenuto.is_empty())
+            || checkpoint.sostenuto.values().any(|pedal| {
+                pedal.keys.iter().chain(&pedal.transferred).any(|note| {
+                    !(0.0..=1.0).contains(&note.velocity)
+                        || note
+                            .pitch_hz
+                            .is_some_and(|pitch| !pitch.is_finite() || pitch <= 0.0)
+                })
+            })
+        {
+            return Err(invalid());
+        }
         let mut triggers = BTreeMap::new();
         for trigger in &checkpoint.triggers {
             if !(0.0..=1.0).contains(&trigger.velocity)
@@ -594,6 +610,7 @@ impl<'a, 'clock> State<'a, 'clock> {
             triggers: Vec::new(),
             latest_key_velocities: BTreeMap::new(),
             sustain: BTreeMap::new(),
+            sostenuto: BTreeMap::new(),
             next_voice: 0,
             clock: clock.filter(|_| has_grid),
             pending: BTreeMap::new(),
@@ -649,6 +666,7 @@ struct State<'a, 'clock> {
     triggers: Vec<ActiveTrigger>,
     latest_key_velocities: BTreeMap<Identifier, BTreeMap<i64, f64>>,
     sustain: BTreeMap<Identifier, bool>,
+    sostenuto: BTreeMap<Identifier, SostenutoPart>,
     next_voice: u64,
     clock: Option<(&'clock TempoMap, i64)>,
     pending: PendingOnsets,
@@ -661,6 +679,23 @@ struct State<'a, 'clock> {
 struct PendingOnset {
     event: PerformanceEvent,
     slots: Vec<Identifier>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct SostenutoPart {
+    pressed: bool,
+    attacks: BTreeSet<Identifier>,
+    keys: Vec<CapturedRelease>,
+    transferred: Vec<CapturedRelease>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct CapturedRelease {
+    key: i64,
+    velocity: f64,
+    pitch_hz: Option<f64>,
 }
 
 type PendingOnsets = BTreeMap<(i64, i64, u64), PendingOnset>;
@@ -799,6 +834,14 @@ impl<'a> State<'a, '_> {
                         .filter(|sustain| control == sustain.control())
                     {
                         self.pedal_change(event, part, *value, sustain.threshold())?;
+                    }
+                    if let Some(sostenuto) = self
+                        .slots
+                        .sostenuto
+                        .as_ref()
+                        .filter(|sostenuto| control == sostenuto.control())
+                    {
+                        self.sostenuto_change(event, part, *value >= sostenuto.threshold())?;
                     }
                     let selected = self.selection.select_with_control_change(
                         event,
@@ -1193,7 +1236,11 @@ impl<'a> State<'a, '_> {
                 .get(part)
                 .and_then(|velocities| velocities.get(&trigger.key))
                 .copied();
-            if self.slots.logical_release_at_note_off {
+            let captured_key = self
+                .sostenuto
+                .get(part)
+                .is_some_and(|pedal| pedal.keys.iter().any(|note| note.key == trigger.key));
+            if self.slots.logical_release_at_note_off && !captured_key {
                 let has_attack = self
                     .voices
                     .iter()
@@ -1237,6 +1284,13 @@ impl<'a> State<'a, '_> {
         for index in plan.logical_indices {
             self.release_logically(event, index)?;
         }
+        if plan.sustain_trigger == Some(Trigger::SustainRelease) {
+            if let Some(pedal) = self.sostenuto.get_mut(part) {
+                let notes = std::mem::take(&mut pedal.transferred);
+                self.start_captured_releases(event, part, &notes)?;
+            }
+            self.retire_released_attacks(event, part);
+        }
         if let Some(kind) = plan.sustain_trigger {
             let keys: BTreeSet<_> = self
                 .slots
@@ -1262,6 +1316,98 @@ impl<'a> State<'a, '_> {
         Ok(())
     }
 
+    fn sostenuto_change(
+        &mut self,
+        event: &PerformanceEvent,
+        part: &Identifier,
+        pressed: bool,
+    ) -> Result<(), Error> {
+        let was_pressed = self
+            .sostenuto
+            .get(part)
+            .map_or(self.slots.sostenuto_pressed, |pedal| pedal.pressed);
+        if pressed == was_pressed {
+            return Ok(());
+        }
+        let sustain_pressed = self.pedal_pressed(part);
+        let pedal = self.sostenuto.entry(part.clone()).or_default();
+        pedal.pressed = pressed;
+        if pressed {
+            pedal.attacks = self
+                .voices
+                .iter()
+                .filter(|voice| &voice.part == part && voice.template_trigger == Trigger::Start)
+                .map(|voice| voice.voice_id.clone())
+                .collect();
+            let keys: BTreeMap<_, _> = self
+                .triggers
+                .iter()
+                .filter(|trigger| &trigger.part == part && !trigger.physically_released)
+                .map(|trigger| {
+                    (
+                        trigger.key,
+                        CapturedRelease {
+                            key: trigger.key,
+                            velocity: trigger.velocity,
+                            pitch_hz: trigger.pitch_hz,
+                        },
+                    )
+                })
+                .collect();
+            pedal.keys = keys.into_values().collect();
+        } else {
+            pedal.attacks.clear();
+            let notes = std::mem::take(&mut pedal.keys);
+            if sustain_pressed {
+                pedal.transferred.extend(notes);
+            } else {
+                self.start_captured_releases(event, part, &notes)?;
+                self.retire_released_attacks(event, part);
+            }
+        }
+        Ok(())
+    }
+
+    fn start_captured_releases(
+        &mut self,
+        event: &PerformanceEvent,
+        part: &Identifier,
+        notes: &[CapturedRelease],
+    ) -> Result<(), Error> {
+        for slot in self.slots.eligibility().logical_release_slots() {
+            if !self.callback_release_eligible(part, &slot.name) {
+                continue;
+            }
+            for note in notes
+                .iter()
+                .filter(|note| slot.mapping.note_range().contains(&note.key))
+            {
+                self.start_slots(
+                    event,
+                    Onset {
+                        part,
+                        trigger_id: None,
+                        key: Some(note.key),
+                        velocity: note.velocity,
+                        pitch_hz: note.pitch_hz,
+                    },
+                    Trigger::LogicalRelease,
+                    std::slice::from_ref(&slot.name),
+                    None,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn callback_release_eligible(&self, part: &Identifier, name: &Identifier) -> bool {
+        let slot = &self.slots.trace_slots[name];
+        slot.logical_release_without_attack
+            || self.callback_attacks.values().any(|attack| {
+                &attack.part == part && slot.mapping.accepts_note(attack.key, attack.velocity)
+            })
+    }
+
     fn start_release_layers(
         &mut self,
         event: &PerformanceEvent,
@@ -1278,16 +1424,12 @@ impl<'a> State<'a, '_> {
                     .logical_release_templates
                     .iter()
                     .filter(|name| {
-                        let slot = &self.slots.trace_slots[*name];
-                        slot.logical_release_without_attack
-                            || if self.slots.logical_release_checks_callback_attacks {
-                                self.callback_attacks.values().any(|attack| {
-                                    attack.part == trigger.part
-                                        && slot.mapping.accepts_note(attack.key, attack.velocity)
-                                })
-                            } else {
-                                has_attack
-                            }
+                        if self.slots.logical_release_checks_callback_attacks {
+                            self.callback_release_eligible(&trigger.part, name)
+                        } else {
+                            has_attack
+                                || self.slots.trace_slots[*name].logical_release_without_attack
+                        }
                     })
                     .cloned()
                     .collect()
@@ -1321,10 +1463,30 @@ impl<'a> State<'a, '_> {
 
     fn release_logically(&mut self, event: &PerformanceEvent, index: usize) -> Result<(), Error> {
         self.start_release_layers(event, index, Trigger::LogicalRelease)?;
-        let trigger = &mut self.triggers[index];
+        self.retire_attack(event, index);
+        self.triggers[index].logical_released = true;
+        Ok(())
+    }
+
+    fn retire_released_attacks(&mut self, event: &PerformanceEvent, part: &Identifier) {
+        if !self.sostenuto.contains_key(part) {
+            return;
+        }
+        for index in 0..self.triggers.len() {
+            let trigger = &self.triggers[index];
+            if &trigger.part == part && trigger.physically_released {
+                self.retire_attack(event, index);
+            }
+        }
+    }
+
+    fn retire_attack(&mut self, event: &PerformanceEvent, index: usize) {
+        let trigger = &self.triggers[index];
+        let sostenuto = self.sostenuto.get(&trigger.part);
         let mut retired = Vec::new();
         self.voices.retain(|voice| {
             if onset_voice(voice, trigger)
+                && sostenuto.is_none_or(|pedal| !pedal.attacks.contains(&voice.voice_id))
                 && self
                     .slots
                     .playback(voice.template.as_str())
@@ -1339,7 +1501,6 @@ impl<'a> State<'a, '_> {
                 true
             }
         });
-        trigger.logical_released = true;
         for voice_id in retired {
             self.push(
                 event,
@@ -1352,7 +1513,6 @@ impl<'a> State<'a, '_> {
                 },
             );
         }
-        Ok(())
     }
 }
 

@@ -1,0 +1,38 @@
+{
+  "instrument": {
+    "kind": "sample_instrument",
+    "logical_release_at_note_off": true,
+    "logical_release_checks_callback_attacks": true,
+    "suppress_delayed_release_chokes": true,
+    "settings": {
+      "controls": {"sustain": {}, "sostenuto": {}},
+      "sustain": {"control": "sustain"},
+      "sostenuto": {"control": "sostenuto", "threshold": 0.007874015748031496}
+    },
+    "slices": [{"name": "sample", "asset": "sample", "end_frame": 48000}],
+    "slots": [
+      {
+        "name": "attack", "slice": "sample",
+        "mapping": {"lowest_key": 60, "highest_key": 61, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+      },
+      {
+        "name": "tail", "slice": "sample", "trigger": "logical_release",
+        "logical_release_without_attack": true,
+        "playback": {"mode": "one_shot"},
+        "mapping": {"lowest_key": 60, "highest_key": 61, "minimum_velocity": 0.5, "pitch_tracking": false},
+        "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+      }
+    ]
+  },
+  "events": [
+    {"kind": "trigger", "tick": 0, "ordinal": 0, "part": "main", "trigger_id": "early", "key": 60, "velocity": 0.25},
+    {"kind": "control_change", "tick": 1, "ordinal": 0, "scope": "part", "part": "main", "control": "sostenuto", "value": 1},
+    {"kind": "trigger", "tick": 2, "ordinal": 0, "part": "main", "trigger_id": "late", "key": 61, "velocity": 0.75},
+    {"kind": "release", "tick": 3, "ordinal": 0, "part": "main", "trigger_id": "late"},
+    {"kind": "release", "tick": 4, "ordinal": 0, "part": "main", "trigger_id": "early"},
+    {"kind": "control_change", "tick": 5, "ordinal": 0, "scope": "part", "part": "main", "control": "sustain", "value": 1},
+    {"kind": "control_change", "tick": 6, "ordinal": 0, "scope": "part", "part": "main", "control": "sostenuto", "value": 0},
+    {"kind": "control_change", "tick": 7, "ordinal": 0, "scope": "part", "part": "main", "control": "sustain", "value": 0}
+  ]
+}

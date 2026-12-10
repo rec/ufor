@@ -90,6 +90,7 @@ class SampleSettings(_SamplerLayer):
     selections: list[Selection] = Field(default_factory=list)
     voice_policy: VoicePolicy | None = None
     sustain: Sustain | None = None
+    sostenuto: Sustain | None = Field(default=None, exclude_if=lambda v: v is None)
     articulations: Articulations | None = None
     controls: dict[base.Identifier, ControlDeclaration] = Field(default_factory=dict)
     key_pressure_control: Identifier | None = Field(
@@ -117,6 +118,15 @@ class SampleSettings(_SamplerLayer):
                     )
         if self.sustain is not None:
             self.sustain.validate_control(self.require_control(self.sustain.control))
+        if self.sostenuto is not None:
+            self.sostenuto.validate_control(
+                self.require_control(self.sostenuto.control)
+            )
+            if (
+                self.sustain is not None
+                and self.sustain.control == self.sostenuto.control
+            ):
+                raise ValueError('sustain and sostenuto require distinct controls')
         if self.articulations is not None:
             for switch in self.articulations.controls:
                 declared = self.require_control(switch.control)
@@ -439,6 +449,11 @@ class SampleInstrument(Model):
 
     @model_validator(mode='after')
     def instrument_references(self, info: ValidationInfo) -> Self:
+        if (
+            self.settings.sostenuto is not None
+            and not self.logical_release_checks_callback_attacks
+        ):
+            raise ValueError('sostenuto requires callback attack eligibility')
         if (
             self.logical_release_checks_callback_attacks
             and not self.logical_release_at_note_off

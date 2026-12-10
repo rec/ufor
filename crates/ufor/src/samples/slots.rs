@@ -50,6 +50,8 @@ pub struct PreparedSlots {
     pub(super) voice_pools: BTreeMap<Identifier, VoicePolicy>,
     pub(super) note_voice_pools: Vec<NoteVoicePool>,
     pub(super) sustain: Option<Sustain>,
+    pub(super) sostenuto: Option<Sustain>,
+    pub(super) sostenuto_pressed: bool,
     pub(super) key_pressure_control: Option<Identifier>,
     pub(super) processing: Processing,
     pub(super) logical_release_at_note_off: bool,
@@ -161,6 +163,27 @@ impl PreparedSlots {
                 ))
             })?;
             sustain.initially_pressed(declaration)?
+        } else {
+            false
+        };
+        let sostenuto_pressed = if let Some(sostenuto) = &authored_settings.sostenuto {
+            if !instrument.logical_release_checks_callback_attacks {
+                return Err(invalid("sostenuto requires callback attack eligibility"));
+            }
+            if authored_settings
+                .sustain
+                .as_ref()
+                .is_some_and(|sustain| sustain.control() == sostenuto.control())
+            {
+                return Err(invalid("sustain and sostenuto require distinct controls"));
+            }
+            let declaration = controls.get(sostenuto.control()).ok_or_else(|| {
+                invalid(format!(
+                    "Unknown sostenuto control: {}",
+                    sostenuto.control().as_str()
+                ))
+            })?;
+            sostenuto.initially_pressed(declaration)?
         } else {
             false
         };
@@ -390,6 +413,8 @@ impl PreparedSlots {
                 .map(|pool| (pool.name, pool.policy))
                 .collect(),
             sustain: authored_settings.sustain,
+            sostenuto: authored_settings.sostenuto,
+            sostenuto_pressed,
             key_pressure_control: authored_settings.key_pressure_control,
             note_voice_pools: instrument.note_voice_pools,
             processing: common.processing().clone(),
@@ -536,6 +561,7 @@ struct InstrumentSettings {
     controls: BTreeMap<Identifier, ControlDeclaration>,
     articulations: Option<Articulations>,
     sustain: Option<Sustain>,
+    sostenuto: Option<Sustain>,
     key_pressure_control: Option<Identifier>,
     voice_policy: Option<VoicePolicy>,
 }
