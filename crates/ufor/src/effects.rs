@@ -30,6 +30,7 @@ use std::collections::BTreeSet;
 pub const SPECTRAL_FREEZE_WINDOW_FRAMES: usize = 1024;
 pub const SPECTRAL_FREEZE_HOP_FRAMES: usize = 256;
 pub const SPECTRAL_BLUR_PHASE_FLOOR_RATIO: f64 = 1.0 / (1_u64 << 40) as f64;
+pub const SPECTRAL_DELAY_MAGNITUDE_FLOOR: f64 = 1e-12;
 
 /// A checked declaration for the supported effect processor families.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -76,6 +77,7 @@ impl Processor {
             | Definition::CapturedBuffer { name, .. }
             | Definition::SpectralFreeze { name, .. }
             | Definition::SpectralBlur { name, .. }
+            | Definition::SpectralDelay { name, .. }
             | Definition::Looper { name, .. }
             | Definition::Granulator { name, .. } => name,
         }
@@ -113,6 +115,7 @@ impl Processor {
             | Definition::CapturedBuffer { mix, .. }
             | Definition::SpectralFreeze { mix, .. }
             | Definition::SpectralBlur { mix, .. }
+            | Definition::SpectralDelay { mix, .. }
             | Definition::Looper { mix, .. }
             | Definition::Granulator { mix, .. }
                 if field == "mix" =>
@@ -906,6 +909,14 @@ enum Definition {
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
+    SpectralDelay {
+        name: Identifier,
+        bands: Vec<SpectralDelayBand>,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     Looper {
         name: Identifier,
         #[serde(deserialize_with = "seconds")]
@@ -1142,6 +1153,11 @@ impl Definition {
                 ..
             }
             | Definition::SpectralBlur {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
+            | Definition::SpectralDelay {
                 mix,
                 bypass_fade_frames,
                 ..
@@ -1510,6 +1526,23 @@ impl TryFrom<Definition> for Processor {
                 }
                 &[]
             }
+            Definition::SpectralDelay { bands, .. } => {
+                if bands.last().is_none_or(|b| {
+                    usize::from(b.upper_bin) != SPECTRAL_FREEZE_WINDOW_FRAMES / 2 + 1
+                }) || bands.windows(2).any(|p| p[0].upper_bin >= p[1].upper_bin)
+                    || bands.iter().any(|b| {
+                        b.upper_bin == 0
+                            || b.delay_hops > 64
+                            || !(0.0..=0.95).contains(&b.feedback)
+                            || (b.delay_hops == 0 && b.feedback != 0.0)
+                    })
+                {
+                    return Err(Error::Invalid(
+                        "invalid spectral delay band partition".into(),
+                    ));
+                }
+                &[]
+            }
             Definition::Looper {
                 maximum_recording_seconds,
                 maximum_pending_actions,
@@ -1644,6 +1677,15 @@ fn one() -> f64 {
 fn fade() -> i64 {
     64
 }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpectralDelayBand {
+    upper_bin: u16,
+    delay_hops: u8,
+    #[serde(default)]
+    feedback: f64,
+}
+
 fn blur_hops() -> u8 {
     4
 }

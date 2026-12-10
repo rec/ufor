@@ -3,6 +3,7 @@
 from enum import StrEnum, auto
 from fractions import Fraction
 from graphlib import CycleError, TopologicalSorter
+from itertools import pairwise
 from math import ceil, cos, fsum, isfinite, log10, pi, sin, sqrt
 from typing import Annotated, ClassVar, Literal, Self, cast
 
@@ -46,6 +47,7 @@ FREQUENCY_SHIFTER_LATENCY_FRAMES = 512
 SPECTRAL_FREEZE_WINDOW_FRAMES = 1024
 SPECTRAL_FREEZE_HOP_FRAMES = 256
 SPECTRAL_BLUR_PHASE_FLOOR_RATIO = 2.0**-40
+SPECTRAL_DELAY_MAGNITUDE_FLOOR = 1e-12
 CAPTURE_FADE_FRAMES = 64
 
 
@@ -758,6 +760,38 @@ class SpectralBlur(Model):
     )
 
 
+class SpectralDelayBand(Model):
+    upper_bin: int = Field(ge=1, le=SPECTRAL_FREEZE_WINDOW_FRAMES // 2 + 1, strict=True)
+    delay_hops: int = Field(ge=0, le=64, strict=True)
+    feedback: FiniteScalar = Field(default=0.0, ge=0, le=0.95)
+
+    @model_validator(mode='after')
+    def causal_feedback(self) -> Self:
+        if self.delay_hops == 0 and self.feedback != 0:
+            raise ValueError('spectral delay feedback requires a positive delay')
+        return self
+
+
+class SpectralDelay(Model):
+    """Fixed-hop spectral echoes over an explicit partition of the FFT bins."""
+
+    kind: Literal['spectral_delay'] = 'spectral_delay'
+    name: Identifier
+    bands: list[SpectralDelayBand] = Field(min_length=1)
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+    @model_validator(mode='after')
+    def complete_partition(self) -> Self:
+        if self.bands[-1].upper_bin != SPECTRAL_FREEZE_WINDOW_FRAMES // 2 + 1 or any(
+            a.upper_bin >= b.upper_bin for a, b in pairwise(self.bands)
+        ):
+            raise ValueError('spectral delay bands must partition all bins in order')
+        return self
+
+
 class Looper(Model):
     """Finite recording and replay addressed by host-scheduled frame actions."""
 
@@ -814,6 +848,7 @@ Processor = Annotated[
     | Equalizer
     | SpectralFreeze
     | SpectralBlur
+    | SpectralDelay
     | Looper
     | Waveshaper
     | FrequencyShifter
@@ -2193,7 +2228,7 @@ def processor_latency(processor: Processor, sample_rate: int) -> int:
         return WAVESHAPER_LATENCY_FRAMES
     if isinstance(processor, FrequencyShifter):
         return FREQUENCY_SHIFTER_LATENCY_FRAMES
-    if isinstance(processor, (SpectralFreeze, SpectralBlur)):
+    if isinstance(processor, (SpectralFreeze, SpectralBlur, SpectralDelay)):
         return SPECTRAL_FREEZE_WINDOW_FRAMES
     if isinstance(processor, Convolution):
         return processor.partition_frames

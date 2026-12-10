@@ -5373,6 +5373,7 @@
                 "resonant_delay": "#/$defs/ResonantDelay",
                 "reverb": "#/$defs/Reverb",
                 "spectral_blur": "#/$defs/SpectralBlur",
+                "spectral_delay": "#/$defs/SpectralDelay",
                 "spectral_freeze": "#/$defs/SpectralFreeze",
                 "tap_delay": "#/$defs/TapDelay",
                 "transient_shaper": "#/$defs/TransientShaper",
@@ -5395,6 +5396,9 @@
               },
               {
                 "$ref": "#/$defs/SpectralBlur"
+              },
+              {
+                "$ref": "#/$defs/SpectralDelay"
               },
               {
                 "$ref": "#/$defs/Looper"
@@ -19275,6 +19279,88 @@
         "name"
       ],
       "title": "SpectralBlur",
+      "type": "object"
+    },
+    "SpectralDelay": {
+      "additionalProperties": false,
+      "description": "Fixed-hop spectral echoes over an explicit partition of the FFT bins.",
+      "properties": {
+        "kind": {
+          "const": "spectral_delay",
+          "default": "spectral_delay",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "bands": {
+          "items": {
+            "$ref": "#/$defs/SpectralDelayBand"
+          },
+          "minItems": 1,
+          "title": "Bands",
+          "type": "array"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name",
+        "bands"
+      ],
+      "title": "SpectralDelay",
+      "type": "object"
+    },
+    "SpectralDelayBand": {
+      "additionalProperties": false,
+      "properties": {
+        "upper_bin": {
+          "maximum": 513,
+          "minimum": 1,
+          "title": "Upper Bin",
+          "type": "integer"
+        },
+        "delay_hops": {
+          "maximum": 64,
+          "minimum": 0,
+          "title": "Delay Hops",
+          "type": "integer"
+        },
+        "feedback": {
+          "default": 0.0,
+          "maximum": 0.95,
+          "minimum": 0,
+          "title": "Feedback",
+          "type": "number"
+        }
+      },
+      "required": [
+        "upper_bin",
+        "delay_hops"
+      ],
+      "title": "SpectralDelayBand",
       "type": "object"
     },
     "SpectralFreeze": {

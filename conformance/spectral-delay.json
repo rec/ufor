@@ -1,0 +1,24 @@
+{
+  "graph": {
+    "scope": "master",
+    "inputs": [
+      {"name": "main", "channels": ["left", "right"], "source": {"kind": "main"}}
+    ],
+    "processors": [
+      {
+        "name": "echo",
+        "kind": "spectral_delay",
+        "bands": [
+          {"upper_bin": 32, "delay_hops": 0},
+          {"upper_bin": 160, "delay_hops": 16, "feedback": 0.35},
+          {"upper_bin": 513, "delay_hops": 8, "feedback": 0.2}
+        ]
+      }
+    ],
+    "connections": [
+      {"processor": "echo", "port": "input", "source": {"kind": "input", "input": "main"}}
+    ],
+    "output": {"kind": "processor", "processor": "echo"},
+    "maximum_block_frames": 1024
+  }
+}

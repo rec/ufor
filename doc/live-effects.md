@@ -529,6 +529,28 @@ Portable checkpoints preserve the input and overlap rings, magnitude
 history, and frame positions needed to resume. See
 `conformance/spectral-blur.json` for the shared declaration.
 
+## Spectral delay
+
+`SpectralDelay` uses the 1,024-frame window and 256-frame hop of the
+other spectral effects. The bands partition bins from zero through
+Nyquist. Each band's exclusive `upper_bin` starts the next band, with
+513 as the final upper bound. Delay is fixed at zero to 64 analysis
+hops. Feedback is fixed in [0, 0.95] and requires a positive delay.
+
+A positive-delay bin emits the complex coefficient stored in its current
+slot, then stores the current analysis coefficient plus feedback times
+the emitted coefficient. Each channel has independent state. Complex
+coefficients preserve phase in the delayed windows. A zero-delay band
+passes the current coefficients. Coefficients with stored magnitude
+below 1e-12 are cleared for a finite decay. Once input windows and
+spectral histories finish, all scheduled overlap audio drains.
+
+Dry and wet paths share the transform's intrinsic latency of 1,024 frames.
+Musical delays within the spectrum are additional to that latency.
+Ordinary mix and warm bypass retain the history. Checkpoint restore
+retains complex histories and the input and overlap rings.
+See `conformance/spectral-delay.json` for the shared declaration.
+
 ## Ring and amplitude modulation
 
 `ring_modulator_graph` accepts separate named carrier and modulator inputs

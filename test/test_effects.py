@@ -11,6 +11,26 @@ from ufor.samples.processing import ModulationSettings
 DATA = json.loads((Path(__file__).parents[1] / 'conformance/effects.json').read_text())
 
 
+def test_spectral_delay_requires_a_complete_causal_partition() -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/spectral-delay.json').read_text()
+    )
+    graph = audio_effects.EffectGraph.model_validate(data['graph'])
+    assert graph.output_channels() == ['left', 'right']
+    assert graph.latencies(48000)['echo'] == 1024
+    for index, field, invalid in [
+        (0, 'feedback', 0.2),
+        (1, 'upper_bin', 16),
+        (1, 'delay_hops', 65),
+        (1, 'feedback', 0.96),
+        (2, 'upper_bin', 512),
+    ]:
+        wire = graph.model_dump()
+        wire['processors'][0]['bands'][index][field] = invalid
+        with pytest.raises(ValidationError):
+            audio_effects.EffectGraph.model_validate(wire)
+
+
 def test_spectral_blur_declares_latency_and_rejects_unbounded_history() -> None:
     data = json.loads(
         (Path(__file__).parents[1] / 'conformance/spectral-blur.json').read_text()
