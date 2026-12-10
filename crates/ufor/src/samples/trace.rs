@@ -197,6 +197,11 @@ fn prepare_impl<'a>(
     seed: u64,
     clock: Option<(&TempoMap, i64)>,
 ) -> Result<SampleTrace<'a>, Error> {
+    if slots.logical_release_checks_callback_attacks {
+        return Err(Error::Invalid(
+            "logical release requires renderer callback voice state".into(),
+        ));
+    }
     let ordered = order_events(events)?;
     let mut state = State::new(slots, seed, clock)?;
     state.apply_events(events, &ordered)?;
@@ -227,6 +232,24 @@ pub struct TraceSession<'a, 'clock> {
     state: State<'a, 'clock>,
     next_frame: i64,
     clock_digest: [u8; 32],
+}
+
+/// One voice still allocated by the renderer at the start of a callback.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CallbackVoice {
+    pub voice_id: Identifier,
+    /// Present only for voices started by a note-on, including release tails.
+    pub attack: Option<CallbackAttack>,
+}
+
+/// The part and onset values retained for an allocated note-on voice.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CallbackAttack {
+    pub part: Identifier,
+    pub key: i64,
+    pub velocity: f64,
 }
 
 /// A checkpoint tied to the authored sampler JSON, seed, and fixed clock.
@@ -307,6 +330,31 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
         end_frame: i64,
         events: &[PerformanceEvent],
     ) -> Result<Vec<TraceAction<'a>>, Error> {
+        self.advance_window(end_frame, events, None)
+    }
+
+    /// Process a host callback using the renderer's allocations before rendering it.
+    /// Include voices that are fading out but have not yet freed their slots.
+    pub fn advance_callback(
+        &mut self,
+        end_frame: i64,
+        events: &[PerformanceEvent],
+        voices: &[CallbackVoice],
+    ) -> Result<Vec<TraceAction<'a>>, Error> {
+        self.advance_window(end_frame, events, Some(voices))
+    }
+
+    fn advance_window(
+        &mut self,
+        end_frame: i64,
+        events: &[PerformanceEvent],
+        voices: Option<&[CallbackVoice]>,
+    ) -> Result<Vec<TraceAction<'a>>, Error> {
+        if self.state.slots.logical_release_checks_callback_attacks != voices.is_some() {
+            return Err(Error::Invalid(
+                "callback voice state must match the logical release profile".into(),
+            ));
+        }
         if end_frame < self.next_frame
             || events
                 .iter()
@@ -318,9 +366,28 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
         }
         let ordered = order_events(events)?;
         let mut next = self.state.clone();
+        if let Some(voices) = voices {
+            let mut ids = BTreeSet::new();
+            for voice in voices {
+                if !ids.insert(&voice.voice_id) {
+                    return Err(Error::Invalid("duplicate callback voice ID".into()));
+                }
+                if let Some(attack) = &voice.attack {
+                    if !(0.0..=1.0).contains(&attack.velocity) {
+                        return Err(Error::Invalid(
+                            "callback attack velocity must be in [0, 1]".into(),
+                        ));
+                    }
+                    next.callback_attacks
+                        .insert(voice.voice_id.clone(), attack.clone());
+                }
+            }
+            next.voices.retain(|voice| ids.contains(&voice.voice_id));
+        }
         next.apply_events(events, &ordered)?;
         next.flush_pending(Some(end_frame))?;
         next.occupied.clear();
+        next.callback_attacks.clear();
         let actions = std::mem::take(&mut next.actions);
         self.state = next;
         self.next_frame = end_frame;
@@ -522,6 +589,7 @@ impl<'a, 'clock> State<'a, 'clock> {
             seed,
             selection,
             actions: Vec::new(),
+            callback_attacks: BTreeMap::new(),
             voices: Vec::new(),
             triggers: Vec::new(),
             latest_key_velocities: BTreeMap::new(),
@@ -576,6 +644,7 @@ struct State<'a, 'clock> {
     seed: u64,
     selection: SelectionState<'a>,
     actions: Vec<TraceAction<'a>>,
+    callback_attacks: BTreeMap<Identifier, CallbackAttack>,
     voices: Vec<ActiveVoice>,
     triggers: Vec<ActiveTrigger>,
     latest_key_velocities: BTreeMap<Identifier, BTreeMap<i64, f64>>,
@@ -971,6 +1040,9 @@ impl<'a> State<'a, '_> {
             for retirement in batch.retirements_for(&self.voices)? {
                 self.voices
                     .retain(|voice| voice.voice_id != retirement.voice_id);
+                if matches!(retirement.action, voice_admission::Action::Stop) {
+                    self.callback_attacks.remove(&retirement.voice_id);
+                }
                 self.push_at(
                     at,
                     Action::VoiceRetirement {
@@ -1043,6 +1115,20 @@ impl<'a> State<'a, '_> {
                     envelfo_key: values.envelfo_key,
                 },
             );
+            if let (true, Trigger::Start, Some(key)) = (
+                self.slots.logical_release_checks_callback_attacks,
+                kind,
+                onset.key,
+            ) {
+                self.callback_attacks.insert(
+                    voice_id.clone(),
+                    CallbackAttack {
+                        part: onset.part.clone(),
+                        key,
+                        velocity,
+                    },
+                );
+            }
             self.voices.push(ActiveVoice {
                 voice_id,
                 part: onset.part.clone(),
@@ -1111,7 +1197,7 @@ impl<'a> State<'a, '_> {
                     &trigger.part,
                     trigger.key,
                     trigger.release_velocity.unwrap_or(trigger.velocity),
-                    has_attack,
+                    has_attack || self.slots.logical_release_checks_callback_attacks,
                 )?;
             }
             self.start_release_layers(event, index, Trigger::Release)?;
@@ -1185,7 +1271,16 @@ impl<'a> State<'a, '_> {
                     .logical_release_templates
                     .iter()
                     .filter(|name| {
-                        has_attack || self.slots.trace_slots[*name].logical_release_without_attack
+                        let slot = &self.slots.trace_slots[*name];
+                        slot.logical_release_without_attack
+                            || if self.slots.logical_release_checks_callback_attacks {
+                                self.callback_attacks.values().any(|attack| {
+                                    attack.part == trigger.part
+                                        && slot.mapping.accepts_note(attack.key, attack.velocity)
+                                })
+                            } else {
+                                has_attack
+                            }
                     })
                     .cloned()
                     .collect()

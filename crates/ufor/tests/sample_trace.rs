@@ -707,6 +707,61 @@ fn logical_release_without_attack_is_per_slot() {
 }
 
 #[test]
+fn callback_attack_eligibility_precedes_choke_dispatch() {
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/callback-logical-release.json"
+    ))
+    .unwrap();
+    let slots = PreparedSlots::from_json(
+        &case["instrument"].to_string(),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+
+    assert!(trace::prepare(&slots, &events, 1).is_err());
+    let mut trace = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    assert!(trace.advance(5, &events).is_err());
+
+    let mut single = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    let full = json!(single.advance_callback(5, &events, &[]).unwrap());
+    assert_eq!(full[4]["kind"], "control");
+    assert_eq!(full[5]["kind"], "voice_retirement");
+    assert_eq!(full[5]["voice_id"], "voice-0");
+    assert_eq!(full[6]["template"], "tail");
+
+    trace.advance_callback(3, &events[..3], &[]).unwrap();
+    let saved = trace.checkpoint().to_json().unwrap();
+    let voice = json!({"voice_id":"voice-0","attack":{"part":"main","key":61,"velocity":0.75}});
+    for (voices, sounds) in [
+        (json!([voice]), true),
+        (json!([]), false),
+        (json!([{"voice_id":"voice-0","attack":null}]), false),
+        (
+            json!([{"voice_id":"voice-0","attack":{"part":"main","key":62,"velocity":0.75}}]),
+            false,
+        ),
+        (
+            json!([{"voice_id":"voice-0","attack":{"part":"main","key":61,"velocity":0.25}}]),
+            false,
+        ),
+        (
+            json!([{"voice_id":"voice-0","attack":{"part":"other","key":61,"velocity":0.75}}]),
+            false,
+        ),
+    ] {
+        let mut restored = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+        restored
+            .restore(trace::TraceCheckpoint::from_json(&saved).unwrap())
+            .unwrap();
+        let voices: Vec<trace::CallbackVoice> = serde_json::from_value(voices).unwrap();
+        let actions = json!(restored.advance_callback(5, &events[3..], &voices).unwrap());
+        let end = if sounds { 7 } else { 5 };
+        assert_eq!(actions, json!(full.as_array().unwrap()[4..end]));
+    }
+}
+
+#[test]
 fn key_pressure_is_local_to_part_and_key_and_captured_at_note_off() {
     let case: Value =
         serde_json::from_str(include_str!("../../../conformance/key-pressure.json")).unwrap();

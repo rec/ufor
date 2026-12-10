@@ -8,7 +8,7 @@ from typing import Annotated, Literal, NotRequired, Self, TypedDict
 from pydantic import Field, model_validator
 from reccy.configuration import units
 
-from ..base import Identifier, Model, unique
+from ..base import Identifier, Model, NoteKey, unique
 from ..command_schedule import quantized_tick
 from ..control import TempoMap
 from ..events import (
@@ -69,6 +69,21 @@ from .selection import (
 from .source import GeneratedSource
 from .variation import ResolvedVariation, Variation, resolve
 from .window import SourceWindow
+
+
+class CallbackAttack(Model):
+    """Note-on facts for a voice that still occupies a renderer slot."""
+
+    part: Identifier
+    key: NoteKey
+    velocity: float = Field(ge=0, le=1)
+
+
+class CallbackVoice(Model):
+    """A renderer allocation at a callback boundary."""
+
+    voice_id: Identifier
+    attack: CallbackAttack | None = None
 
 
 class VoiceStart(LifecycleVoiceStart):
@@ -245,6 +260,8 @@ def prepare(
     This function owns event state and the order of partitions in snapshots.
     """
     instrument = SampleInstrument.model_validate(instrument.model_dump())
+    if instrument.logical_release_checks_callback_attacks:
+        raise ValueError('logical release requires renderer callback voice state')
     validate_event = validate_event or instrument.validate_event
     articulations = instrument.settings.articulations
     keyswitches: dict[int, tuple[Identifier | None, bool]] = {}

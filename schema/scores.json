@@ -16786,6 +16786,11 @@
           "title": "Logical Release At Note Off",
           "type": "boolean"
         },
+        "logical_release_checks_callback_attacks": {
+          "default": false,
+          "title": "Logical Release Checks Callback Attacks",
+          "type": "boolean"
+        },
         "physical_release_without_attack": {
           "default": false,
           "title": "Physical Release Without Attack",

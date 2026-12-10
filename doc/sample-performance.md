@@ -140,6 +140,19 @@ With physical note-off selection, a delayed release retains the selected
 slot across sustain changes. The default continues to require a paired
 attack in the trace.
 
+Set `logical_release_checks_callback_attacks` together with
+`logical_release_at_note_off` when the renderer supplies its allocations
+at each host callback. Pass every allocated voice ID to
+`TraceSession::advance_callback`, including voices that are fading out.
+For note-on voices, include the stored part, key and onset velocity. The
+selector drops finished voices from its admission state and tests each
+captured release slot against attacks in the same part with a key and
+velocity inside its mapping. It includes note-on voices started earlier
+in the callback and drops ones stopped immediately. Slots with
+`logical_release_without_attack` bypass the attack check.
+Renderers supply fresh allocations after restoring the same boundary
+checkpoint. Whole-trace preparation requires a score without this option.
+
 `control` preserves an addressed control observation, including changes while
 silent and during release. Context lifetime, smoothing, and pitch composition
 are specified in [instrument control evolution](control-evolution.md).
