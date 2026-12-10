@@ -5361,6 +5361,7 @@
                 "granulator": "#/$defs/Granulator",
                 "highpass": "#/$defs/Highpass",
                 "limiter": "#/$defs/Limiter",
+                "lofi": "#/$defs/Lofi",
                 "looper": "#/$defs/Looper",
                 "matrix": "#/$defs/ChannelMatrix",
                 "matrix_delay": "#/$defs/MatrixDelay",
@@ -5409,6 +5410,9 @@
               },
               {
                 "$ref": "#/$defs/Rectifier"
+              },
+              {
+                "$ref": "#/$defs/Lofi"
               },
               {
                 "$ref": "#/$defs/FrequencyShifter"
@@ -11422,6 +11426,63 @@
         }
       },
       "title": "LinearRainbow",
+      "type": "object"
+    },
+    "Lofi": {
+      "additionalProperties": false,
+      "description": "Bit reduction followed by clocked decimation with all-pass resampling.",
+      "properties": {
+        "kind": {
+          "const": "lofi",
+          "default": "lofi",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "bit_reduction": {
+          "default": 0.0,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Bit Reduction",
+          "type": "number"
+        },
+        "decimation": {
+          "default": 0.0,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Decimation",
+          "type": "number"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Lofi",
       "type": "object"
     },
     "LogGradient": {

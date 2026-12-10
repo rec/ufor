@@ -5,6 +5,7 @@ from fractions import Fraction
 from graphlib import CycleError, TopologicalSorter
 from itertools import pairwise
 from math import ceil, cos, fsum, isfinite, log10, pi, sin, sqrt
+from struct import pack, unpack
 from typing import Annotated, ClassVar, Literal, Self, cast
 
 from pydantic import Field, StrictBool, TypeAdapter, model_validator
@@ -164,6 +165,37 @@ class Rectifier(Model):
     bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
         default=BYPASS_FADE_FRAMES, ge=1, strict=True
     )
+
+
+class Lofi(Model):
+    """Bit reduction followed by clocked decimation with all-pass resampling."""
+
+    kind: Literal['lofi'] = 'lofi'
+    name: Identifier
+    bit_reduction: float = Field(default=0.0, ge=0, le=100, strict=True)
+    decimation: float = Field(default=0.0, ge=0, le=100, strict=True)
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+    def phase_increment(self, rate: float) -> float:
+        """Return the single-precision decimation clock increment."""
+        depth = _binary32(self.decimation)
+        if depth == 0:
+            return 0.0
+        if not isfinite(rate) or rate < 1:
+            raise ValueError('LoFi sample rate must be finite and at least one Hz')
+        exponent = _binary32(_binary32(0.1384141) * depth)
+        ratio = _binary32(_binary32(1.289079) ** exponent)
+        scale = _binary32(0.0001313298)
+        duration = _binary32(_binary32(ratio * scale) - scale)
+        if duration <= 0:
+            raise ValueError('LoFi decimation has no representable clock period')
+        advance = _binary32(_binary32(1 / _binary32(rate)) / duration)
+        if not 0 < advance < 2**31:
+            raise ValueError('LoFi decimation clock increment is out of range')
+        return advance
 
 
 class TransientShaper(Model):
@@ -864,6 +896,7 @@ Processor = Annotated[
     | Looper
     | Waveshaper
     | Rectifier
+    | Lofi
     | FrequencyShifter
     | Bitcrusher
     | OctaveDivider
@@ -2612,6 +2645,10 @@ def _sine_motion(
             'modulation': routes,
         }
     )
+
+
+def _binary32(value: float) -> float:
+    return unpack('=f', pack('=f', value))[0]
 
 
 def _ancestors(name: str, dependencies: dict[str, set[str]]) -> set[str]:

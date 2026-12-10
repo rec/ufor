@@ -67,6 +67,7 @@ impl Processor {
             | Definition::ModulatedDelay { name, .. }
             | Definition::Waveshaper { name, .. }
             | Definition::Rectifier { name, .. }
+            | Definition::Lofi { name, .. }
             | Definition::OctaveDivider { name, .. }
             | Definition::Bitcrusher { name, .. }
             | Definition::Phaser { name, .. }
@@ -110,6 +111,7 @@ impl Processor {
             | Definition::ModulatedDelay { mix, .. }
             | Definition::Waveshaper { mix, .. }
             | Definition::Rectifier { mix, .. }
+            | Definition::Lofi { mix, .. }
             | Definition::OctaveDivider { mix, .. }
             | Definition::Bitcrusher { mix, .. }
             | Definition::Phaser { mix, .. }
@@ -802,6 +804,17 @@ enum Definition {
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
+    Lofi {
+        name: Identifier,
+        #[serde(default)]
+        bit_reduction: f64,
+        #[serde(default)]
+        decimation: f64,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     OctaveDivider {
         name: Identifier,
         #[serde(default = "short_time")]
@@ -1138,6 +1151,11 @@ impl Definition {
                 bypass_fade_frames,
                 ..
             }
+            | Definition::Lofi {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
             | Definition::OctaveDivider {
                 mix,
                 bypass_fade_frames,
@@ -1418,6 +1436,15 @@ impl TryFrom<Definition> for Processor {
             Definition::Waveshaper { .. } => &["drive", "bias", "output_gain_db"],
             Definition::Rectifier { amount, .. } => {
                 Domain::Closed(0.0, 1.0).check(*amount)?;
+                &[]
+            }
+            Definition::Lofi {
+                bit_reduction,
+                decimation,
+                ..
+            } => {
+                Domain::Closed(0.0, 100.0).check(*bit_reduction)?;
+                Domain::Closed(0.0, 100.0).check(*decimation)?;
                 &[]
             }
             Definition::OctaveDivider {

@@ -146,6 +146,21 @@ signal through both filters, one gives full-wave rectification, and
 one half gives half-wave rectification. `mix` combines the processed
 output with the original input after downsampling.
 
+### LoFi
+
+`Lofi` applies two independently bypassable stages. `bit_reduction` and
+`decimation` are percentages. Zero bypasses the respective stage.
+Bit reduction rounds magnitude to the nearest multiple of
+`1 / (0.75 * (101 - bit_reduction))`, with ties away from zero.
+Decimation advances a wrapping clock by the sample period divided by
+`0.0001313298 * (1.289079 ** (0.1384141 * decimation) - 1)`.
+It takes a new sample when the accumulated phase exceeds one.
+
+Each active stage feeds the average of its previous and current held
+values and then its current value through the two-times all-pass
+downsampler. Each downsampler contributes one pipeline frame. The
+processor retains the clock and filter state across blocks.
+
 ### Oversampled waveshaper
 
 `Waveshaper` replaces `SoftClip` and its `soft_clip` discriminator, without an
