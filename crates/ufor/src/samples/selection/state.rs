@@ -158,13 +158,25 @@ impl<'a> SelectionState<'a> {
         }
     }
 
-    /// Record a validated part-scoped control before evaluating control-triggered slots.
-    pub fn observe_part_control(&mut self, part: &Identifier, control: &Identifier, value: f64) {
-        self.state
+    /// Record a part control and report whether it differs from its held or default value.
+    pub fn observe_part_control(
+        &mut self,
+        part: &Identifier,
+        control: &Identifier,
+        value: f64,
+    ) -> bool {
+        let previous = self
+            .state
             .controls
             .entry(part.clone())
             .or_default()
             .insert(control.clone(), value);
+        previous.or_else(|| {
+            self.slots
+                .controls()
+                .get(control)
+                .map(|d| d.default_value())
+        }) != Some(value)
     }
 
     pub fn observe_key_pressure(&mut self, part: &Identifier, key: i64, value: f64) {
@@ -221,6 +233,19 @@ impl<'a> SelectionState<'a> {
         key: Option<i64>,
         velocity: f64,
     ) -> Result<Vec<Identifier>, Error> {
+        self.select_with_control_change(event, part, trigger, key, velocity, false)
+    }
+
+    /// Select using the change flag returned by `observe_part_control`.
+    pub fn select_with_control_change(
+        &mut self,
+        event: &PerformanceEvent,
+        part: &Identifier,
+        trigger: Trigger,
+        key: Option<i64>,
+        velocity: f64,
+        control_value_changed: bool,
+    ) -> Result<Vec<Identifier>, Error> {
         let (trigger_id, control_event) = match event.payload.action() {
             Action::Trigger { trigger_id, .. } => (Some(trigger_id), None),
             Action::ControlChange {
@@ -261,6 +286,7 @@ impl<'a> SelectionState<'a> {
             previous_key: self.state.previous_keys.get(part).copied(),
             controls: self.controls_at(event, part),
             control_event,
+            control_value_changed,
             note_on_count: self
                 .state
                 .note_on_counts

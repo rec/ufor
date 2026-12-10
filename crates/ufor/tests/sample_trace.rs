@@ -556,6 +556,7 @@ fn sample_trace_preserves_control_scope_admission_and_selection_history() {
     for fixture in [
         include_str!("../../../conformance/note-conditions.json"),
         include_str!("../../../conformance/control-triggers.json"),
+        include_str!("../../../conformance/control-trigger-changes.json"),
     ] {
         let mut case: Value = serde_json::from_str(fixture).unwrap();
         case["events"].as_array_mut().unwrap().reverse();
@@ -593,6 +594,31 @@ fn sample_trace_preserves_control_scope_admission_and_selection_history() {
             );
         }
     }
+}
+
+#[test]
+fn restored_controller_ranges_remember_values_seen_before_the_checkpoint() {
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/control-trigger-changes.json"
+    ))
+    .unwrap();
+    let slots = PreparedSlots::from_json(
+        &case["instrument"].to_string(),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let expected = trace::prepare(&slots, &events, 1).unwrap();
+    let mut before = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    let mut actual = before.advance(2, &events[..3]).unwrap();
+    let mut restored = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    restored
+        .restore(
+            trace::TraceCheckpoint::from_json(&before.checkpoint().to_json().unwrap()).unwrap(),
+        )
+        .unwrap();
+    actual.extend(restored.advance(5, &events[3..]).unwrap());
+    assert_eq!(json!(actual), json!(expected.actions));
 }
 
 #[test]

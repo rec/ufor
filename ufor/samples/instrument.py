@@ -593,9 +593,10 @@ class SampleInstrument(Model):
                     )
             selection = effective_selection(slot, group)
             if slot.control_trigger is not None:
-                declared = self.settings.require_control(slot.control_trigger.control)
-                declared.validate_value(slot.control_trigger.minimum_value)
-                declared.validate_value(slot.control_trigger.maximum_value)
+                for condition in slot.control_trigger.ranges:
+                    declared = self.settings.require_control(condition.control)
+                    declared.validate_value(condition.minimum_value)
+                    declared.validate_value(condition.maximum_value)
                 if selection is not None:
                     raise ValueError(
                         'control triggers do not support alternate selections'

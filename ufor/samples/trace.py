@@ -148,6 +148,7 @@ class EligibilityContext(TypedDict):
     note_on_count: int
     random_value: float
     key_pressure: NotRequired[float]
+    control_value_changed: NotRequired[bool]
 
 
 def matching_slots(slots: list[Slot], context: EligibilityContext) -> list[Slot]:
@@ -168,10 +169,15 @@ def matching_slots(slots: list[Slot], context: EligibilityContext) -> list[Slot]
         and (
             s.control_trigger is None
             or control_event is not None
-            and s.control_trigger.control == control_event[0]
-            and s.control_trigger.minimum_value
-            <= control_event[1]
-            <= s.control_trigger.maximum_value
+            and (
+                not s.control_trigger.value_change_only
+                or context.get('control_value_changed', False)
+            )
+            and any(
+                r.control == control_event[0]
+                and r.minimum_value <= control_event[1] <= r.maximum_value
+                for r in s.control_trigger.ranges
+            )
         )
         and (not s.articulations or context['active_articulation'] in s.articulations)
         and all((c.key in held_keys) == c.pressed for c in s.key_conditions)
@@ -310,6 +316,8 @@ def prepare(
         key: int | None,
         velocity: float,
         event: PerformanceEvent,
+        *,
+        control_value_changed: bool = False,
     ) -> list[Slot]:
         nonlocal state
         active = (
@@ -328,6 +336,7 @@ def prepare(
             control_event=(event.control, event.value)
             if isinstance(event, ControlChange)
             else None,
+            control_value_changed=control_value_changed,
             note_on_count=state.note_on_counts.get(part, 0),
             random_value=draw_random_range(
                 seed,
@@ -686,6 +695,7 @@ def prepare(
                     )
                 )
         elif isinstance(event, ControlChange):
+            control_value_changed = False
             actions.append(
                 ControlObservation(
                     tick=event.tick,
@@ -698,6 +708,10 @@ def prepare(
                 )
             )
             if event.scope == 'part' and event.part is not None:
+                previous = state.controls.get(event.part, {}).get(
+                    event.control, control_defaults.get(event.control)
+                )
+                control_value_changed = event.value != previous
                 state = state.model_copy(
                     update={
                         'controls': state.controls
@@ -734,7 +748,12 @@ def prepare(
             if event.scope == 'part' and event.part is not None:
                 start_slots(
                     selected_slots(
-                        event.part, enums.TriggerKind.control, None, 1, event
+                        event.part,
+                        enums.TriggerKind.control,
+                        None,
+                        1,
+                        event,
+                        control_value_changed=control_value_changed,
                     ),
                     event,
                     event.part,

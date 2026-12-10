@@ -10,7 +10,9 @@ from ufor.samples import trace
 from ufor.samples.instrument import SampleInstrument
 
 
-@pytest.mark.parametrize('name', ['note-conditions', 'control-triggers'])
+@pytest.mark.parametrize(
+    'name', ['note-conditions', 'control-triggers', 'control-trigger-changes']
+)
 def test_selection_matches_portable_event_vectors(name: str) -> None:
     case = json.loads(Path(f'conformance/{name}.json').read_text())
     instrument = SampleInstrument.model_validate(case['instrument'])
@@ -92,7 +94,15 @@ def test_release_selection_observes_physical_key_release_before_sustain() -> Non
 
 @pytest.mark.parametrize(
     'change',
-    [{'control': 'missing'}, {'maximum_value': 2}, {'velocity': 2}, {'pitch_hz': 0}],
+    [
+        {'control': 'missing'},
+        {'maximum_value': 2},
+        {'velocity': 2},
+        {'pitch_hz': 0},
+        {'additional_ranges': [{'control': 'missing'}]},
+        {'additional_ranges': [{'control': 'pressure'}]},
+        {'additional_ranges': [{'control': 'gate', 'minimum_value': -0.5}]},
+    ],
 )
 def test_control_trigger_requires_declared_control_and_valid_voice_properties(
     change: dict[str, object],

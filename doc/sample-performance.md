@@ -179,6 +179,14 @@ control value is updated before selection. Instrument- and trigger-scoped change
 do not start these voices. Defaults do not generate events. Ordinary control,
 key, and articulation conditions evaluate the current part state.
 
+`additional_ranges` adds inclusive trigger ranges on other declared controls.
+A change to any listed control can start the same slot once. All of its
+ordinary conditions still apply. `value_change_only=true` requires each
+incoming value to differ from the last value for that control and part,
+or from the declaration's default when the part has received no value.
+A message updates its held value even when an ordinary condition prevents
+a start. Repeated values remain eligible by default.
+
 Control voices require one-shot playback and have no note key or trigger ID;
 their `voice_start` records `key=null`, `trigger_id=null`, and the authored pitch
 and velocity, with pitch expressed as numeric hertz. Existing chokes and voice

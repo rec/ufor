@@ -98,6 +98,8 @@ pub struct Context {
     pub previous_key: Option<i64>,
     pub controls: BTreeMap<Identifier, f64>,
     pub control_event: Option<(Identifier, f64)>,
+    #[serde(default)]
+    pub control_value_changed: bool,
     pub note_on_count: u64,
     pub random_value: f64,
     #[serde(default)]
@@ -158,11 +160,7 @@ impl Slot {
             .control_conditions
             .iter()
             .map(|value| (&value.control, value.minimum_value, value.maximum_value))
-            .chain(
-                self.control_trigger
-                    .iter()
-                    .map(|value| (&value.control, value.minimum_value, value.maximum_value)),
-            )
+            .chain(self.control_trigger.iter().flat_map(ControlTrigger::ranges))
         {
             let control = controls
                 .get(name)
@@ -214,6 +212,42 @@ pub(super) struct ControlTrigger {
     #[serde(deserialize_with = "quantity::deserialize_hertz")]
     pub(super) pitch_hz: f64,
     pub(super) velocity: f64,
+    #[serde(default)]
+    additional_ranges: Vec<ControlCondition>,
+    #[serde(default)]
+    value_change_only: bool,
+}
+
+impl ControlTrigger {
+    fn ranges(&self) -> impl Iterator<Item = (&Identifier, f64, f64)> {
+        std::iter::once((&self.control, self.minimum_value, self.maximum_value)).chain(
+            self.additional_ranges
+                .iter()
+                .map(|range| (&range.control, range.minimum_value, range.maximum_value)),
+        )
+    }
+
+    fn valid(&self) -> bool {
+        let mut controls = BTreeSet::new();
+        self.pitch_hz.is_finite()
+            && self.pitch_hz > 0.0
+            && (0.0..=1.0).contains(&self.velocity)
+            && self.ranges().all(|(control, minimum, maximum)| {
+                -1.0 <= minimum && minimum <= maximum && maximum <= 1.0 && controls.insert(control)
+            })
+    }
+
+    fn accepts(&self, context: &Context) -> bool {
+        (!self.value_change_only || context.control_value_changed)
+            && context
+                .control_event
+                .as_ref()
+                .is_some_and(|(control, value)| {
+                    self.ranges().any(|(name, minimum, maximum)| {
+                        name == control && (minimum..=maximum).contains(value)
+                    })
+                })
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -302,14 +336,7 @@ impl Eligibility {
                 return Err(invalid("invalid sample sequence or random range"));
             }
             if slot.control_conditions.iter().any(|c| !c.valid())
-                || slot.control_trigger.as_ref().is_some_and(|c| {
-                    !(-1.0 <= c.minimum_value
-                        && c.minimum_value <= c.maximum_value
-                        && c.maximum_value <= 1.0
-                        && c.pitch_hz.is_finite()
-                        && c.pitch_hz > 0.0
-                        && (0.0..=1.0).contains(&c.velocity))
-                })
+                || slot.control_trigger.as_ref().is_some_and(|c| !c.valid())
             {
                 return Err(invalid("invalid sample control condition"));
             }
@@ -346,15 +373,10 @@ impl Eligibility {
                     context.key,
                     context.velocity,
                 )
-                || slot.control_trigger.as_ref().is_some_and(|trigger| {
-                    !context
-                        .control_event
-                        .as_ref()
-                        .is_some_and(|(control, value)| {
-                            control == &trigger.control
-                                && (trigger.minimum_value..=trigger.maximum_value).contains(value)
-                        })
-                })
+                || slot
+                    .control_trigger
+                    .as_ref()
+                    .is_some_and(|trigger| !trigger.accepts(context))
                 || (!slot.articulations.is_empty()
                     && !context
                         .active_articulation
