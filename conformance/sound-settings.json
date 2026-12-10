@@ -1,6 +1,14 @@
 {
   "budget": {"band_count":10000,"records":10002},
   "accepted": [
+    {"id":"callback-part-amplitude","input":{
+      "modulation":{"parameters":[
+        {"target":{"name":"processing","parameter":"amplitude"},"unit":"ratio","scope":"voice","minimum":0,"maximum":1,"default":1}],
+        "sources":[{"name":"amplitude-cc","scope":"part","minimum":-1,"maximum":1}],
+        "routes":[{"name":"amplitude","source":"amplitude-cc","target":{"name":"processing","parameter":"amplitude"},
+        "operation":"multiply","unit":"ratio","points":[{"input":-1,"amount":0},{"input":1,"amount":1}]}]},
+      "bindings":[{"kind":"control","name":"amplitude-cc","control":"gain","smoothing":"1/500","callback":{"points":[-1,1]}}]
+    },"unresolved_controls":["gain"],"targets":[["processing","amplitude","ratio",1]]},
     {"id":"callback-lfo-parameters","input":{
       "envelfos":{"wobble":{"kind":"lfo","rate":0}},
       "modulation":{"parameters":[

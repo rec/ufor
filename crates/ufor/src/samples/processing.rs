@@ -316,13 +316,17 @@ pub(crate) fn validate_local_with_limit(
                                 let target = r.target();
                                 let lfo_parameter = target.name().as_str().starts_with("envelfo-")
                                     && matches!(target.parameter().as_str(), "rate" | "depth");
+                                let part_amplitude = source.scope() == SourceScope::Part
+                                    && target.name().as_str() == "processing"
+                                    && target.parameter().as_str() == "amplitude";
                                 r.source() == source.name()
                                     && route_depth_name(target).is_none()
                                     && !lfo_parameter
+                                    && !part_amplitude
                             })
                         {
                             return Err(invalid(
-                                "callback controls require a sampler route depth or LFO parameter",
+                                "callback controls require a sampler route depth, LFO parameter, or part-scoped amplitude",
                             ));
                         }
                         if source.scope() == SourceScope::Trigger
