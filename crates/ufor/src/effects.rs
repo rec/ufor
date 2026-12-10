@@ -27,6 +27,9 @@ use crate::time::deserialize_frame;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeSet;
 
+pub const SPECTRAL_FREEZE_WINDOW_FRAMES: usize = 1024;
+pub const SPECTRAL_FREEZE_HOP_FRAMES: usize = 256;
+
 /// A checked declaration for the supported effect processor families.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "Definition", into = "Definition")]
@@ -69,6 +72,7 @@ impl Processor {
             | Definition::Matrix { name, .. }
             | Definition::Convolution { name, .. }
             | Definition::CapturedBuffer { name, .. }
+            | Definition::SpectralFreeze { name, .. }
             | Definition::Looper { name, .. }
             | Definition::Granulator { name, .. } => name,
         }
@@ -103,6 +107,7 @@ impl Processor {
             | Definition::Phaser { mix, .. }
             | Definition::Highpass { mix, .. }
             | Definition::CapturedBuffer { mix, .. }
+            | Definition::SpectralFreeze { mix, .. }
             | Definition::Looper { mix, .. }
             | Definition::Granulator { mix, .. }
                 if field == "mix" =>
@@ -853,6 +858,13 @@ enum Definition {
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
+    SpectralFreeze {
+        name: Identifier,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     Looper {
         name: Identifier,
         #[serde(deserialize_with = "seconds")]
@@ -1074,6 +1086,11 @@ impl Definition {
                 ..
             }
             | Definition::CapturedBuffer {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
+            | Definition::SpectralFreeze {
                 mix,
                 bypass_fade_frames,
                 ..
@@ -1408,6 +1425,7 @@ impl TryFrom<Definition> for Processor {
                     &[]
                 }
             }
+            Definition::SpectralFreeze { .. } => &[],
             Definition::Looper {
                 maximum_recording_seconds,
                 maximum_pending_actions,

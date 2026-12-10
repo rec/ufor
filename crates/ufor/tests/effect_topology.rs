@@ -6,6 +6,35 @@ use ufor::envelfo::PreparationLimits;
 use ufor::samples::processing::Binding;
 
 #[test]
+fn spectral_freeze_declares_transform_latency_and_accepts_freeze() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/spectral-freeze.json")).unwrap();
+    let topology = Topology::decode(
+        projection(data["graph"].clone()),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        json!(topology.latencies(48000).unwrap()),
+        json!({"spectrum": 1024})
+    );
+    for (wire, expected) in data["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip([true, false])
+    {
+        let action = codec::parse_effect_action(&wire.to_string(), Format::Json).unwrap();
+        let PreparedAction::Freeze { processor, frozen } =
+            topology.prepare_action(&action).unwrap()
+        else {
+            panic!("expected freeze action");
+        };
+        assert_eq!((processor.as_str(), frozen), ("spectrum", expected));
+    }
+}
+
+#[test]
 fn looper_topology_and_commands_match_shared_contract() {
     let data: Value =
         serde_json::from_str(include_str!("../../../conformance/looper.json")).unwrap();

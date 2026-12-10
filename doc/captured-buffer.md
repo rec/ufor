@@ -90,3 +90,29 @@ or graph stop. Snapshots retain the clip, its length, mode, playback position,
 and pending commands. The host owns transport scheduling and file operations.
 
 See `conformance/looper.json` for the portable graph and commands.
+
+## Spectral freeze
+
+`SpectralFreeze` preserves named input channels and introduces 1,024 frames
+of latency in both its audio paths. Analysis uses a periodic square-root
+Hann window of 1,024 frames with a 256-frame hop. The synthesis window is
+the same window, with overlap-add divided by two. Preceding input before
+frame zero is zero. At each hop the synthesized window starts on the frame
+after the last analyzed input frame.
+
+`FreezeAction` selects capture or release at the first hop whose exclusive
+window end exceeds the action frame on the aligned input timeline. The
+captured magnitudes are held. At each subsequent hop, advance each bin from
+its captured phase by the observed difference between the capture and
+preceding analysis phases, wrapping modulo a full turn. Bins without a
+preceding magnitude advance at their bin-center frequency. Release returns
+to live analysis at the next hop, with existing windows continuing through
+overlap-add.
+
+Mix and warm bypass retain the synthesis clock and the declared latency.
+Input end supplies zeros to flush windows that still include live input.
+A frozen output persists until release or graph stop. Once unfrozen, the
+graph drains after the final scheduled window. A snapshot retains the input
+and output rings, analysis history, held magnitudes and phase progression.
+
+See `conformance/spectral-freeze.json` for the graph and action shapes.

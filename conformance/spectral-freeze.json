@@ -1,0 +1,14 @@
+{
+  "graph": {
+    "scope": "master",
+    "inputs": [{"name": "main", "channels": ["left", "right"], "source": {"kind": "main"}}],
+    "processors": [{"name": "spectrum", "kind": "spectral_freeze"}],
+    "connections": [{"processor": "spectrum", "port": "input", "source": {"kind": "input", "input": "main"}}],
+    "output": {"kind": "processor", "processor": "spectrum"},
+    "maximum_block_frames": 1024
+  },
+  "actions": [
+    {"kind": "freeze", "tick": 100, "ordinal": 0, "processor": "spectrum", "frozen": true},
+    {"kind": "freeze", "tick": 2300, "ordinal": 1, "processor": "spectrum", "frozen": false}
+  ]
+}
