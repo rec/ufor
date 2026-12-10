@@ -1348,7 +1348,8 @@ def _validate_callback_control(
             and not (
                 source.scope == 'part'
                 and r.target.name == 'processing'
-                and r.target.parameter in (
+                and r.target.parameter
+                in (
                     'amplitude',
                     'tuning_cents',
                     'pan',
