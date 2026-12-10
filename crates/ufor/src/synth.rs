@@ -304,6 +304,8 @@ impl VoiceSource {
 #[serde(rename_all = "snake_case")]
 pub enum NoiseKind {
     White,
+    Pink,
+    Brown,
 }
 
 /// Mapped synth voices in instrument declaration order.

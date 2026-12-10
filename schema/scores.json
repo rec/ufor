@@ -12651,7 +12651,11 @@
           "type": "array"
         },
         "noise": {
-          "const": "white",
+          "enum": [
+            "white",
+            "pink",
+            "brown"
+          ],
           "title": "Noise",
           "type": "string"
         }

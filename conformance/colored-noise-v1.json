@@ -1,0 +1,47 @@
+{
+  "voice": {
+    "name": "wind",
+    "mapping": {"lowest_key": 0, "highest_key": 127, "pitch_tracking": false},
+    "channels": [{"input": "mono", "output": "mono", "gain": 1}]
+  },
+  "colors": ["white", "pink", "brown"],
+  "invalid_colors": ["blue", "Pink"],
+  "pink": [
+    {"key": 0, "index": 0, "sample_bits": "bfc37d4120b0d3b4"},
+    {"key": 0, "index": 1, "sample_bits": "bfbafe16c517c0d5"},
+    {"key": 0, "index": 2, "sample_bits": "bfc58aefd7027b69"},
+    {"key": 0, "index": 32767, "sample_bits": "bfc0b3f02304b3ce"},
+    {"key": 0, "index": 32768, "sample_bits": "bf7949c0a7fa6990"},
+    {"key": 0, "index": 18446744073709551615, "sample_bits": "bfc1010a93109e6b"},
+    {"key": 18446744073709551615, "index": 0, "sample_bits": "bfa61bc4a4ec0bc8"},
+    {"key": 360263173958217459, "index": 48000, "sample_bits": "bf76251bb61dfd20"}
+  ],
+  "brown": [
+    {
+      "key": 0,
+      "sample_rate": 48000,
+      "resume_at": 3,
+      "samples": [
+        0.0010208010871202201,
+        0.0008370929553091677,
+        -0.0004251834092315964,
+        0.0008293960045059382,
+        -0.0002200527476512935,
+        -0.0006796112280988264
+      ]
+    },
+    {
+      "key": 0,
+      "sample_rate": 96000,
+      "resume_at": 2,
+      "samples": [
+        0.0005107405838955931,
+        0.0004191651365359158,
+        -0.00021211509127976735,
+        0.0004154505792058668,
+        -0.00010934760030431373,
+        -0.0003393536788942166
+      ]
+    }
+  ]
+}

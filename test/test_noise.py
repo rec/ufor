@@ -1,12 +1,13 @@
 import json
 from pathlib import Path
+from struct import pack
 
 import pytest
 from pydantic import ValidationError
 
 from ufor import synth_trace
 from ufor.events import Release, Trigger
-from ufor.noise import stream_key
+from ufor.noise import brown_sample, pink_sample, stream_key, white_sample, white_word
 from ufor.synth import NoiseVoice, SynthInstrument
 
 
@@ -27,6 +28,9 @@ def test_noise_stream_keys_match_portable_vectors() -> None:
     )
     for v in vectors['keys']:
         assert stream_key(v['seed'], v['voice_id']) == v['key']
+    for v in vectors['samples']:
+        assert white_word(v['key'], v['index']) == v['word']
+        assert white_sample(v['key'], v['index']) == v['sample']
     for s in [-1, 2**64, True]:
         with pytest.raises(ValueError, match='64-bit'):
             stream_key(s, 'voice-0')
@@ -58,7 +62,6 @@ def test_noise_preparation_preserves_stream_identity_through_json() -> None:
 @pytest.mark.parametrize(
     'change',
     [
-        {'noise': 'pink'},
         {'frequency_offset_hz': 1},
         {'processing': {'tuning_cents': 1}},
         {'mapping': {'lowest_key': 0, 'highest_key': 127, 'reference_pitch_hz': 440}},
@@ -83,14 +86,76 @@ def test_noise_rejects_unsupported_source_settings(change: dict[str, object]) ->
         NoiseVoice.model_validate(voice().model_dump() | change)
 
 
-def test_noise_score_round_trips_through_codec() -> None:
+@pytest.mark.parametrize('color', ['white', 'pink', 'brown'])
+def test_noise_score_round_trips_through_codec(color: str) -> None:
     from ufor.codec import parse_score, score_toml
     from ufor.synth import SynthInstrumentScore
 
     raw = json.loads(Path('conformance/synth-instrument.json').read_text())
-    raw['body']['voices'] = [voice().model_dump(mode='json')]
+    raw['body']['voices'] = [voice().model_dump(mode='json') | {'noise': color}]
     raw['body']['voices'][0]['channels'][0]['output'] = raw['outputs'][0]['stream'][
         'channels'
     ][0]
     document = SynthInstrumentScore.model_validate(raw)
     assert parse_score(score_toml(document)) == document
+
+
+def test_colored_noise_matches_portable_vectors() -> None:
+    vectors = json.loads(
+        (Path(__file__).parents[1] / 'conformance/colored-noise-v1.json').read_text()
+    )
+    for color in vectors['colors']:
+        definition = SynthInstrument(
+            voices=[NoiseVoice.model_validate(vectors['voice'] | {'noise': color})]
+        )
+        trace = synth_trace.prepare(
+            definition,
+            [Trigger(tick=0, ordinal=0, part='main', trigger_id='note', key=60)],
+            seed=0,
+        )
+        restored = synth_trace.SynthTrace.model_validate_json(trace.model_dump_json())
+        (start,) = (
+            a for a in restored.actions if isinstance(a, synth_trace.VoiceStart)
+        )
+        assert isinstance(start.settings, NoiseVoice)
+        assert start.settings.noise == color
+        assert start.noise_key == stream_key(0, 'voice-0')
+    for color in vectors['invalid_colors']:
+        with pytest.raises(ValidationError):
+            NoiseVoice.model_validate(vectors['voice'] | {'noise': color})
+
+    for case in reversed(vectors['pink']):
+        assert (
+            pack('>d', pink_sample(case['key'], case['index'])).hex()
+            == case['sample_bits']
+        )
+    for case in vectors['brown']:
+        expected = case['samples']
+        cursor = case['resume_at']
+        for start in (0, cursor):
+            previous = 0.0 if start == 0 else expected[start - 1]
+            for index in range(start, len(expected)):
+                previous = brown_sample(
+                    case['key'], index, previous, case['sample_rate']
+                )
+                assert previous == pytest.approx(expected[index], abs=1e-15, rel=0)
+
+
+@pytest.mark.parametrize(
+    ('index', 'previous', 'sample_rate'),
+    [
+        (0, 0.1, 48000),
+        (1, 1.1, 48000),
+        (1, float('nan'), 48000),
+        (0, 0, 0),
+        (0, 0, float('inf')),
+        (0, 0, float('nan')),
+    ],
+)
+def test_brown_noise_rejects_invalid_state_or_rate(
+    index: int,
+    previous: float,
+    sample_rate: float,
+) -> None:
+    with pytest.raises(ValueError):
+        brown_sample(0, index, previous, sample_rate)

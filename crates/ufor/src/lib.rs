@@ -35,6 +35,7 @@ pub mod light_math;
 pub mod lights;
 pub mod modulation;
 pub mod musical;
+pub mod noise;
 pub mod number;
 pub mod oscillator;
 pub mod performance_binding;
