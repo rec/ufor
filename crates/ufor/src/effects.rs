@@ -31,6 +31,7 @@ pub const SPECTRAL_FREEZE_WINDOW_FRAMES: usize = 1024;
 pub const SPECTRAL_FREEZE_HOP_FRAMES: usize = 256;
 pub const SPECTRAL_BLUR_PHASE_FLOOR_RATIO: f64 = 1.0 / (1_u64 << 40) as f64;
 pub const SPECTRAL_DELAY_MAGNITUDE_FLOOR: f64 = 1e-12;
+pub const SPECTRAL_MORPH_PHASE_FLOOR: f64 = 1e-12;
 
 /// A checked declaration for the supported effect processor families.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -56,6 +57,7 @@ impl Processor {
             | Definition::Expander { name, .. }
             | Definition::Compressor { name, .. }
             | Definition::Follower { name, .. }
+            | Definition::PitchTracker { name, .. }
             | Definition::Limiter { name, .. }
             | Definition::TransientShaper { name, .. }
             | Definition::DynamicEq { name, .. }
@@ -80,6 +82,9 @@ impl Processor {
             | Definition::CapturedBuffer { name, .. }
             | Definition::SpectralFreeze { name, .. }
             | Definition::SpectralBlur { name, .. }
+            | Definition::ClickReducer { name, .. }
+            | Definition::SpectralDenoiser { name, .. }
+            | Definition::SpectralMorph { name, .. }
             | Definition::SpectralDelay { name, .. }
             | Definition::Looper { name, .. }
             | Definition::Granulator { name, .. } => name,
@@ -121,12 +126,18 @@ impl Processor {
             | Definition::CapturedBuffer { mix, .. }
             | Definition::SpectralFreeze { mix, .. }
             | Definition::SpectralBlur { mix, .. }
+            | Definition::ClickReducer { mix, .. }
+            | Definition::SpectralDenoiser { mix, .. }
+            | Definition::SpectralMorph { mix, .. }
             | Definition::SpectralDelay { mix, .. }
             | Definition::Looper { mix, .. }
             | Definition::Granulator { mix, .. }
                 if field == "mix" =>
             {
                 (Unit::Ratio, *mix, Domain::Closed(0.0, 1.0))
+            }
+            Definition::SpectralMorph { morph, .. } if field == "morph" => {
+                (Unit::Ratio, *morph, Domain::Closed(0.0, 1.0))
             }
             Definition::Equalizer { bands, .. } => {
                 let (name, field) = field.rsplit_once('-')?;
@@ -608,6 +619,8 @@ enum Definition {
     },
     Follower {
         name: Identifier,
+        #[serde(default)]
+        sample_and_hold: bool,
         #[serde(default = "short_time", deserialize_with = "seconds")]
         attack_seconds: f64,
         #[serde(default = "long_release", deserialize_with = "seconds")]
@@ -616,6 +629,17 @@ enum Definition {
         tail_threshold: f64,
         #[serde(default = "floor")]
         state_floor: f64,
+    },
+    PitchTracker {
+        name: Identifier,
+        #[serde(default = "pitch_minimum", deserialize_with = "hertz")]
+        minimum_hz: f64,
+        #[serde(default = "pitch_maximum", deserialize_with = "hertz")]
+        maximum_hz: f64,
+        #[serde(default = "pitch_confidence")]
+        minimum_confidence: f64,
+        #[serde(default)]
+        sample_and_hold: bool,
     },
     Limiter {
         name: Identifier,
@@ -955,6 +979,8 @@ enum Definition {
     },
     SpectralFreeze {
         name: Identifier,
+        #[serde(default, rename = "octave_up")]
+        _octave_up: bool,
         #[serde(default = "one")]
         mix: f64,
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
@@ -966,6 +992,34 @@ enum Definition {
         time_hops: u8,
         #[serde(default = "blur_radius")]
         frequency_radius_bins: u8,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
+    ClickReducer {
+        name: Identifier,
+        #[serde(default = "click_threshold")]
+        threshold: f64,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
+    SpectralDenoiser {
+        name: Identifier,
+        noise_magnitude: f64,
+        #[serde(default = "denoiser_gain")]
+        minimum_gain: f64,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
+    SpectralMorph {
+        name: Identifier,
+        #[serde(default = "half")]
+        morph: f64,
         #[serde(default = "one")]
         mix: f64,
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
@@ -1234,6 +1288,21 @@ impl Definition {
                 bypass_fade_frames,
                 ..
             }
+            | Definition::ClickReducer {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
+            | Definition::SpectralDenoiser {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
+            | Definition::SpectralMorph {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
             | Definition::SpectralDelay {
                 mix,
                 bypass_fade_frames,
@@ -1250,6 +1319,7 @@ impl Definition {
                 ..
             } => Some((*mix, *bypass_fade_frames)),
             Definition::Follower { .. }
+            | Definition::PitchTracker { .. }
             | Definition::MultibandCompressor { .. }
             | Definition::Mixer { .. }
             | Definition::Crossfader { .. }
@@ -1357,6 +1427,22 @@ impl TryFrom<Definition> for Processor {
             } => {
                 check_tail(*tail_threshold, *state_floor)?;
                 &["attack_seconds", "release_seconds"]
+            }
+            Definition::PitchTracker {
+                minimum_hz,
+                maximum_hz,
+                minimum_confidence,
+                ..
+            } => {
+                Domain::Positive.check(*minimum_hz)?;
+                Domain::Positive.check(*maximum_hz)?;
+                Domain::Closed(0.0, 1.0).check(*minimum_confidence)?;
+                if minimum_hz >= maximum_hz {
+                    return Err(Error::Invalid(
+                        "pitch tracker requires a positive ascending range".into(),
+                    ));
+                }
+                &[]
             }
             Definition::Limiter {
                 lookahead_seconds, ..
@@ -1630,6 +1716,20 @@ impl TryFrom<Definition> for Processor {
                 }
                 &[]
             }
+            Definition::SpectralMorph { .. } => &["morph"],
+            Definition::ClickReducer { threshold, .. } => {
+                Domain::Positive.check(*threshold)?;
+                &[]
+            }
+            Definition::SpectralDenoiser {
+                noise_magnitude,
+                minimum_gain,
+                ..
+            } => {
+                Domain::Closed(0.0, 1.0).check(*noise_magnitude)?;
+                Domain::Closed(0.0, 1.0).check(*minimum_gain)?;
+                &[]
+            }
             Definition::SpectralDelay { bands, .. } => {
                 if bands.last().is_none_or(|b| {
                     usize::from(b.upper_bin) != SPECTRAL_FREEZE_WINDOW_FRAMES / 2 + 1
@@ -1870,6 +1970,21 @@ fn phaser_depth() -> f64 {
 }
 fn half() -> f64 {
     0.5
+}
+fn click_threshold() -> f64 {
+    0.2
+}
+fn pitch_minimum() -> f64 {
+    55.0
+}
+fn pitch_maximum() -> f64 {
+    1800.0
+}
+fn pitch_confidence() -> f64 {
+    0.85
+}
+fn denoiser_gain() -> f64 {
+    0.1
 }
 fn highpass_cutoff() -> f64 {
     20.0

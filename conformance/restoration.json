@@ -1,0 +1,18 @@
+{
+  "graph": {
+    "scope": "master",
+    "maximum_block_frames": 48000,
+    "inputs": [
+      {"name": "main", "channels": ["left", "right"], "source": {"kind": "main"}}
+    ],
+    "processors": [
+      {"name": "declick", "kind": "click_reducer", "threshold": 0.2},
+      {"name": "denoise", "kind": "spectral_denoiser", "noise_magnitude": 0.02}
+    ],
+    "connections": [
+      {"source": {"kind": "input", "input": "main"}, "processor": "declick", "port": "input"},
+      {"source": {"kind": "processor", "processor": "declick"}, "processor": "denoise", "port": "input"}
+    ],
+    "output": {"kind": "processor", "processor": "denoise"}
+  }
+}

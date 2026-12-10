@@ -1,0 +1,20 @@
+{
+  "graph": {
+    "scope": "master",
+    "maximum_block_frames": 48000,
+    "inputs": [
+      {"name": "main", "channels": ["left", "right"], "source": {"kind": "main"}},
+      {"name": "key", "channels": ["left", "right"], "source": {"kind": "host", "stream": "key"}}
+    ],
+    "processors": [{"name": "blend", "kind": "spectral_morph", "morph": 0.25}],
+    "connections": [
+      {"source": {"kind": "input", "input": "main"}, "processor": "blend", "port": "carrier"},
+      {"source": {"kind": "input", "input": "key"}, "processor": "blend", "port": "modulator"}
+    ],
+    "output": {"kind": "processor", "processor": "blend"}
+  },
+  "action": {
+    "kind": "parameter", "tick": 1023, "ordinal": 0,
+    "processor": "blend", "parameter": "morph", "value": 0.75
+  }
+}

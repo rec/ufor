@@ -232,11 +232,19 @@ impl Topology {
         match (&action.0, &processor.0) {
             (
                 Record::Capture { .. } | Record::CaptureRelease { .. },
-                Definition::CapturedBuffer { .. },
+                Definition::CapturedBuffer { .. }
+                | Definition::Follower {
+                    sample_and_hold: true,
+                    ..
+                }
+                | Definition::PitchTracker {
+                    sample_and_hold: true,
+                    ..
+                },
             ) => Ok(()),
-            (Record::Capture { .. } | Record::CaptureRelease { .. }, _) => {
-                Err(invalid("capture actions require a captured buffer"))
-            }
+            (Record::Capture { .. } | Record::CaptureRelease { .. }, _) => Err(invalid(
+                "capture actions require a captured buffer or sample-and-hold follower",
+            )),
             (Record::Looper { .. }, Definition::Looper { .. }) => Ok(()),
             (Record::Looper { .. }, _) => Err(invalid("looper actions require a looper")),
             (_, Definition::Matrix { .. }) => Err(invalid(
@@ -261,7 +269,8 @@ impl Topology {
                 Record::Bypass { .. },
                 Definition::Mixer { .. }
                 | Definition::Crossfader { .. }
-                | Definition::Follower { .. },
+                | Definition::Follower { .. }
+                | Definition::PitchTracker { .. },
             ) => Err(invalid("mixers, crossfaders and followers have no bypass")),
             (
                 Record::Freeze { .. },

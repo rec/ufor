@@ -11,6 +11,80 @@ from ufor.samples.processing import ModulationSettings
 DATA = json.loads((Path(__file__).parents[1] / 'conformance/effects.json').read_text())
 
 
+def test_pitch_tracker_uses_a_mono_detector_and_existing_follower_binding() -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/follower.json').read_text()
+    )
+    graph = data['graph']
+    index = next(i for i, p in enumerate(graph['processors']) if p['name'] == 'level')
+    graph['processors'][index] = {'name': 'level', 'kind': 'pitch_tracker'}
+    graph['inputs'][0]['channels'] = ['left', 'right']
+    with pytest.raises(ValueError, match='mono input'):
+        audio_effects.EffectGraph.model_validate(graph)
+    graph['inputs'][0]['channels'] = ['mono']
+    prepared = audio_effects.EffectGraph.model_validate(graph)
+    assert prepared.output_channels() == graph['inputs'][0]['channels']
+    latencies = prepared.latencies(48000)
+    assert latencies['level'] == latencies['detector_shape'] == 48
+
+
+def test_follower_capture_is_explicitly_enabled() -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/follower.json').read_text()
+    )
+    for action_type in (
+        audio_effects.CaptureAction,
+        audio_effects.CaptureReleaseAction,
+    ):
+        action = action_type(tick=16, ordinal=0, processor='level')
+        graph = audio_effects.EffectGraph.model_validate(data['graph'])
+        with pytest.raises(ValueError, match='sample-and-hold'):
+            audio_effects.validate_action(graph, action)
+    follower = next(p for p in data['graph']['processors'] if p['name'] == 'level')
+    follower['sample_and_hold'] = True
+    graph = audio_effects.EffectGraph.model_validate(data['graph'])
+    for action_type in (
+        audio_effects.CaptureAction,
+        audio_effects.CaptureReleaseAction,
+    ):
+        audio_effects.validate_action(
+            graph, action_type(tick=16, ordinal=0, processor='level')
+        )
+
+
+def test_restoration_profiles_prepare_fixed_delays_and_noise_bounds() -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/restoration.json').read_text()
+    )
+    graph = audio_effects.EffectGraph.model_validate(data['graph'])
+    assert graph.latencies(48000) == {'declick': 1, 'denoise': 1025}
+    for node, field, invalid in [
+        (0, 'threshold', 0),
+        (1, 'noise_magnitude', -1),
+        (1, 'minimum_gain', 1.01),
+    ]:
+        wire = graph.model_dump()
+        wire['processors'][node][field] = invalid
+        with pytest.raises(ValidationError):
+            audio_effects.EffectGraph.model_validate(wire)
+
+
+def test_spectral_morph_prepares_aligned_channels_and_morph_action() -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/spectral-morph.json').read_text()
+    )
+    graph = audio_effects.EffectGraph.model_validate(data['graph'])
+    assert graph.output_channels() == ['left', 'right']
+    assert graph.latencies(48000)['blend'] == 1024
+    action = audio_effects.ParameterAction.model_validate(data['action'])
+    audio_effects.validate_action(graph, action)
+    with pytest.raises(ValueError, match='spectral morph'):
+        audio_effects.validate_action(graph, action.model_copy(update={'value': 1.01}))
+    data['graph']['inputs'][1]['channels'].reverse()
+    with pytest.raises(ValueError, match='matching channel layouts'):
+        audio_effects.EffectGraph.model_validate(data['graph'])
+
+
 def test_spectral_delay_requires_a_complete_causal_partition() -> None:
     data = json.loads(
         (Path(__file__).parents[1] / 'conformance/spectral-delay.json').read_text()

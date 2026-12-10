@@ -49,6 +49,7 @@ SPECTRAL_FREEZE_WINDOW_FRAMES = 1024
 SPECTRAL_FREEZE_HOP_FRAMES = 256
 SPECTRAL_BLUR_PHASE_FLOOR_RATIO = 2.0**-40
 SPECTRAL_DELAY_MAGNITUDE_FLOOR = 1e-12
+SPECTRAL_MORPH_PHASE_FLOOR = 1e-12
 CAPTURE_FADE_FRAMES = 64
 
 
@@ -341,6 +342,7 @@ class Follower(Model):
     name: Identifier
     attack_seconds: Seconds = 0.01
     release_seconds: Seconds = 0.1
+    sample_and_hold: StrictBool = False
     tail_threshold: Positive = FILTER_TAIL_THRESHOLD
     state_floor: Positive = DECAYING_STATE_FLOOR
 
@@ -826,6 +828,7 @@ class SpectralFreeze(Model):
 
     kind: Literal['spectral_freeze'] = 'spectral_freeze'
     name: Identifier
+    octave_up: StrictBool = False
     mix: UnitInterval = 1.0
     bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
         default=BYPASS_FADE_FRAMES, ge=1, strict=True
@@ -839,6 +842,60 @@ class SpectralBlur(Model):
     name: Identifier
     time_hops: int = Field(default=4, ge=1, le=8, strict=True)
     frequency_radius_bins: int = Field(default=2, ge=0, le=8, strict=True)
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
+class ClickReducer(Model):
+    """Conservative isolated-spike interpolation with one frame of lookahead."""
+
+    kind: Literal['click_reducer'] = 'click_reducer'
+    name: Identifier
+    threshold: FiniteScalar = Field(default=0.2, gt=0)
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
+class SpectralDenoiser(Model):
+    """Fixed-profile spectral magnitude subtraction with a residual gain floor."""
+
+    kind: Literal['spectral_denoiser'] = 'spectral_denoiser'
+    name: Identifier
+    noise_magnitude: UnitInterval
+    minimum_gain: UnitInterval = 0.1
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
+class PitchTracker(Model):
+    """Monophonic pitch estimate exposed through a normalized follower binding."""
+
+    kind: Literal['pitch_tracker'] = 'pitch_tracker'
+    name: Identifier
+    minimum_hz: Frequency = 55
+    maximum_hz: Frequency = 1800
+    minimum_confidence: UnitInterval = 0.85
+    sample_and_hold: StrictBool = False
+
+    @model_validator(mode='after')
+    def tracking_range(self) -> Self:
+        if self.minimum_hz <= 0 or self.minimum_hz >= self.maximum_hz:
+            raise ValueError('pitch tracker requires a positive ascending range')
+        return self
+
+
+class SpectralMorph(Model):
+    """Interpolate aligned carrier and modulator magnitudes on a fixed FFT grid."""
+
+    kind: Literal['spectral_morph'] = 'spectral_morph'
+    name: Identifier
+    morph: UnitInterval = 0.5
     mix: UnitInterval = 1.0
     bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
         default=BYPASS_FADE_FRAMES, ge=1, strict=True
@@ -933,6 +990,10 @@ Processor = Annotated[
     | Equalizer
     | SpectralFreeze
     | SpectralBlur
+    | ClickReducer
+    | SpectralDenoiser
+    | PitchTracker
+    | SpectralMorph
     | SpectralDelay
     | Looper
     | Waveshaper
@@ -1030,7 +1091,7 @@ class EffectGraph(ModulationSettings):
         processors = {p.name: p for p in self.processors}
         for binding in self.bindings:
             if isinstance(binding, FollowerBinding) and not isinstance(
-                processors.get(binding.processor), Follower
+                processors.get(binding.processor), (Follower, PitchTracker)
             ):
                 raise ValueError('Follower binding requires a follower processor')
         for parameter in self.modulation.parameters:
@@ -1093,7 +1154,9 @@ class EffectGraph(ModulationSettings):
                     raise ValueError(
                         f'unknown source processor {connection.source.processor}'
                     )
-                if isinstance(processors[connection.source.processor], Follower):
+                if isinstance(
+                    processors[connection.source.processor], (Follower, PitchTracker)
+                ):
                     raise ValueError(
                         'Follower analysis cannot be connected to an audio port'
                     )
@@ -1121,7 +1184,7 @@ class EffectGraph(ModulationSettings):
                 raise ValueError(
                     f'unknown graph output processor {self.output.processor}'
                 )
-            if isinstance(processors[self.output.processor], Follower):
+            if isinstance(processors[self.output.processor], (Follower, PitchTracker)):
                 raise ValueError('Follower analysis cannot be the graph audio output')
             used = _ancestors(self.output.processor, dependencies)
         if used != processors.keys():
@@ -1404,8 +1467,13 @@ def validate_action(graph: EffectGraph, action: EffectAction) -> None:
             raise ValueError(f'unknown processor {action.processor}')
         processor = processors[action.processor]
         if isinstance(action, (CaptureAction, CaptureReleaseAction)):
-            if not isinstance(processor, CapturedBuffer):
-                raise ValueError('capture actions require a captured buffer')
+            if not isinstance(processor, CapturedBuffer) and not (
+                isinstance(processor, (Follower, PitchTracker))
+                and processor.sample_and_hold
+            ):
+                raise ValueError(
+                    'capture requires a captured buffer or sample-and-hold follower'
+                )
             return
         if isinstance(action, LooperAction):
             if not isinstance(processor, Looper):
@@ -1440,7 +1508,7 @@ def validate_action(graph: EffectGraph, action: EffectAction) -> None:
                     'mixer selectors are immediate requests with internal fades'
                 )
         elif isinstance(action, BypassAction) and isinstance(
-            processor, (Mixer, Crossfader, Follower)
+            processor, (Mixer, Crossfader, Follower, PitchTracker)
         ):
             raise ValueError('mixers, crossfaders and followers have no bypass')
         elif isinstance(action, FreezeAction) and not isinstance(
@@ -1467,7 +1535,9 @@ def processor_ports(processor: Processor) -> set[str]:
         return {'first', 'second'}
     if isinstance(processor, (Compressor, Gate, Expander)):
         return {'input', 'detector'}
-    return {'carrier', 'modulator'} if isinstance(processor, Multiply) else {'input'}
+    if isinstance(processor, (Multiply, SpectralMorph)):
+        return {'carrier', 'modulator'}
+    return {'input'}
 
 
 def polarity_matrix(name: Identifier, channels: list[Identifier]) -> ChannelMatrix:
@@ -2244,6 +2314,10 @@ def processor_channels(
         raise ValueError('delay feedback matrix must match its input channel count')
     if isinstance(processor, Follower):
         return ['level']
+    if isinstance(processor, PitchTracker):
+        if len(port_layouts['input']) != 1:
+            raise ValueError('pitch tracker requires a mono input')
+        return ['level']
     if isinstance(processor, (Mixer, Crossfader)):
         ports = (
             [i.name for i in processor.inputs]
@@ -2273,9 +2347,10 @@ def processor_channels(
         ]:
             raise ValueError('reverb requires mono or named left/right stereo input')
         return ['left', 'right']
-    if isinstance(processor, Multiply):
+    if isinstance(processor, (Multiply, SpectralMorph)):
         if port_layouts['carrier'] != port_layouts['modulator']:
-            raise ValueError('multiply inputs require matching channel layouts')
+            kind = processor.kind.replace('_', ' ')
+            raise ValueError(f'{kind} inputs require matching channel layouts')
         return port_layouts['carrier']
     return port_layouts['input']
 
@@ -2318,7 +2393,12 @@ def processor_latency(processor: Processor, sample_rate: int) -> int:
         return WAVESHAPER_LATENCY_FRAMES
     if isinstance(processor, FrequencyShifter):
         return FREQUENCY_SHIFTER_LATENCY_FRAMES
-    if isinstance(processor, (SpectralFreeze, SpectralBlur, SpectralDelay)):
+    if isinstance(processor, ClickReducer):
+        return 1
+    if isinstance(
+        processor,
+        (SpectralFreeze, SpectralBlur, SpectralDelay, SpectralDenoiser, SpectralMorph),
+    ):
         return SPECTRAL_FREEZE_WINDOW_FRAMES
     if isinstance(processor, Convolution):
         return processor.partition_frames
@@ -2326,6 +2406,12 @@ def processor_latency(processor: Processor, sample_rate: int) -> int:
 
 
 def validate_parameter(processor: Processor, parameter: str, value: float) -> None:
+    if isinstance(processor, PitchTracker):
+        raise ValueError('pitch tracker parameters are fixed at preparation')
+    if isinstance(processor, SpectralMorph) and parameter == 'morph':
+        if not 0 <= value <= 1:
+            raise ValueError('spectral morph must be in [0, 1]')
+        return
     if isinstance(processor, Equalizer) and parameter != 'mix':
         unit, _ = processor.band_parameter(parameter)
         if not isfinite(value) or unit != modulation.Unit.db and value <= 0:

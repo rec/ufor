@@ -574,6 +574,56 @@ Portable checkpoints preserve the input and overlap rings, magnitude
 history, and frame positions needed to resume. See
 `conformance/spectral-blur.json` for the shared declaration.
 
+## Capturing a follower level
+
+A follower with `sample_and_hold` enabled accepts the ordinary `CaptureAction`
+and `CaptureReleaseAction`. A capture holds the level after analyzing the
+aligned sample in the action frame. Release returns to the current measured
+level. The underlying attack and release state runs throughout the hold.
+When both actions occur at the same tick, the later ordinal determines which
+level is emitted. Detector input end stops the analysis after its release
+tail has decayed. A held output retains its captured level after that point
+until released or captured again.
+
+A `PitchTracker` uses the same follower binding and optional capture actions.
+Its detector must be mono. Its prepared frequency range is positive and
+ascending, and its confidence threshold is in [0, 1]. A confident
+measurement is normalized linearly into [0, 1] over that range. The
+unvoiced result is zero. It has no graph delay, audio output, mix, or
+bypass. Its authored tracking settings are fixed at preparation.
+
+## Restoration profiles
+
+`ClickReducer` replaces an isolated center sample by the average of its
+neighbours. In each channel, both differences from the center must exceed
+the positive `threshold` in the same direction. The neighbours must
+differ by at most one quarter of that threshold. Graph latency is one frame.
+The first and last samples have no pair of neighbours and pass through.
+
+`SpectralDenoiser` uses the 1,024-frame spectral transform and a hop of
+256 frames. For each bin it subtracts `noise_magnitude` from the magnitude
+normalized by the sum of the window, preserving phase. `minimum_gain`
+limits the reduction in each bin. Both authored controls are in [0, 1].
+The two profiles keep their repair settings fixed, support wet/dry mix
+and warm bypass, and receive standard input-end actions.
+
+## Spectral morph
+
+`SpectralMorph` takes named `carrier` and `modulator` ports with identical
+channel layouts. It uses the shared 1,024-frame sine window and 256-frame
+hop, aligning both input paths at preparation. Output retains the carrier
+layout and adds 1,024 frames of intrinsic latency. At each hop the current
+`morph` ratio in [0, 1] interpolates the corresponding bin magnitudes.
+The carrier supplies phase for bins with magnitude above 10⁻¹². The
+modulator supplies phase for other bins when it has a nonzero magnitude.
+Zero morph passes the carrier spectrum through intact.
+
+`mix` and warm bypass use the delayed carrier for dry audio. Each input may
+end independently. Missing input frames enter that input's analysis history
+as zeros. The node retires when both analysis windows and the synthesis
+overlap have drained. Snapshots retain the two input histories and the
+pending synthesis overlap without storing FFT plans.
+
 ## Spectral delay
 
 `SpectralDelay` uses the 1,024-frame window and 256-frame hop of the

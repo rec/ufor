@@ -208,10 +208,12 @@ impl Topology {
         for binding in &body.bindings {
             match binding {
                 Binding::Follower(binding) => {
-                    if !processors
-                        .get(binding.processor())
-                        .is_some_and(|p| matches!(p.0, Definition::Follower { .. }))
-                    {
+                    if !processors.get(binding.processor()).is_some_and(|p| {
+                        matches!(
+                            p.0,
+                            Definition::Follower { .. } | Definition::PitchTracker { .. }
+                        )
+                    }) {
                         return Err(invalid("follower binding requires a follower processor"));
                     }
                     followers.insert(binding.name(), binding.processor());
@@ -330,7 +332,10 @@ impl Topology {
                 Definition::FrequencyShifter { .. } => super::frequency_shifter::LATENCY as i64,
                 Definition::SpectralFreeze { .. }
                 | Definition::SpectralBlur { .. }
+                | Definition::SpectralMorph { .. }
+                | Definition::SpectralDenoiser { .. }
                 | Definition::SpectralDelay { .. } => super::SPECTRAL_FREEZE_WINDOW_FRAMES as i64,
+                Definition::ClickReducer { .. } => 1,
                 Definition::Convolution {
                     partition_frames, ..
                 } => *partition_frames,
@@ -594,7 +599,9 @@ fn processor_ports(processor: &Processor) -> Vec<&str> {
         Definition::Compressor { .. } | Definition::Gate { .. } | Definition::Expander { .. } => {
             vec!["input", "detector"]
         }
-        Definition::Multiply { .. } => vec!["carrier", "modulator"],
+        Definition::Multiply { .. } | Definition::SpectralMorph { .. } => {
+            vec!["carrier", "modulator"]
+        }
         _ => vec!["input"],
     }
 }
@@ -605,6 +612,12 @@ fn processor_layout(
 ) -> Result<Vec<Identifier>, Error> {
     let output = match &processor.0 {
         Definition::Follower { .. } => return names(["level"]),
+        Definition::PitchTracker { .. } => {
+            if ports["input"].len() != 1 {
+                return Err(invalid("pitch tracker requires a mono input"));
+            }
+            return names(["level"]);
+        }
         Definition::Mixer { inputs, .. } => {
             let layout = ports[inputs[0].name.as_str()];
             if ports.values().any(|&channels| channels != layout) {
@@ -614,7 +627,9 @@ fn processor_layout(
             }
             layout
         }
-        Definition::Crossfader { .. } | Definition::Multiply { .. } => {
+        Definition::Crossfader { .. }
+        | Definition::Multiply { .. }
+        | Definition::SpectralMorph { .. } => {
             let mut layouts = ports.values();
             let first = *layouts.next().expect("checked ports");
             if layouts.any(|&layout| layout != first) {
@@ -668,7 +683,10 @@ fn check_audio_processor(
     let processor = processors
         .get(name)
         .ok_or_else(|| invalid("unknown audio source processor"))?;
-    if matches!(processor.0, Definition::Follower { .. }) {
+    if matches!(
+        processor.0,
+        Definition::Follower { .. } | Definition::PitchTracker { .. }
+    ) {
         return Err(invalid("follower analysis cannot be an audio source"));
     }
     Ok(())

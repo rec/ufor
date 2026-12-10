@@ -6,6 +6,103 @@ use ufor::envelfo::PreparationLimits;
 use ufor::samples::processing::Binding;
 
 #[test]
+fn pitch_tracker_accepts_a_mono_follower_source() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/follower.json")).unwrap();
+    let mut graph = data["graph"].clone();
+    let level = graph["processors"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|processor| processor["name"] == "level")
+        .unwrap();
+    *level = json!({"name":"level","kind":"pitch_tracker","sample_and_hold":true});
+    graph["inputs"][0]["channels"] = json!(["left", "right"]);
+    assert!(Topology::decode(projection(graph.clone()), PreparationLimits::default()).is_err());
+    graph["inputs"][0]["channels"] = json!(["mono"]);
+    let topology = Topology::decode(projection(graph), PreparationLimits::default()).unwrap();
+    assert_eq!(
+        json!(topology.latencies(48000).unwrap())["level"],
+        json!(48)
+    );
+    let action = json!({"kind":"capture","tick":16,"ordinal":0,"processor":"level"});
+    let action = codec::parse_effect_action(&action.to_string(), Format::Json).unwrap();
+    assert!(topology.prepare_action(&action).is_ok());
+}
+
+#[test]
+fn follower_capture_requires_opt_in() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/follower.json")).unwrap();
+    let mut graph = data["graph"].clone();
+    let ordinary =
+        Topology::decode(projection(graph.clone()), PreparationLimits::default()).unwrap();
+    let level = graph["processors"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|processor| processor["name"] == "level")
+        .unwrap();
+    level["sample_and_hold"] = json!(true);
+    let enabled = Topology::decode(projection(graph), PreparationLimits::default()).unwrap();
+    for (kind, release) in [("capture", false), ("capture_release", true)] {
+        let wire = json!({"kind": kind, "tick": 16, "ordinal": 0, "processor": "level"});
+        let action = codec::parse_effect_action(&wire.to_string(), Format::Json).unwrap();
+        assert!(ordinary.prepare_action(&action).is_err());
+        assert!(matches!(
+            enabled.prepare_action(&action).unwrap(),
+            PreparedAction::Capture { release: actual, .. } if actual == release
+        ));
+    }
+}
+
+#[test]
+fn restoration_profiles_prepare_fixed_delays_and_noise_bounds() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/restoration.json")).unwrap();
+    let graph = data["graph"].clone();
+    let topology =
+        Topology::decode(projection(graph.clone()), PreparationLimits::default()).unwrap();
+    assert_eq!(
+        json!(topology.latencies(48000).unwrap()),
+        json!({"declick": 1, "denoise": 1025})
+    );
+    for (node, field, invalid) in [
+        (0, "threshold", 0.0),
+        (1, "noise_magnitude", -1.0),
+        (1, "minimum_gain", 1.01),
+    ] {
+        let mut wire = graph.clone();
+        wire["processors"][node][field] = json!(invalid);
+        assert!(Topology::decode(projection(wire), PreparationLimits::default()).is_err());
+    }
+}
+
+#[test]
+fn spectral_morph_aligns_channels_and_admits_unit_interval_actions() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/spectral-morph.json")).unwrap();
+    let mut graph = data["graph"].clone();
+    let topology =
+        Topology::decode(projection(graph.clone()), PreparationLimits::default()).unwrap();
+    assert_eq!(
+        json!(topology.latencies(48000).unwrap()),
+        json!({"blend": 1024})
+    );
+    let mut wire = data["action"].clone();
+    let action = codec::parse_effect_action(&wire.to_string(), Format::Json).unwrap();
+    assert!(matches!(
+        topology.prepare_action(&action).unwrap(),
+        PreparedAction::Parameter { value: 0.75, .. }
+    ));
+    wire["value"] = json!(1.01);
+    let action = codec::parse_effect_action(&wire.to_string(), Format::Json).unwrap();
+    assert!(topology.prepare_action(&action).is_err());
+    graph["inputs"][1]["channels"] = json!(["right", "left"]);
+    assert!(Topology::decode(projection(graph), PreparationLimits::default()).is_err());
+}
+
+#[test]
 fn equalizer_admits_the_authored_band_controls() {
     let data: Value =
         serde_json::from_str(include_str!("../../../conformance/equalizer.json")).unwrap();
