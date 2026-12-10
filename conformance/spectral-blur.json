@@ -1,0 +1,16 @@
+{
+  "graph": {
+    "scope": "master",
+    "inputs": [
+      {"name": "main", "channels": ["left", "right"], "source": {"kind": "main"}}
+    ],
+    "processors": [
+      {"name": "blur", "kind": "spectral_blur", "time_hops": 6, "frequency_radius_bins": 3}
+    ],
+    "connections": [
+      {"processor": "blur", "port": "input", "source": {"kind": "input", "input": "main"}}
+    ],
+    "output": {"kind": "processor", "processor": "blur"},
+    "maximum_block_frames": 1024
+  }
+}

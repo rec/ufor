@@ -29,6 +29,7 @@ use std::collections::BTreeSet;
 
 pub const SPECTRAL_FREEZE_WINDOW_FRAMES: usize = 1024;
 pub const SPECTRAL_FREEZE_HOP_FRAMES: usize = 256;
+pub const SPECTRAL_BLUR_PHASE_FLOOR_RATIO: f64 = 1.0 / (1_u64 << 40) as f64;
 
 /// A checked declaration for the supported effect processor families.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -74,6 +75,7 @@ impl Processor {
             | Definition::Convolution { name, .. }
             | Definition::CapturedBuffer { name, .. }
             | Definition::SpectralFreeze { name, .. }
+            | Definition::SpectralBlur { name, .. }
             | Definition::Looper { name, .. }
             | Definition::Granulator { name, .. } => name,
         }
@@ -110,6 +112,7 @@ impl Processor {
             | Definition::Highpass { mix, .. }
             | Definition::CapturedBuffer { mix, .. }
             | Definition::SpectralFreeze { mix, .. }
+            | Definition::SpectralBlur { mix, .. }
             | Definition::Looper { mix, .. }
             | Definition::Granulator { mix, .. }
                 if field == "mix" =>
@@ -892,6 +895,17 @@ enum Definition {
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
+    SpectralBlur {
+        name: Identifier,
+        #[serde(default = "blur_hops")]
+        time_hops: u8,
+        #[serde(default = "blur_radius")]
+        frequency_radius_bins: u8,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     Looper {
         name: Identifier,
         #[serde(deserialize_with = "seconds")]
@@ -1123,6 +1137,11 @@ impl Definition {
                 ..
             }
             | Definition::SpectralFreeze {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
+            | Definition::SpectralBlur {
                 mix,
                 bypass_fade_frames,
                 ..
@@ -1479,6 +1498,18 @@ impl TryFrom<Definition> for Processor {
                 }
             }
             Definition::SpectralFreeze { .. } => &[],
+            Definition::SpectralBlur {
+                time_hops,
+                frequency_radius_bins,
+                ..
+            } => {
+                if !(1..=8).contains(time_hops) || *frequency_radius_bins > 8 {
+                    return Err(Error::Invalid(
+                        "spectral blur requires time_hops in [1, 8] and frequency_radius_bins in [0, 8]".into(),
+                    ));
+                }
+                &[]
+            }
             Definition::Looper {
                 maximum_recording_seconds,
                 maximum_pending_actions,
@@ -1612,6 +1643,12 @@ fn one() -> f64 {
 }
 fn fade() -> i64 {
     64
+}
+fn blur_hops() -> u8 {
+    4
+}
+fn blur_radius() -> u8 {
+    2
 }
 fn threshold() -> f64 {
     1e-12

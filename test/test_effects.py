@@ -11,6 +11,29 @@ from ufor.samples.processing import ModulationSettings
 DATA = json.loads((Path(__file__).parents[1] / 'conformance/effects.json').read_text())
 
 
+def test_spectral_blur_declares_latency_and_rejects_unbounded_history() -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/spectral-blur.json').read_text()
+    )
+    graph = audio_effects.EffectGraph.model_validate(data['graph'])
+    assert graph.output_channels() == ['left', 'right']
+    assert graph.latencies(48000)['blur'] == 1024
+    with pytest.raises(ValueError, match='freeze'):
+        audio_effects.validate_action(
+            graph,
+            audio_effects.FreezeAction(
+                tick=16, ordinal=0, processor='blur', frozen=True
+            ),
+        )
+    for invalid in (
+        {'time_hops': 0},
+        {'time_hops': 9},
+        {'frequency_radius_bins': 9},
+    ):
+        with pytest.raises(ValidationError):
+            audio_effects.SpectralBlur.model_validate({'name': 'blur', **invalid})
+
+
 def test_equalizer_admits_the_authored_band_controls() -> None:
     recipe = json.loads(
         (Path(__file__).parents[1] / 'conformance/equalizer.json').read_text()

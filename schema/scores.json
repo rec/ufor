@@ -5372,6 +5372,7 @@
                 "phaser": "#/$defs/Phaser",
                 "resonant_delay": "#/$defs/ResonantDelay",
                 "reverb": "#/$defs/Reverb",
+                "spectral_blur": "#/$defs/SpectralBlur",
                 "spectral_freeze": "#/$defs/SpectralFreeze",
                 "tap_delay": "#/$defs/TapDelay",
                 "transient_shaper": "#/$defs/TransientShaper",
@@ -5391,6 +5392,9 @@
               },
               {
                 "$ref": "#/$defs/SpectralFreeze"
+              },
+              {
+                "$ref": "#/$defs/SpectralBlur"
               },
               {
                 "$ref": "#/$defs/Looper"
@@ -19214,6 +19218,63 @@
         }
       },
       "title": "SourceWindowControls",
+      "type": "object"
+    },
+    "SpectralBlur": {
+      "additionalProperties": false,
+      "description": "Fixed-hop causal magnitude smoothing with bounded history and bandwidth.",
+      "properties": {
+        "kind": {
+          "const": "spectral_blur",
+          "default": "spectral_blur",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "time_hops": {
+          "default": 4,
+          "maximum": 8,
+          "minimum": 1,
+          "title": "Time Hops",
+          "type": "integer"
+        },
+        "frequency_radius_bins": {
+          "default": 2,
+          "maximum": 8,
+          "minimum": 0,
+          "title": "Frequency Radius Bins",
+          "type": "integer"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SpectralBlur",
       "type": "object"
     },
     "SpectralFreeze": {

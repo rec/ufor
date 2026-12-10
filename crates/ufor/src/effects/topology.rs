@@ -328,7 +328,9 @@ impl Topology {
                 }
                 Definition::Waveshaper { .. } => 48,
                 Definition::FrequencyShifter { .. } => super::frequency_shifter::LATENCY as i64,
-                Definition::SpectralFreeze { .. } => super::SPECTRAL_FREEZE_WINDOW_FRAMES as i64,
+                Definition::SpectralFreeze { .. } | Definition::SpectralBlur { .. } => {
+                    super::SPECTRAL_FREEZE_WINDOW_FRAMES as i64
+                }
                 Definition::Convolution {
                     partition_frames, ..
                 } => *partition_frames,

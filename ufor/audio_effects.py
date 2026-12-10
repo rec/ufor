@@ -45,6 +45,7 @@ WAVESHAPER_LATENCY_FRAMES = 48
 FREQUENCY_SHIFTER_LATENCY_FRAMES = 512
 SPECTRAL_FREEZE_WINDOW_FRAMES = 1024
 SPECTRAL_FREEZE_HOP_FRAMES = 256
+SPECTRAL_BLUR_PHASE_FLOOR_RATIO = 2.0**-40
 CAPTURE_FADE_FRAMES = 64
 
 
@@ -744,6 +745,19 @@ class SpectralFreeze(Model):
     )
 
 
+class SpectralBlur(Model):
+    """Fixed-hop causal magnitude smoothing with bounded history and bandwidth."""
+
+    kind: Literal['spectral_blur'] = 'spectral_blur'
+    name: Identifier
+    time_hops: int = Field(default=4, ge=1, le=8, strict=True)
+    frequency_radius_bins: int = Field(default=2, ge=0, le=8, strict=True)
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
 class Looper(Model):
     """Finite recording and replay addressed by host-scheduled frame actions."""
 
@@ -799,6 +813,7 @@ Processor = Annotated[
     | CapturedBuffer
     | Equalizer
     | SpectralFreeze
+    | SpectralBlur
     | Looper
     | Waveshaper
     | FrequencyShifter
@@ -1687,41 +1702,66 @@ def tremolo_graph(
         output_channels=input.channels,
         coefficients=[[0.0 for _ in input.channels] for _ in input.channels],
     )
-    fader = Crossfader(name=name, position=1 - depth / 2, law='linear')
-    graph = EffectGraph(
+    return _sine_amplitude_graph(
+        name, scope, input, maximum_block_frames, rate_hz, depth, phase, owner, silence
+    )
+
+
+def sine_ring_graph(
+    name: Identifier,
+    scope: AttachmentScope,
+    input: GraphInput,
+    maximum_block_frames: int,
+    rate_hz: float = 200.0,
+    depth: float = 1.0,
+    phase: float = 0.0,
+    owner: Identifier | None = None,
+) -> EffectGraph:
+    """Blend the dry source with bipolar generated-sine multiplication."""
+    if not 0 <= depth <= 1:
+        raise ValueError('ring depth must be in [0, 1]')
+    inverted = polarity_matrix(f'{name}-inverted', input.channels)
+    return _sine_amplitude_graph(
+        name, scope, input, maximum_block_frames, rate_hz, depth, phase, owner, inverted
+    )
+
+
+def ring_modulator_graph(
+    name: Identifier,
+    scope: AttachmentScope,
+    carrier: GraphInput,
+    modulator: GraphInput,
+    maximum_block_frames: int,
+    *,
+    depth: float = 1.0,
+    dc_cutoff_hz: float | None = None,
+    owner: Identifier | None = None,
+) -> EffectGraph:
+    """Multiply matching named channels, with optional modulator DC removal."""
+    product = Multiply(name=name, mix=depth)
+    processors: list[Processor] = [product]
+    source: AudioSource = InputSource(input=modulator.name)
+    connections = [
+        Connection(
+            processor=name, port='carrier', source=InputSource(input=carrier.name)
+        )
+    ]
+    if dc_cutoff_hz is not None:
+        blocker = Highpass(name=f'{name}-dc', cutoff_hz=dc_cutoff_hz)
+        processors.insert(0, blocker)
+        connections.append(
+            Connection(processor=blocker.name, port='input', source=source)
+        )
+        source = ProcessorSource(processor=blocker.name)
+    connections.append(Connection(processor=name, port='modulator', source=source))
+    return EffectGraph(
         scope=scope,
         owner=owner,
-        inputs=[input],
-        processors=[silence, fader],
-        connections=[
-            Connection(
-                processor=silence.name,
-                port='input',
-                source=InputSource(input=input.name),
-            ),
-            Connection(
-                processor=fader.name,
-                port='first',
-                source=ProcessorSource(processor=silence.name),
-            ),
-            Connection(
-                processor=fader.name,
-                port='second',
-                source=InputSource(input=input.name),
-            ),
-        ],
-        output=ProcessorSource(processor=fader.name),
+        inputs=[carrier, modulator],
+        processors=processors,
+        connections=connections,
+        output=ProcessorSource(processor=name),
         maximum_block_frames=maximum_block_frames,
-    )
-    return _sine_motion(
-        graph,
-        name,
-        modulation.Target(name=name, parameter='position'),
-        rate_hz,
-        phase,
-        depth / 2,
-        0,
-        1,
     )
 
 
@@ -2153,7 +2193,7 @@ def processor_latency(processor: Processor, sample_rate: int) -> int:
         return WAVESHAPER_LATENCY_FRAMES
     if isinstance(processor, FrequencyShifter):
         return FREQUENCY_SHIFTER_LATENCY_FRAMES
-    if isinstance(processor, SpectralFreeze):
+    if isinstance(processor, (SpectralFreeze, SpectralBlur)):
         return SPECTRAL_FREEZE_WINDOW_FRAMES
     if isinstance(processor, Convolution):
         return processor.partition_frames
@@ -2432,6 +2472,47 @@ def grain_jitter(counter: int) -> float:
     value = ((value ^ (value >> 27)) * 0x94D049BB133111EB) & mask
     value ^= value >> 31
     return 2 * ((value >> 11) / 2**53) - 1
+
+
+def _sine_amplitude_graph(
+    name: Identifier,
+    scope: AttachmentScope,
+    input: GraphInput,
+    maximum_block_frames: int,
+    rate_hz: float,
+    depth: float,
+    phase: float,
+    owner: Identifier | None,
+    first: ChannelMatrix,
+) -> EffectGraph:
+    source = InputSource(input=input.name)
+    graph = EffectGraph(
+        scope=scope,
+        owner=owner,
+        inputs=[input],
+        processors=[first, Crossfader(name=name, position=1 - depth / 2, law='linear')],
+        connections=[
+            Connection(processor=first.name, port='input', source=source),
+            Connection(
+                processor=name,
+                port='first',
+                source=ProcessorSource(processor=first.name),
+            ),
+            Connection(processor=name, port='second', source=source),
+        ],
+        output=ProcessorSource(processor=name),
+        maximum_block_frames=maximum_block_frames,
+    )
+    return _sine_motion(
+        graph,
+        name,
+        modulation.Target(name=name, parameter='position'),
+        rate_hz,
+        phase,
+        depth / 2,
+        0,
+        1,
+    )
 
 
 def _sine_motion(

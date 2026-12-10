@@ -499,6 +499,52 @@ follower level are retained in snapshots. End markers follow the aligned
 dependencies, so a consumer ends only after its required paths have ended and
 its own tail has drained. The conformance example is `conformance/follower.json`.
 
+## Spectral blur
+
+`SpectralBlur` uses the spectral freeze window and hop sizes, with an
+intrinsic latency of 1,024 frames. Per channel, it takes the arithmetic
+mean of the magnitudes in the most recent `time_hops` analysis windows,
+including the current one. Startup supplies zero for earlier windows.
+It then averages the time-smoothed magnitudes in each bin's
+`frequency_radius_bins` neighborhood, with the neighborhood clipped to
+the first and last FFT bins and divided by its actual size. The defaults
+are four hops and two neighboring bins in each direction. Both settings
+are fixed at preparation, with one to eight hops and zero to eight bins
+of radius.
+
+Use the phase of the current analysis bin when its magnitude exceeds
+\(2^{-40}\) times that channel's peak analysis magnitude. For bins at or
+below this floor, use the phase of their bin-center oscillators anchored
+to absolute frame zero and sampled at the window start. This keeps phase
+from depending on FFT roundoff in nearly empty bins. The
+endpoints of the real transform keep only their real component.
+The profile averages linear magnitudes and applies the ordinary overlap
+normalization. A one-hop, zero-radius blur reconstructs the delayed input.
+
+After input end, windows that still overlap input are analyzed with
+zero padding. Feed a further `time_hops - 1` zero analysis windows through
+the history and let all scheduled overlap audio finish. Warm bypass
+keeps the history advancing and shares the transform's fixed dry latency.
+Portable checkpoints preserve the input and overlap rings, magnitude
+history, and frame positions needed to resume. See
+`conformance/spectral-blur.json` for the shared declaration.
+
+## Ring and amplitude modulation
+
+`ring_modulator_graph` accepts separate named carrier and modulator inputs
+with matching channel layouts. Each channel multiplies the two samples and
+mixes that product with the carrier using the authored depth. Supply
+`dc_cutoff_hz` to apply the existing one-pole highpass to the modulator
+before multiplication. The carrier remains active when the modulator
+input ends. Any prepared highpass tail still contributes to the product.
+
+`sine_ring_graph` uses an elapsed, seconds-clock sine to interpolate
+between inverted and direct copies of the input. With depth d, the gain
+is `1 - d + d * sine`. The sine can run at audio rate and shares its phase
+across the channels. For unipolar modulation, `tremolo_graph` uses
+`1 - d/2 + d/2 * sine`. In both generated profiles the oscillator starts
+at the authored phase and the graph adds zero intrinsic latency.
+
 ## Filter-bank vocoder
 
 `vocoder_graph` takes distinct carrier and modulator inputs and explicit

@@ -34,6 +34,28 @@ fn equalizer_admits_the_authored_band_controls() {
 }
 
 #[test]
+fn spectral_blur_declares_latency_and_rejects_unbounded_history() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/spectral-blur.json")).unwrap();
+    let graph = data["graph"].clone();
+    let topology =
+        Topology::decode(projection(graph.clone()), PreparationLimits::default()).unwrap();
+    assert_eq!(
+        json!(topology.latencies(48000).unwrap()),
+        json!({"blur": 1024})
+    );
+    for (field, invalid) in [
+        ("time_hops", 0),
+        ("time_hops", 9),
+        ("frequency_radius_bins", 9),
+    ] {
+        let mut graph = graph.clone();
+        graph["processors"][0][field] = json!(invalid);
+        assert!(Topology::decode(projection(graph), PreparationLimits::default()).is_err());
+    }
+}
+
+#[test]
 fn spectral_freeze_declares_transform_latency_and_accepts_freeze() {
     let data: Value =
         serde_json::from_str(include_str!("../../../conformance/spectral-freeze.json")).unwrap();
