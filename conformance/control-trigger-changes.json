@@ -1,0 +1,36 @@
+{
+  "instrument": {
+    "kind": "sample_instrument",
+    "settings": {"controls": {"first": {"default": 1}, "second": {}, "gate": {"default": 1}}},
+    "slices": [{"name": "sample", "asset": "sample", "end_frame": 48000}],
+    "slots": [{
+      "name": "pedal", "slice": "sample", "trigger": "control",
+      "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+      "channels": [{"input": "mono", "output": "mono", "gain": 1}],
+      "playback": {"mode": "one_shot"},
+      "control_conditions": [{"control": "first", "minimum_value": 0.5}, {"control": "gate", "minimum_value": 1}],
+      "control_trigger": {
+        "control": "first", "minimum_value": 0.5, "pitch_hz": 220, "velocity": 1,
+        "additional_ranges": [{"control": "second", "maximum_value": 0.5}],
+        "value_change_only": true
+      }
+    }]
+  },
+  "events": [
+    {"kind": "control_change", "tick": 0, "ordinal": 0, "part": "main", "scope": "part", "control": "first", "value": 1},
+    {"kind": "control_change", "tick": 1, "ordinal": 1, "part": "main", "scope": "part", "control": "first", "value": 0.5},
+    {"kind": "control_change", "tick": 1, "ordinal": 2, "part": "main", "scope": "part", "control": "second", "value": 0.25},
+    {"kind": "control_change", "tick": 2, "ordinal": 3, "part": "main", "scope": "part", "control": "second", "value": 0.25},
+    {"kind": "control_change", "tick": 2, "ordinal": 4, "part": "main", "scope": "part", "control": "gate", "value": 0},
+    {"kind": "control_change", "tick": 2, "ordinal": 5, "part": "main", "scope": "part", "control": "second", "value": 0.5},
+    {"kind": "control_change", "tick": 2, "ordinal": 6, "part": "main", "scope": "part", "control": "gate", "value": 1},
+    {"kind": "control_change", "tick": 2, "ordinal": 7, "part": "main", "scope": "part", "control": "second", "value": 0.5},
+    {"kind": "control_change", "tick": 3, "ordinal": 8, "part": "main", "scope": "part", "control": "first", "value": 0},
+    {"kind": "control_change", "tick": 3, "ordinal": 9, "part": "main", "scope": "part", "control": "second", "value": 0},
+    {"kind": "control_change", "tick": 3, "ordinal": 10, "part": "other", "scope": "part", "control": "second", "value": 0.5},
+    {"kind": "control_change", "tick": 4, "ordinal": 11, "part": "main", "scope": "part", "control": "first", "value": 1}
+  ],
+  "starts": [[1, "pedal"], [1, "pedal"], [3, "pedal"], [4, "pedal"]],
+  "previous_keys": {},
+  "held_keys": {}
+}

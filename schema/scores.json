@@ -4474,7 +4474,7 @@
     },
     "ControlTrigger": {
       "additionalProperties": false,
-      "description": "Start a voice on each matching part-control message, without a note.",
+      "description": "Start a voice on a matching part-control message, without a note.",
       "properties": {
         "control": {
           "title": "Control",
@@ -4513,6 +4513,18 @@
           "minimum": 0,
           "title": "Velocity",
           "type": "number"
+        },
+        "additional_ranges": {
+          "items": {
+            "$ref": "#/$defs/ControlCondition"
+          },
+          "title": "Additional Ranges",
+          "type": "array"
+        },
+        "value_change_only": {
+          "default": false,
+          "title": "Value Change Only",
+          "type": "boolean"
         }
       },
       "required": [

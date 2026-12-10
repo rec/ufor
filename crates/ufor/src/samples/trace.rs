@@ -722,7 +722,7 @@ impl<'a> State<'a, '_> {
                     },
                 );
                 if let (ControlScope::Part, Some(part)) = (scope, part) {
-                    self.selection.observe_part_control(part, control, *value);
+                    let changed = self.selection.observe_part_control(part, control, *value);
                     if let Some(sustain) = self
                         .slots
                         .sustain
@@ -731,7 +731,15 @@ impl<'a> State<'a, '_> {
                     {
                         self.pedal_change(event, part, *value, sustain.threshold())?;
                     }
-                    self.select_and_start(
+                    let selected = self.selection.select_with_control_change(
+                        event,
+                        part,
+                        Trigger::Control,
+                        None,
+                        1.0,
+                        changed,
+                    )?;
+                    self.start_slots(
                         event,
                         Onset {
                             part,
@@ -741,6 +749,8 @@ impl<'a> State<'a, '_> {
                             pitch_hz: None,
                         },
                         Trigger::Control,
+                        &selected,
+                        None,
                     )?;
                 }
             }

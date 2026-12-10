@@ -373,12 +373,27 @@ class KeyCondition(Model):
 
 
 class ControlTrigger(ControlCondition):
-    """Start a voice on each matching part-control message, without a note."""
+    """Start a voice on a matching part-control message, without a note."""
 
     pitch_hz: Annotated[float, units.unit_validator('hertz')] = Field(
         strict=True, gt=0, allow_inf_nan=False
     )
     velocity: UnitInterval
+    additional_ranges: list[ControlCondition] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    value_change_only: StrictBool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
+
+    @property
+    def ranges(self) -> list[ControlCondition]:
+        return [self, *self.additional_ranges]
+
+    @model_validator(mode='after')
+    def distinct_controls(self) -> Self:
+        unique((r.control for r in self.ranges), 'triggering control')
+        return self
 
 
 class Articulations(Model):
