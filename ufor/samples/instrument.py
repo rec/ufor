@@ -432,6 +432,9 @@ class SampleInstrument(Model):
     release_attacks_by_key: bool = Field(
         default=False, strict=True, exclude_if=lambda v: not v
     )
+    release_choked_attacks: bool = Field(
+        default=False, strict=True, exclude_if=lambda v: not v
+    )
     physical_release_without_attack: bool = Field(
         default=False, strict=True, exclude_if=lambda v: not v
     )
@@ -459,6 +462,11 @@ class SampleInstrument(Model):
             raise ValueError(
                 'key-based attack release requires callback attack eligibility'
             )
+        if (
+            self.release_choked_attacks
+            and not self.logical_release_checks_callback_attacks
+        ):
+            raise ValueError('choke release requires callback attack eligibility')
         if (
             self.settings.sostenuto is not None
             and not self.logical_release_checks_callback_attacks

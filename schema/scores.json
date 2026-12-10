@@ -16801,6 +16801,11 @@
           "title": "Release Attacks By Key",
           "type": "boolean"
         },
+        "release_choked_attacks": {
+          "default": false,
+          "title": "Release Choked Attacks",
+          "type": "boolean"
+        },
         "physical_release_without_attack": {
           "default": false,
           "title": "Physical Release Without Attack",
