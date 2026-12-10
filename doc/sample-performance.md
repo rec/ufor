@@ -183,6 +183,11 @@ start at the choke. Logical release layers still observe callback attack
 eligibility, sustain, and the captured sostenuto keys. A sustain-delayed
 dispatch retains the selected layers in the trace checkpoint. Controller
 chokes and voice-limit retirements leave release-layer dispatch unchanged.
+An attack with a choke group remains eligible after an ordinary release
+while the renderer still reports its allocation. These releasing attacks
+remain in the checkpoint for group chokes. The ordinary admission pools
+already retired them. A group choke removes the attack from eligibility
+for later chokes.
 
 `control` preserves an addressed control observation, including changes while
 silent and during release. Context lifetime, smoothing, and pitch composition
