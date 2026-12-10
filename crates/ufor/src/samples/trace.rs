@@ -1002,10 +1002,17 @@ impl<'a> State<'a, '_> {
         }
         if self.requires_admission {
             let mut counts = BTreeMap::new();
-            let chokes = selected
-                .iter()
-                .flat_map(|name| self.slots.trace_slots[name].chokes.iter().cloned())
-                .collect();
+            let chokes = if self.slots.suppress_delayed_release_chokes
+                && kind == Trigger::LogicalRelease
+                && matches!(event.payload.action(), events::Action::ControlChange { .. })
+            {
+                Vec::new()
+            } else {
+                selected
+                    .iter()
+                    .flat_map(|name| self.slots.trace_slots[name].chokes.iter().cloned())
+                    .collect()
+            };
             for (name, _) in &playable {
                 if let Some(pool) = &self.slots.trace_slots[*name].voice_pool {
                     *counts.entry(pool.clone()).or_default() += 1;

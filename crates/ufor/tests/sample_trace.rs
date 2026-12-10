@@ -762,6 +762,39 @@ fn callback_attack_eligibility_precedes_choke_dispatch() {
 }
 
 #[test]
+fn logical_release_can_skip_chokes_at_pedal_up() {
+    let mut case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/callback-logical-release.json"
+    ))
+    .unwrap();
+    case["instrument"]["suppress_delayed_release_chokes"] = json!(true);
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    for (delayed, tick) in [(false, 2), (true, 4)] {
+        case["instrument"]["settings"]["controls"]["sustain"]["default"] =
+            json!(i32::from(delayed));
+        let slots = PreparedSlots::from_json(
+            &case["instrument"].to_string(),
+            PreparationLimits::default(),
+        )
+        .unwrap();
+        let mut session = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+        let actions = json!(session.advance_callback(5, &events, &[]).unwrap());
+        let actions = actions.as_array().unwrap();
+        assert!(
+            actions
+                .iter()
+                .any(|a| a["template"] == "tail" && a["tick"] == tick)
+        );
+        assert_eq!(
+            actions
+                .iter()
+                .any(|a| a["kind"] == "voice_retirement" && a["cause"] == "choke"),
+            !delayed,
+        );
+    }
+}
+
+#[test]
 fn key_pressure_is_local_to_part_and_key_and_captured_at_note_off() {
     let case: Value =
         serde_json::from_str(include_str!("../../../conformance/key-pressure.json")).unwrap();

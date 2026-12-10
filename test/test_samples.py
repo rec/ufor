@@ -973,6 +973,28 @@ def test_prepare_preserves_logical_release_selection_for_each_trigger(
     assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
 
 
+@pytest.mark.parametrize(('delayed', 'release_tick'), [(False, 2), (True, 4)])
+def test_logical_release_can_skip_chokes_at_pedal_up(
+    delayed: bool, release_tick: int
+) -> None:
+    case = json.loads(Path('conformance/callback-logical-release.json').read_text())
+    body = case['instrument']
+    body.pop('logical_release_checks_callback_attacks')
+    body['suppress_delayed_release_chokes'] = True
+    body['settings']['controls']['sustain']['default'] = int(delayed)
+    body['slots'][0]['mapping']['lowest_key'] = 60
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    result = trace.prepare(SampleInstrument.model_validate(body), events, seed=1)
+    assert [
+        a.tick
+        for a in result.actions
+        if isinstance(a, trace.VoiceStart) and a.template == 'tail'
+    ] == [release_tick]
+    assert any(
+        a.kind == 'voice_retirement' and a.cause == 'choke' for a in result.actions
+    ) == (not delayed)
+
+
 def test_key_pressure_is_local_to_part_and_key_and_captured_at_note_off() -> None:
     case = json.loads(Path('conformance/key-pressure.json').read_text())
     instrument = SampleInstrument.model_validate(case['instrument'])

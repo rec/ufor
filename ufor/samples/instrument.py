@@ -416,6 +416,9 @@ class SampleInstrument(Model):
     logical_release_checks_callback_attacks: bool = Field(
         default=False, strict=True, exclude_if=lambda v: not v
     )
+    suppress_delayed_release_chokes: bool = Field(
+        default=False, strict=True, exclude_if=lambda v: not v
+    )
     physical_release_without_attack: bool = Field(
         default=False, strict=True, exclude_if=lambda v: not v
     )

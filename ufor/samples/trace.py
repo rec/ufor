@@ -462,7 +462,16 @@ def prepare(
                     part=part,
                     key=key,
                     voices=voices,
-                    chokes=[c for s in slots for c in s.chokes],
+                    chokes=[
+                        c
+                        for s in slots
+                        if not (
+                            instrument.suppress_delayed_release_chokes
+                            and s.trigger == enums.TriggerKind.logical_release
+                            and isinstance(event, ControlChange)
+                        )
+                        for c in s.chokes
+                    ],
                     count=len(playable),
                     policy=instrument.settings.voice_policy
                     if any(

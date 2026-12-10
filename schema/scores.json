@@ -16791,6 +16791,11 @@
           "title": "Logical Release Checks Callback Attacks",
           "type": "boolean"
         },
+        "suppress_delayed_release_chokes": {
+          "default": false,
+          "title": "Suppress Delayed Release Chokes",
+          "type": "boolean"
+        },
         "physical_release_without_attack": {
           "default": false,
           "title": "Physical Release Without Attack",
