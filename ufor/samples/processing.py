@@ -1348,14 +1348,14 @@ def _validate_callback_control(
             and not (
                 source.scope == 'part'
                 and r.target.name == 'processing'
-                and r.target.parameter == 'amplitude'
+                and r.target.parameter in ('amplitude', 'tuning_cents')
             )
             for r in routes
             if r.source == source.name
         ):
             raise ValueError(
                 'Callback controls require part or trigger scope and a sampler '
-                'depth, LFO parameter, or part-scoped amplitude'
+                'depth, LFO parameter, or part-scoped amplitude or tuning'
             )
         if source.scope == 'trigger' and (
             (source.minimum, source.maximum) != (0, 1)
