@@ -16796,6 +16796,11 @@
           "title": "Suppress Delayed Release Chokes",
           "type": "boolean"
         },
+        "release_attacks_by_key": {
+          "default": false,
+          "title": "Release Attacks By Key",
+          "type": "boolean"
+        },
         "physical_release_without_attack": {
           "default": false,
           "title": "Physical Release Without Attack",

@@ -270,6 +270,8 @@ pub struct TraceCheckpoint {
     sustain: BTreeMap<Identifier, bool>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     sostenuto: BTreeMap<Identifier, SostenutoPart>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    key_released_attacks: BTreeSet<Identifier>,
     pending: Vec<CheckpointOnset>,
 }
 
@@ -385,6 +387,7 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
                 }
             }
             next.voices.retain(|voice| ids.contains(&voice.voice_id));
+            next.key_released_attacks.retain(|id| ids.contains(id));
         }
         next.apply_events(events, &ordered)?;
         next.flush_pending(Some(end_frame))?;
@@ -409,6 +412,7 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
             latest_key_velocities: self.state.latest_key_velocities.clone(),
             sustain: self.state.sustain.clone(),
             sostenuto: self.state.sostenuto.clone(),
+            key_released_attacks: self.state.key_released_attacks.clone(),
             pending: self
                 .state
                 .pending
@@ -442,6 +446,7 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
         self.state.latest_key_velocities = checkpoint.latest_key_velocities;
         self.state.sustain = checkpoint.sustain;
         self.state.sostenuto = checkpoint.sostenuto;
+        self.state.key_released_attacks = checkpoint.key_released_attacks;
         self.state.pending = pending;
         self.next_frame = checkpoint.next_frame;
         Ok(())
@@ -451,6 +456,22 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
         let invalid =
             || Error::Invalid("Invalid sampler checkpoint lifecycle or pending onset".into());
         let templates = &self.state.slots.trace_slots;
+        if !checkpoint.key_released_attacks.is_empty() {
+            let attacks: BTreeSet<_> = checkpoint
+                .voices
+                .iter()
+                .filter(|voice| voice.template_trigger == Trigger::Start)
+                .map(|voice| &voice.voice_id)
+                .collect();
+            if !self.state.slots.release_attacks_by_key
+                || !checkpoint
+                    .key_released_attacks
+                    .iter()
+                    .all(|id| attacks.contains(id))
+            {
+                return Err(invalid());
+            }
+        }
         if (self.state.slots.sostenuto.is_none() && !checkpoint.sostenuto.is_empty())
             || checkpoint.sostenuto.values().any(|pedal| {
                 pedal.keys.iter().chain(&pedal.transferred).any(|note| {
@@ -611,6 +632,7 @@ impl<'a, 'clock> State<'a, 'clock> {
             latest_key_velocities: BTreeMap::new(),
             sustain: BTreeMap::new(),
             sostenuto: BTreeMap::new(),
+            key_released_attacks: BTreeSet::new(),
             next_voice: 0,
             clock: clock.filter(|_| has_grid),
             pending: BTreeMap::new(),
@@ -667,6 +689,7 @@ struct State<'a, 'clock> {
     latest_key_velocities: BTreeMap<Identifier, BTreeMap<i64, f64>>,
     sustain: BTreeMap<Identifier, bool>,
     sostenuto: BTreeMap<Identifier, SostenutoPart>,
+    key_released_attacks: BTreeSet<Identifier>,
     next_voice: u64,
     clock: Option<(&'clock TempoMap, i64)>,
     pending: PendingOnsets,
@@ -1090,6 +1113,7 @@ impl<'a> State<'a, '_> {
             for retirement in batch.retirements_for(&self.voices)? {
                 self.voices
                     .retain(|voice| voice.voice_id != retirement.voice_id);
+                self.key_released_attacks.remove(&retirement.voice_id);
                 if matches!(retirement.action, voice_admission::Action::Stop) {
                     self.callback_attacks.remove(&retirement.voice_id);
                 }
@@ -1231,6 +1255,25 @@ impl<'a> State<'a, '_> {
             self.selection.release_key(part, trigger_id);
             let trigger = &mut self.triggers[index];
             trigger.physically_released = true;
+            if self.slots.release_attacks_by_key {
+                self.key_released_attacks.extend(
+                    self.voices
+                        .iter()
+                        .filter(|voice| {
+                            &voice.part == part
+                                && voice.key == Some(trigger.key)
+                                && voice.template_trigger == Trigger::Start
+                                && self
+                                    .slots
+                                    .playback(voice.template.as_str())
+                                    .expect("active slot has playback settings")
+                                    .playback
+                                    .mode
+                                    != PlaybackMode::OneShot
+                        })
+                        .map(|voice| voice.voice_id.clone()),
+                );
+            }
             trigger.release_velocity = self
                 .latest_key_velocities
                 .get(part)
@@ -1258,6 +1301,9 @@ impl<'a> State<'a, '_> {
         }
         for index in plan.logical_indices {
             self.release_logically(event, index)?;
+        }
+        if self.slots.release_attacks_by_key {
+            self.retire_released_attacks(event, part);
         }
         Ok(())
     }
@@ -1463,29 +1509,52 @@ impl<'a> State<'a, '_> {
 
     fn release_logically(&mut self, event: &PerformanceEvent, index: usize) -> Result<(), Error> {
         self.start_release_layers(event, index, Trigger::LogicalRelease)?;
-        self.retire_attack(event, index);
+        if !self.slots.release_attacks_by_key {
+            let trigger = &self.triggers[index];
+            let part = trigger.part.clone();
+            let trigger_id = trigger.trigger_id.clone();
+            self.retire_attacks(event, &part, Some(&trigger_id));
+        }
         self.triggers[index].logical_released = true;
         Ok(())
     }
 
     fn retire_released_attacks(&mut self, event: &PerformanceEvent, part: &Identifier) {
+        if self.slots.release_attacks_by_key {
+            if !self.pedal_pressed(part) {
+                self.retire_attacks(event, part, None);
+            }
+            return;
+        }
         if !self.sostenuto.contains_key(part) {
             return;
         }
         for index in 0..self.triggers.len() {
             let trigger = &self.triggers[index];
             if &trigger.part == part && trigger.physically_released {
-                self.retire_attack(event, index);
+                let trigger_id = trigger.trigger_id.clone();
+                self.retire_attacks(event, part, Some(&trigger_id));
             }
         }
     }
 
-    fn retire_attack(&mut self, event: &PerformanceEvent, index: usize) {
-        let trigger = &self.triggers[index];
-        let sostenuto = self.sostenuto.get(&trigger.part);
+    fn retire_attacks(
+        &mut self,
+        event: &PerformanceEvent,
+        part: &Identifier,
+        trigger_id: Option<&Identifier>,
+    ) {
+        let sostenuto = self.sostenuto.get(part);
         let mut retired = Vec::new();
         self.voices.retain(|voice| {
-            if onset_voice(voice, trigger)
+            let released = if let Some(trigger_id) = trigger_id {
+                voice.trigger_id.as_ref() == Some(trigger_id)
+            } else {
+                self.key_released_attacks.contains(&voice.voice_id)
+            };
+            if &voice.part == part
+                && voice.template_trigger == Trigger::Start
+                && released
                 && sostenuto.is_none_or(|pedal| !pedal.attacks.contains(&voice.voice_id))
                 && self
                     .slots
@@ -1502,6 +1571,7 @@ impl<'a> State<'a, '_> {
             }
         });
         for voice_id in retired {
+            self.key_released_attacks.remove(&voice_id);
             self.push(
                 event,
                 Action::VoiceRetirement {
