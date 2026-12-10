@@ -5527,6 +5527,7 @@
                 "multiband_compressor": "#/$defs/MultibandCompressor",
                 "multiply": "#/$defs/Multiply",
                 "octave_divider": "#/$defs/OctaveDivider",
+                "oversampled_compressor": "#/$defs/OversampledCompressor",
                 "oversampled_gate": "#/$defs/OversampledGate",
                 "peak_follower_limiter": "#/$defs/PeakFollowerLimiter",
                 "phaser": "#/$defs/Phaser",
@@ -5596,6 +5597,9 @@
               },
               {
                 "$ref": "#/$defs/OversampledGate"
+              },
+              {
+                "$ref": "#/$defs/OversampledCompressor"
               },
               {
                 "$ref": "#/$defs/FrequencyShifter"
@@ -13819,6 +13823,116 @@
         }
       },
       "title": "OutsideIn",
+      "type": "object"
+    },
+    "OversampledCompressor": {
+      "additionalProperties": false,
+      "description": "Independent oversampled peak detection and smoothed gain reduction in dB.",
+      "properties": {
+        "kind": {
+          "const": "oversampled_compressor",
+          "default": "oversampled_compressor",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "threshold_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Threshold Db"
+        },
+        "ratio": {
+          "default": 1.0,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Ratio",
+          "type": "number"
+        },
+        "input_gain_db": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Input Gain Db"
+        },
+        "attack_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Attack Seconds"
+        },
+        "release_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "title": "Release Seconds"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "OversampledCompressor",
       "type": "object"
     },
     "OversampledGate": {

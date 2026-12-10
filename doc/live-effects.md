@@ -207,6 +207,22 @@ an immediate step. All four settings default to zero.
 Snapshots preserve the detector, hold, gain and resampler history.
 Resampling contributes one pipeline frame on each side of the detector.
 
+### Oversampled compressor
+
+`OversampledCompressor` applies input gain after two-times all-pass
+upsampling. An independent detector per channel smooths the absolute
+driven signal. It selects the attack pole when the signal rises above
+the current envelope and the release pole otherwise. The amount by
+which the envelope exceeds the threshold in decibels is multiplied by
+`1 / ratio - 1`. A separate pole with half the attack time smooths
+that gain reduction in decibels. Its linear equivalent scales the
+driven signal before downsampling. Both resampling stages contribute
+one pipeline frame each.
+
+The default ratio is one. Threshold, input gain and both times default
+to zero. A zero time is an immediate step. Snapshots preserve each
+channel's detector, decibel gain and resampler history.
+
 ### Oversampled waveshaper
 
 `Waveshaper` replaces `SoftClip` and its `soft_clip` discriminator, without an

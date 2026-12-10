@@ -73,6 +73,7 @@ impl Processor {
             | Definition::AutoPan { name, .. }
             | Definition::PeakFollowerLimiter { name, .. }
             | Definition::OversampledGate { name, .. }
+            | Definition::OversampledCompressor { name, .. }
             | Definition::OctaveDivider { name, .. }
             | Definition::Bitcrusher { name, .. }
             | Definition::Phaser { name, .. }
@@ -123,6 +124,7 @@ impl Processor {
             | Definition::AutoPan { mix, .. }
             | Definition::PeakFollowerLimiter { mix, .. }
             | Definition::OversampledGate { mix, .. }
+            | Definition::OversampledCompressor { mix, .. }
             | Definition::OctaveDivider { mix, .. }
             | Definition::Bitcrusher { mix, .. }
             | Definition::Phaser { mix, .. }
@@ -881,6 +883,23 @@ enum Definition {
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
+    OversampledCompressor {
+        name: Identifier,
+        #[serde(default, deserialize_with = "decibels")]
+        threshold_db: f64,
+        #[serde(default = "one")]
+        ratio: f64,
+        #[serde(default, deserialize_with = "decibels")]
+        input_gain_db: f64,
+        #[serde(default, deserialize_with = "seconds")]
+        attack_seconds: f64,
+        #[serde(default, deserialize_with = "seconds")]
+        release_seconds: f64,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     OversampledGate {
         name: Identifier,
         #[serde(default, deserialize_with = "decibels")]
@@ -1289,6 +1308,11 @@ impl Definition {
                 bypass_fade_frames,
                 ..
             }
+            | Definition::OversampledCompressor {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
             | Definition::OctaveDivider {
                 mix,
                 bypass_fade_frames,
@@ -1600,6 +1624,21 @@ impl TryFrom<Definition> for Processor {
             }
             Definition::Waveshaper { .. } => &["drive", "bias", "output_gain_db"],
             Definition::PeakFollowerLimiter { .. } => &[],
+            Definition::OversampledCompressor {
+                threshold_db,
+                ratio,
+                input_gain_db,
+                attack_seconds,
+                release_seconds,
+                ..
+            } => {
+                Domain::Closed(-100.0, 0.0).check(*threshold_db)?;
+                Domain::Closed(1.0, 50.0).check(*ratio)?;
+                Domain::Closed(-100.0, 100.0).check(*input_gain_db)?;
+                Domain::Closed(0.0, 10.0).check(*attack_seconds)?;
+                Domain::Closed(0.0, 10.0).check(*release_seconds)?;
+                &[]
+            }
             Definition::OversampledGate {
                 threshold_db,
                 attack_seconds,

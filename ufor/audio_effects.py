@@ -543,6 +543,26 @@ class Compressor(Model):
     )
 
 
+class OversampledCompressor(Model):
+    """Independent oversampled peak detection and smoothed gain reduction in dB."""
+
+    kind: Literal['oversampled_compressor'] = 'oversampled_compressor'
+    name: Identifier
+    threshold_db: Annotated[FiniteScalar, units.unit_validator('decibel')] = Field(
+        default=0.0, ge=-100, le=0
+    )
+    ratio: FiniteScalar = Field(default=1.0, ge=1, le=50)
+    input_gain_db: Annotated[FiniteScalar, units.unit_validator('decibel')] = Field(
+        default=0.0, ge=-100, le=100
+    )
+    attack_seconds: Seconds = Field(default=0.0, le=10)
+    release_seconds: Seconds = Field(default=0.0, le=10)
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
 class CompressorBand(Model):
     """Neutral-by-default linked peak compression for one crossover band."""
 
@@ -1030,6 +1050,7 @@ Processor = Annotated[
     | AutoPan
     | PeakFollowerLimiter
     | OversampledGate
+    | OversampledCompressor
     | FrequencyShifter
     | Bitcrusher
     | OctaveDivider
