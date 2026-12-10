@@ -201,6 +201,9 @@ class _Slot(_SamplerLayer):
     chokes: list[Choke] = Field(default_factory=list)
     crossfades: list[LayerCrossfade] = Field(default_factory=list)
     trigger: enums.TriggerKind = enums.TriggerKind.start
+    logical_release_without_attack: bool = Field(
+        default=False, strict=True, exclude_if=lambda v: not v
+    )
     articulations: list[Identifier] = Field(default_factory=list)
     control_conditions: list[ControlCondition] = Field(default_factory=list)
     key_conditions: list[KeyCondition] = Field(default_factory=list)
@@ -246,6 +249,13 @@ class _Slot(_SamplerLayer):
 
     @model_validator(mode='after')
     def slot_values(self) -> Self:
+        if (
+            self.logical_release_without_attack
+            and self.trigger != enums.TriggerKind.logical_release
+        ):
+            raise ValueError(
+                'release without attack requires a logical release trigger'
+            )
         if self.key_pressure is not None and self.trigger not in (
             enums.TriggerKind.start,
             enums.TriggerKind.release,

@@ -41,6 +41,13 @@ pub struct SelectionState<'a> {
     state: SelectionSnapshot,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EventRequirement {
+    Ordinary,
+    ChangedControl,
+    ReleaseWithoutAttack,
+}
+
 impl<'a> SelectionState<'a> {
     pub fn new(slots: &'a PreparedSlots, seed: u64) -> Result<Self, Error> {
         let keyswitches = slots
@@ -246,6 +253,46 @@ impl<'a> SelectionState<'a> {
         velocity: f64,
         control_value_changed: bool,
     ) -> Result<Vec<Identifier>, Error> {
+        let requirement = if control_value_changed {
+            EventRequirement::ChangedControl
+        } else {
+            EventRequirement::Ordinary
+        };
+        self.select_for_event(event, part, trigger, key, velocity, requirement)
+    }
+
+    pub(in crate::samples) fn select_logical_release(
+        &mut self,
+        event: &PerformanceEvent,
+        part: &Identifier,
+        key: i64,
+        velocity: f64,
+        has_attack: bool,
+    ) -> Result<Vec<Identifier>, Error> {
+        let requirement = if has_attack {
+            EventRequirement::Ordinary
+        } else {
+            EventRequirement::ReleaseWithoutAttack
+        };
+        self.select_for_event(
+            event,
+            part,
+            Trigger::LogicalRelease,
+            Some(key),
+            velocity,
+            requirement,
+        )
+    }
+
+    fn select_for_event(
+        &mut self,
+        event: &PerformanceEvent,
+        part: &Identifier,
+        trigger: Trigger,
+        key: Option<i64>,
+        velocity: f64,
+        requirement: EventRequirement,
+    ) -> Result<Vec<Identifier>, Error> {
         let (trigger_id, control_event) = match event.payload.action() {
             Action::Trigger { trigger_id, .. } => (Some(trigger_id), None),
             Action::ControlChange {
@@ -286,7 +333,7 @@ impl<'a> SelectionState<'a> {
             previous_key: self.state.previous_keys.get(part).copied(),
             controls: self.controls_at(event, part),
             control_event,
-            control_value_changed,
+            control_value_changed: requirement == EventRequirement::ChangedControl,
             note_on_count: self
                 .state
                 .note_on_counts
@@ -297,7 +344,14 @@ impl<'a> SelectionState<'a> {
             key_pressure: key.map_or(0.0, |key| self.key_pressure(part, key)),
         };
         let eligible = self.slots.eligibility().matching_slots(&context)?;
-        let names: Vec<_> = eligible.into_iter().cloned().collect();
+        let names: Vec<_> = eligible
+            .into_iter()
+            .filter(|name| {
+                requirement != EventRequirement::ReleaseWithoutAttack
+                    || self.slots.trace_slots[*name].logical_release_without_attack
+            })
+            .cloned()
+            .collect();
         self.selector.select(&names, part, trigger, key)
     }
 

@@ -1100,19 +1100,18 @@ impl<'a> State<'a, '_> {
                 .get(part)
                 .and_then(|velocities| velocities.get(&trigger.key))
                 .copied();
-            if self.slots.logical_release_at_note_off
-                && self
+            if self.slots.logical_release_at_note_off {
+                let has_attack = self
                     .voices
                     .iter()
-                    .any(|voice| onset_voice(voice, &self.triggers[index]))
-            {
+                    .any(|voice| onset_voice(voice, &self.triggers[index]));
                 let trigger = &mut self.triggers[index];
-                trigger.logical_release_templates = self.selection.select(
+                trigger.logical_release_templates = self.selection.select_logical_release(
                     event,
                     &trigger.part,
-                    Trigger::LogicalRelease,
-                    Some(trigger.key),
+                    trigger.key,
                     trigger.release_velocity.unwrap_or(trigger.velocity),
+                    has_attack,
                 )?;
             }
             self.start_release_layers(event, index, Trigger::Release)?;
@@ -1177,21 +1176,43 @@ impl<'a> State<'a, '_> {
         kind: Trigger,
     ) -> Result<(), Error> {
         let trigger = &self.triggers[index];
-        if (kind == Trigger::Release
-            && self.slots.physical_release_without_attack
+        let has_attack = self.voices.iter().any(|voice| onset_voice(voice, trigger));
+        if kind == Trigger::LogicalRelease {
+            let trigger = trigger.clone();
+            let velocity = trigger.release_velocity.unwrap_or(trigger.velocity);
+            let selected = if self.slots.logical_release_at_note_off {
+                trigger
+                    .logical_release_templates
+                    .iter()
+                    .filter(|name| {
+                        has_attack || self.slots.trace_slots[*name].logical_release_without_attack
+                    })
+                    .cloned()
+                    .collect()
+            } else {
+                self.selection.select_logical_release(
+                    event,
+                    &trigger.part,
+                    trigger.key,
+                    velocity,
+                    has_attack,
+                )?
+            };
+            let onset = Onset {
+                velocity,
+                ..(&trigger).into()
+            };
+            self.start_slots(event, onset, kind, &selected, None)?;
+        } else if (self.slots.physical_release_without_attack
             && !self.selection.consumes_key(trigger.key))
-            || self.voices.iter().any(|voice| onset_voice(voice, trigger))
+            || has_attack
         {
             let trigger = trigger.clone();
             let onset = Onset {
                 velocity: trigger.release_velocity.unwrap_or(trigger.velocity),
                 ..(&trigger).into()
             };
-            if kind == Trigger::LogicalRelease && self.slots.logical_release_at_note_off {
-                self.start_slots(event, onset, kind, &trigger.logical_release_templates, None)?;
-            } else {
-                self.select_and_start(event, onset, kind)?;
-            }
+            self.select_and_start(event, onset, kind)?;
         }
         Ok(())
     }
