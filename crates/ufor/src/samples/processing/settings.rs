@@ -1,6 +1,6 @@
 //! Shared processing declarations and authored target resolution.
 #![doc = include_str!("../../../../../doc/rust-sound-settings.md")]
-use super::{Binding, ControlBinding, EnvelfoEventConnection, invalid};
+use super::{Binding, ControlBinding, EnvelfoEventConnection, invalid, is_sampler_direct_target};
 use crate::control::{Polarity, Scope};
 use crate::envelfo::wire::{Ordered, RootWire};
 use crate::envelfo::{
@@ -1076,13 +1076,8 @@ impl SoundSettings {
             let route = routes
                 .get(name)
                 .filter(|r| {
-                    let name = r.target().name().as_str();
-                    let field = r.target().parameter().as_str();
                     parameters[r.target()].scope() == Scope::Voice
-                        && ((name == "processing"
-                            && matches!(field, "amplitude" | "tuning_cents" | "pan" | "stereo_balance" | "stereo_width" | "stereo_position"))
-                            || (name.starts_with("filter-") && matches!(field, "cutoff_hz" | "q"))
-                            || (name.starts_with("eq-") && matches!(field, "frequency_hz" | "gain_db" | "bandwidth_octaves")))
+                        && is_sampler_direct_target(r.target())
                 })
                 .ok_or_else(|| {
                     invalid("Route depth requires a voice pitch, amplitude, spatial, filter cutoff or Q, or equalizer frequency, gain, or bandwidth route")

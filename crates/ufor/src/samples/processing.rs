@@ -4,7 +4,7 @@ use super::controls::ControlDeclaration;
 use crate::control::Polarity;
 use crate::error::Error;
 use crate::identifier::Identifier;
-use crate::modulation::{Modulation, SourceScope};
+use crate::modulation::{Modulation, SourceScope, Target};
 use crate::number::Rational;
 use crate::quantity::{exact_seconds, finite};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -317,16 +317,7 @@ pub(crate) fn validate_local_with_limit(
                                 let lfo_parameter = target.name().as_str().starts_with("envelfo-")
                                     && matches!(target.parameter().as_str(), "rate" | "depth");
                                 let part_processing = source.scope() == SourceScope::Part
-                                    && target.name().as_str() == "processing"
-                                    && matches!(
-                                        target.parameter().as_str(),
-                                        "amplitude"
-                                            | "tuning_cents"
-                                            | "pan"
-                                            | "stereo_balance"
-                                            | "stereo_width"
-                                            | "stereo_position"
-                                    );
+                                    && is_sampler_direct_target(target);
                                 r.source() == source.name()
                                     && route_depth_name(target).is_none()
                                     && !lfo_parameter
@@ -334,7 +325,7 @@ pub(crate) fn validate_local_with_limit(
                             })
                         {
                             return Err(invalid(
-                                "callback controls require a sampler route depth, LFO parameter, or part-scoped amplitude, tuning, or spatial stage",
+                                "callback controls require a sampler route depth, LFO parameter, or part-scoped sampler processing target",
                             ));
                         }
                         if source.scope() == SourceScope::Trigger
@@ -423,6 +414,24 @@ pub(crate) fn validate_local_with_limit(
         }
     }
     Ok(unresolved)
+}
+
+fn is_sampler_direct_target(target: &Target) -> bool {
+    let name = target.name().as_str();
+    let field = target.parameter().as_str();
+    (name == "processing"
+        && matches!(
+            field,
+            "amplitude"
+                | "tuning_cents"
+                | "pan"
+                | "stereo_balance"
+                | "stereo_width"
+                | "stereo_position"
+        ))
+        || (name.starts_with("filter-") && matches!(field, "cutoff_hz" | "q"))
+        || (name.starts_with("eq-")
+            && matches!(field, "frequency_hz" | "gain_db" | "bandwidth_octaves"))
 }
 
 fn invalid(message: &str) -> Error {

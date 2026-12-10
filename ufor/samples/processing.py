@@ -1190,23 +1190,7 @@ def _validate_route_depths(settings: SoundSettings) -> None:
         route = routes.get(name)
         if (
             route is None
-            or not (
-                route.target.name == 'processing'
-                and route.target.parameter
-                in (
-                    'tuning_cents',
-                    'amplitude',
-                    'pan',
-                    'stereo_balance',
-                    'stereo_width',
-                    'stereo_position',
-                )
-                or route.target.name.startswith('filter-')
-                and route.target.parameter in ('cutoff_hz', 'q')
-                or route.target.name.startswith('eq-')
-                and route.target.parameter
-                in ('frequency_hz', 'gain_db', 'bandwidth_octaves')
-            )
+            or not _is_sampler_direct_target(route.target)
             or parameters[route.target].scope != control.Scope.voice
         ):
             raise ValueError(
@@ -1345,26 +1329,13 @@ def _validate_callback_control(
         if source.scope not in ('part', 'trigger') or any(
             route_depth_name(r.target) is None
             and not r.target.is_lfo_parameter()
-            and not (
-                source.scope == 'part'
-                and r.target.name == 'processing'
-                and r.target.parameter
-                in (
-                    'amplitude',
-                    'tuning_cents',
-                    'pan',
-                    'stereo_balance',
-                    'stereo_width',
-                    'stereo_position',
-                )
-            )
+            and not (source.scope == 'part' and _is_sampler_direct_target(r.target))
             for r in routes
             if r.source == source.name
         ):
             raise ValueError(
                 'Callback controls require part or trigger scope and a sampler '
-                'depth, LFO parameter, or part-scoped amplitude, tuning, '
-                'or spatial stage'
+                'depth, LFO parameter, or part-scoped sampler processing target'
             )
         if source.scope == 'trigger' and (
             (source.minimum, source.maximum) != (0, 1)
@@ -1380,6 +1351,25 @@ def _validate_callback_control(
         source.minimum <= initial <= source.maximum
     ):
         raise ValueError('Callback control initial value exceeds the source domain')
+
+
+def _is_sampler_direct_target(target: Target) -> bool:
+    return (
+        target.name == 'processing'
+        and target.parameter
+        in (
+            'tuning_cents',
+            'amplitude',
+            'pan',
+            'stereo_balance',
+            'stereo_width',
+            'stereo_position',
+        )
+        or target.name.startswith('filter-')
+        and target.parameter in ('cutoff_hz', 'q')
+        or target.name.startswith('eq-')
+        and target.parameter in ('frequency_hz', 'gain_db', 'bandwidth_octaves')
+    )
 
 
 def _validate_control_source(

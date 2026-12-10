@@ -1,6 +1,24 @@
 {
   "budget": {"band_count":10000,"records":10002},
   "accepted": [
+    {"id":"callback-part-filter-and-equalizer","input":{
+      "processing":{"filters":[{"name":"main","response":"lowpass","cutoff_hz":1000,"q":1}],
+        "equalizer":[{"name":"tone","frequency_hz":2000,"gain_db":3,"bandwidth_octaves":1}]},
+      "modulation":{"parameters":[
+        {"target":{"name":"filter-main","parameter":"cutoff_hz"},"unit":"hz","scope":"voice","minimum":500,"maximum":2000,"default":1000},
+        {"target":{"name":"filter-main","parameter":"q"},"unit":"ratio","scope":"voice","minimum":0.5,"maximum":2,"default":1},
+        {"target":{"name":"eq-tone","parameter":"frequency_hz"},"unit":"hz","scope":"voice","minimum":1000,"maximum":4000,"default":2000},
+        {"target":{"name":"eq-tone","parameter":"gain_db"},"unit":"db","scope":"voice","minimum":-6,"maximum":6,"default":3},
+        {"target":{"name":"eq-tone","parameter":"bandwidth_octaves"},"unit":"ratio","scope":"voice","minimum":0.5,"maximum":2,"default":1}],
+        "sources":[{"name":"tone-cc","scope":"part","minimum":0,"maximum":1}],
+        "routes":[
+          {"name":"cutoff","source":"tone-cc","target":{"name":"filter-main","parameter":"cutoff_hz"},"operation":"multiply","unit":"ratio","points":[{"input":0,"amount":1},{"input":1,"amount":2}]},
+          {"name":"resonance","source":"tone-cc","target":{"name":"filter-main","parameter":"q"},"operation":"multiply","unit":"ratio","points":[{"input":0,"amount":1},{"input":1,"amount":0.5}]},
+          {"name":"center","source":"tone-cc","target":{"name":"eq-tone","parameter":"frequency_hz"},"operation":"add","unit":"hz","points":[{"input":0,"amount":0},{"input":1,"amount":1000}]},
+          {"name":"gain","source":"tone-cc","target":{"name":"eq-tone","parameter":"gain_db"},"operation":"add","unit":"db","points":[{"input":0,"amount":0},{"input":1,"amount":3}]},
+          {"name":"bandwidth","source":"tone-cc","target":{"name":"eq-tone","parameter":"bandwidth_octaves"},"operation":"add","unit":"ratio","points":[{"input":0,"amount":0},{"input":1,"amount":0.5}]}]},
+      "bindings":[{"kind":"control","name":"tone-cc","control":"tone","smoothing":"1/500","callback":{"points":[0,1]}}]
+    },"unresolved_controls":["tone"],"targets":[["filter-main","cutoff_hz","hz",1000],["filter-main","q","ratio",1],["eq-tone","frequency_hz","hz",2000],["eq-tone","gain_db","db",3],["eq-tone","bandwidth_octaves","ratio",1]]},
     {"id":"callback-part-spatial","input":{
       "modulation":{"parameters":[
         {"target":{"name":"processing","parameter":"pan"},"unit":"normalized","scope":"voice","minimum":-1,"maximum":1,"default":0},
