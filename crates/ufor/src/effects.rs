@@ -69,6 +69,7 @@ impl Processor {
             | Definition::Matrix { name, .. }
             | Definition::Convolution { name, .. }
             | Definition::CapturedBuffer { name, .. }
+            | Definition::Looper { name, .. }
             | Definition::Granulator { name, .. } => name,
         }
     }
@@ -102,6 +103,7 @@ impl Processor {
             | Definition::Phaser { mix, .. }
             | Definition::Highpass { mix, .. }
             | Definition::CapturedBuffer { mix, .. }
+            | Definition::Looper { mix, .. }
             | Definition::Granulator { mix, .. }
                 if field == "mix" =>
             {
@@ -851,6 +853,17 @@ enum Definition {
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
+    Looper {
+        name: Identifier,
+        #[serde(deserialize_with = "seconds")]
+        maximum_recording_seconds: f64,
+        #[serde(default = "fade")]
+        maximum_pending_actions: i64,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     Granulator {
         name: Identifier,
         #[serde(deserialize_with = "seconds")]
@@ -1061,6 +1074,11 @@ impl Definition {
                 ..
             }
             | Definition::CapturedBuffer {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
+            | Definition::Looper {
                 mix,
                 bypass_fade_frames,
                 ..
@@ -1389,6 +1407,19 @@ impl TryFrom<Definition> for Processor {
                 } else {
                     &[]
                 }
+            }
+            Definition::Looper {
+                maximum_recording_seconds,
+                maximum_pending_actions,
+                ..
+            } => {
+                Domain::Positive.check(*maximum_recording_seconds)?;
+                if *maximum_pending_actions < 1 {
+                    return Err(Error::Invalid(
+                        "looper requires positive maximum_pending_actions".into(),
+                    ));
+                }
+                &[]
             }
             Definition::Granulator {
                 duration_seconds,

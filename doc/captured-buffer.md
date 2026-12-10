@@ -64,3 +64,29 @@ count even though it allocates no callback storage.
 capture/release action shapes. The foundation tests cover interchange, named
 layout preservation, zero declared latency, lifecycle classification and the
 duration/position restrictions.
+
+## Frame-timed looper
+
+`Looper` prepares one recording with a required, positive
+`maximum_recording_seconds`. Capacity rounds to frames using nearest
+ties-to-even and must contain at least one frame. It preserves the input's
+named channels and adds zero intrinsic latency. `maximum_pending_actions`
+reserves positive command capacity and defaults to 64.
+
+`LooperAction` addresses a looper by name. Its `record` command starts a new
+recording, replacing any previous clip. It includes the aligned action frame
+and requires live input. The first capacity frames are retained, and later
+input passes through without replacing them. `play` requires a nonempty clip
+and plays from its first frame on the aligned action frame, excluding that
+frame from recording. Playback repeats at the exact recorded period, with a
+literal tail-to-head seam. `stop` returns to dry at its action frame and
+retains the clip for another play command. It is a lifecycle action.
+
+Commands share frame and ordinal ordering and follow upstream latency. Audio
+passes through while idle or recording. Existing mix and warm bypass apply
+during playback without changing its clock. Input end stops recording.
+Playback already in progress can continue after input end until a looper stop
+or graph stop. Snapshots retain the clip, its length, mode, playback position,
+and pending commands. The host owns transport scheduling and file operations.
+
+See `conformance/looper.json` for the portable graph and commands.

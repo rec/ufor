@@ -20,7 +20,13 @@ impl Action {
     pub fn lifecycle(&self) -> bool {
         matches!(
             self.0,
-            Record::InputEnd { .. } | Record::Stop { .. } | Record::CaptureRelease { .. }
+            Record::InputEnd { .. }
+                | Record::Stop { .. }
+                | Record::CaptureRelease { .. }
+                | Record::Looper {
+                    command: LooperCommand::Stop,
+                    ..
+                }
         )
     }
 
@@ -31,6 +37,7 @@ impl Action {
             | Record::Freeze { tick, ordinal, .. }
             | Record::Capture { tick, ordinal, .. }
             | Record::CaptureRelease { tick, ordinal, .. }
+            | Record::Looper { tick, ordinal, .. }
             | Record::InputEnd { tick, ordinal, .. }
             | Record::Stop { tick, ordinal, .. } => (*tick, *ordinal),
         }
@@ -73,6 +80,14 @@ pub struct ActionBatch {
     actions: Vec<Action>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LooperCommand {
+    Record,
+    Play,
+    Stop,
+}
+
 /// Graph-checked action values ready for a host to assign runtime indices.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PreparedAction<'a> {
@@ -94,6 +109,10 @@ pub enum PreparedAction<'a> {
     Capture {
         processor: &'a Identifier,
         release: bool,
+    },
+    Looper {
+        processor: &'a Identifier,
+        command: LooperCommand,
     },
     InputEnd {
         input: &'a Identifier,
@@ -175,6 +194,12 @@ impl Topology {
                 processor,
                 release: true,
             },
+            Record::Looper {
+                processor, command, ..
+            } => PreparedAction::Looper {
+                processor,
+                command: *command,
+            },
             Record::InputEnd { input, .. } => PreparedAction::InputEnd { input },
             Record::Stop { .. } => PreparedAction::Stop,
             Record::Parameter {
@@ -190,7 +215,8 @@ impl Topology {
             | Record::Bypass { processor, .. }
             | Record::Freeze { processor, .. }
             | Record::Capture { processor, .. }
-            | Record::CaptureRelease { processor, .. } => self
+            | Record::CaptureRelease { processor, .. }
+            | Record::Looper { processor, .. } => self
                 .processors
                 .get(processor)
                 .ok_or_else(|| invalid(format!("unknown processor {}", processor.as_str())))?,
@@ -211,6 +237,8 @@ impl Topology {
             (Record::Capture { .. } | Record::CaptureRelease { .. }, _) => {
                 Err(invalid("capture actions require a captured buffer"))
             }
+            (Record::Looper { .. }, Definition::Looper { .. }) => Ok(()),
+            (Record::Looper { .. }, _) => Err(invalid("looper actions require a looper")),
             (_, Definition::Matrix { .. }) => Err(invalid(
                 "routing matrices have no parameter, bypass or freeze actions",
             )),
@@ -296,6 +324,13 @@ enum Record {
         tick: i64,
         ordinal: i64,
         processor: Identifier,
+    },
+    Looper {
+        #[serde(deserialize_with = "deserialize_frame")]
+        tick: i64,
+        ordinal: i64,
+        processor: Identifier,
+        command: LooperCommand,
     },
     InputEnd {
         #[serde(deserialize_with = "deserialize_frame")]

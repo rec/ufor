@@ -8,6 +8,27 @@ from pydantic import TypeAdapter, ValidationError
 from ufor import audio_effects
 
 
+def test_looper_contract_preserves_layout_and_classifies_stop() -> None:
+    recipe = json.loads(
+        (Path(__file__).parents[1] / 'conformance/looper.json').read_text()
+    )
+    graph = audio_effects.EffectGraph.model_validate(recipe['graph'])
+    assert graph.output_channels() == ['left', 'right']
+    assert graph.latencies(48000) == {'loop': 0}
+    actions = TypeAdapter(list[audio_effects.EffectAction]).validate_python(
+        recipe['actions']
+    )
+    for action in actions:
+        audio_effects.validate_action(graph, action)
+    assert [audio_effects.ActionBatch(actions=[a]).lifecycle for a in actions] == [
+        False,
+        False,
+        True,
+    ]
+    with pytest.raises(ValidationError):
+        audio_effects.Looper(name='invalid', maximum_recording_seconds=0)
+
+
 def test_captured_modes_and_actions_roundtrip_and_preserve_layout() -> None:
     recipe = json.loads(
         (Path(__file__).parents[1] / 'conformance/captured-buffer.json').read_text()

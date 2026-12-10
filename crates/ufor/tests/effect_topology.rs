@@ -1,9 +1,40 @@
 use serde_json::{Value, json};
 use ufor::codec::{self, Format};
-use ufor::effects::actions::PreparedAction;
+use ufor::effects::actions::{LooperCommand, PreparedAction};
 use ufor::effects::topology::Topology;
 use ufor::envelfo::PreparationLimits;
 use ufor::samples::processing::Binding;
+
+#[test]
+fn looper_topology_and_commands_match_shared_contract() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/looper.json")).unwrap();
+    let topology = Topology::decode(
+        projection(data["graph"].clone()),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(json!(topology.output_channels()), json!(["left", "right"]));
+    assert_eq!(
+        json!(topology.latencies(48000).unwrap()),
+        json!({"loop": 0})
+    );
+    let actions = data["actions"].as_array().unwrap().iter();
+    for (wire, expected) in actions.zip([
+        LooperCommand::Record,
+        LooperCommand::Play,
+        LooperCommand::Stop,
+    ]) {
+        let action = codec::parse_effect_action(&wire.to_string(), Format::Json).unwrap();
+        let PreparedAction::Looper { processor, command } =
+            topology.prepare_action(&action).unwrap()
+        else {
+            panic!("expected looper action");
+        };
+        assert_eq!((processor.as_str(), command), ("loop", expected));
+        assert_eq!(action.lifecycle(), command == LooperCommand::Stop);
+    }
+}
 
 #[test]
 fn follower_dependency_and_latency_match_shared_effect_cases() {

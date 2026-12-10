@@ -690,6 +690,19 @@ class CapturedBuffer(Model):
         return self
 
 
+class Looper(Model):
+    """Finite recording and replay addressed by host-scheduled frame actions."""
+
+    kind: Literal['looper'] = 'looper'
+    name: Identifier
+    maximum_recording_seconds: PositiveSeconds
+    maximum_pending_actions: int = Field(default=64, ge=1, strict=True)
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
 class Granulator(Model):
     kind: Literal['granulator'] = 'granulator'
     name: Identifier
@@ -730,6 +743,7 @@ class Granulator(Model):
 Processor = Annotated[
     Gain
     | CapturedBuffer
+    | Looper
     | Waveshaper
     | FrequencyShifter
     | Bitcrusher
@@ -1109,6 +1123,20 @@ class CaptureReleaseAction(Model):
     processor: Identifier
 
 
+class LooperCommand(StrEnum):
+    record = auto()
+    play = auto()
+    stop = auto()
+
+
+class LooperAction(Model):
+    kind: Literal['looper'] = 'looper'
+    tick: Frame
+    ordinal: int = Field(ge=0, strict=True)
+    processor: Identifier
+    command: LooperCommand
+
+
 class InputEndAction(Model):
     kind: Literal['input_end'] = 'input_end'
     tick: Frame
@@ -1128,6 +1156,7 @@ EffectAction = Annotated[
     | FreezeAction
     | CaptureAction
     | CaptureReleaseAction
+    | LooperAction
     | InputEndAction
     | StopAction,
     Field(discriminator='kind'),
@@ -1153,6 +1182,8 @@ class ActionBatch(Model):
     def lifecycle(self) -> bool:
         return any(
             isinstance(a, (InputEndAction, StopAction, CaptureReleaseAction))
+            or isinstance(a, LooperAction)
+            and a.command == LooperCommand.stop
             for a in self.actions
         )
 
@@ -1167,6 +1198,7 @@ def validate_action(graph: EffectGraph, action: EffectAction) -> None:
             FreezeAction,
             CaptureAction,
             CaptureReleaseAction,
+            LooperAction,
         ),
     ):
         if action.processor not in processors:
@@ -1175,6 +1207,10 @@ def validate_action(graph: EffectGraph, action: EffectAction) -> None:
         if isinstance(action, (CaptureAction, CaptureReleaseAction)):
             if not isinstance(processor, CapturedBuffer):
                 raise ValueError('capture actions require a captured buffer')
+            return
+        if isinstance(action, LooperAction):
+            if not isinstance(processor, Looper):
+                raise ValueError('looper actions require a looper')
             return
         if isinstance(processor, MultibandCompressor) and not isinstance(
             action, ParameterAction
