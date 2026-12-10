@@ -28,6 +28,22 @@ fn peaking_eq_has_unity_dc_and_authored_center_gain() {
             let center = magnitude(c.b0, c.b1, c.b2) / magnitude(1.0, c.a1, c.a2);
             assert!((center - 10_f64.powf(gain / 20.0)).abs() < 1e-12);
             assert!(band.biquad_coefficients(15000.0).is_err());
+            assert_eq!(
+                band.try_biquad_coefficients_at(rate, 7500.0, gain, 1.5),
+                Some(c),
+            );
+            assert!(
+                band.try_biquad_coefficients_at(15000.0, 7500.0, gain, 1.5)
+                    .is_none()
+            );
+            assert!(
+                band.try_biquad_coefficients_at(rate, 7500.0, f64::MAX, 1.5)
+                    .is_none()
+            );
+            assert!(
+                band.try_biquad_coefficients_at(rate, 7500.0, gain, 0.0)
+                    .is_none()
+            );
         }
     }
 }

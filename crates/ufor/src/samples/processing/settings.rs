@@ -86,6 +86,11 @@ pub struct EqualizerBand {
     response: EqualizerResponse,
 }
 
+enum BiquadError {
+    Invalid(&'static str),
+    ArithmeticRange,
+}
+
 impl<'de> Deserialize<'de> for EqualizerBand {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
@@ -165,63 +170,123 @@ impl EqualizerBand {
         gain_db: f64,
         width: f64,
     ) -> Result<BiquadCoefficients, Error> {
+        self.response
+            .calculate_biquad(
+                rate_hz,
+                frequency_hz,
+                gain_db,
+                width,
+                self.bandwidth_octaves.is_some(),
+            )
+            .map_err(|error| match error {
+                BiquadError::Invalid(message) => invalid(message),
+                BiquadError::ArithmeticRange => Error::ArithmeticRange,
+            })
+    }
+
+    /// Resolve automated coefficients in an audio callback without allocating.
+    pub fn try_biquad_coefficients_at(
+        &self,
+        rate_hz: f64,
+        frequency_hz: f64,
+        gain_db: f64,
+        width: f64,
+    ) -> Option<BiquadCoefficients> {
+        self.response.try_biquad_coefficients(
+            rate_hz,
+            frequency_hz,
+            gain_db,
+            width,
+            self.bandwidth_octaves.is_some(),
+        )
+    }
+}
+
+impl EqualizerResponse {
+    /// Resolve a prepared response without allocating. The width is Q unless
+    /// `width_is_octaves` selects bandwidth in octaves.
+    pub fn try_biquad_coefficients(
+        self,
+        rate_hz: f64,
+        frequency_hz: f64,
+        gain_db: f64,
+        width: f64,
+        width_is_octaves: bool,
+    ) -> Option<BiquadCoefficients> {
+        self.calculate_biquad(rate_hz, frequency_hz, gain_db, width, width_is_octaves)
+            .ok()
+    }
+
+    fn calculate_biquad(
+        self,
+        rate_hz: f64,
+        frequency_hz: f64,
+        gain_db: f64,
+        width: f64,
+        width_is_octaves: bool,
+    ) -> Result<BiquadCoefficients, BiquadError> {
         if !(rate_hz.is_finite() && 0.0 < frequency_hz && frequency_hz < rate_hz / 2.0) {
-            return Err(invalid("EQ frequency must lie strictly below Nyquist"));
+            return Err(BiquadError::Invalid(
+                "EQ frequency must lie strictly below Nyquist",
+            ));
         }
         if !width.is_finite() || width <= 0.0 {
-            return Err(invalid("EQ width must be finite and positive"));
+            return Err(BiquadError::Invalid("EQ width must be finite and positive"));
         }
         let gain = 10_f64.powf(gain_db / 40.0);
         if !gain.is_finite() || gain == 0.0 {
-            return Err(invalid(
+            return Err(BiquadError::Invalid(
                 "EQ gain cannot be represented by finite coefficients",
             ));
         }
         let omega = std::f64::consts::TAU * (frequency_hz / rate_hz);
         let sine = omega.sin();
-        let alpha = if self.bandwidth_octaves.is_some() {
+        let alpha = if width_is_octaves {
             let warp = if omega == 0.0 { 1.0 } else { omega / sine };
             sine * (std::f64::consts::LN_2 / 2.0 * width * warp).sinh()
         } else {
             (sine / 2.0) / width
         };
         if !alpha.is_finite() {
-            return Err(invalid(
+            return Err(BiquadError::Invalid(
                 "EQ width cannot be represented by finite coefficients",
             ));
         }
-        if self.response != EqualizerResponse::Peaking {
-            let direction = if self.response == EqualizerResponse::LowShelf {
-                1.0
-            } else {
-                -1.0
-            };
+        let coefficients = if self == Self::Peaking {
+            let a0 = 1.0 + alpha / gain;
+            let b1 = -2.0 * omega.cos() / a0;
+            BiquadCoefficients {
+                b0: (1.0 + alpha * gain) / a0,
+                b1,
+                b2: (1.0 - alpha * gain) / a0,
+                a1: b1,
+                a2: (1.0 - alpha / gain) / a0,
+            }
+        } else {
+            let direction = if self == Self::LowShelf { 1.0 } else { -1.0 };
             let cosine = direction * omega.cos();
             let (plus, minus) = (gain + 1.0, gain - 1.0);
             let beta = 2.0 * gain.sqrt() * alpha;
             let a0 = plus + minus * cosine + beta;
             if a0 == 0.0 || !a0.is_finite() {
-                return Err(invalid(
+                return Err(BiquadError::Invalid(
                     "EQ shelf cannot be represented by finite coefficients",
                 ));
             }
-            return Ok(BiquadCoefficients {
-                b0: quantity::finite(gain * (plus - minus * cosine + beta) / a0)?,
-                b1: quantity::finite(2.0 * direction * gain * (minus - plus * cosine) / a0)?,
-                b2: quantity::finite(gain * (plus - minus * cosine - beta) / a0)?,
-                a1: quantity::finite(-2.0 * direction * (minus + plus * cosine) / a0)?,
-                a2: quantity::finite((plus + minus * cosine - beta) / a0)?,
-            });
-        }
-        let a0 = 1.0 + alpha / gain;
-        let b1 = quantity::finite(-2.0 * omega.cos() / a0)?;
-        Ok(BiquadCoefficients {
-            b0: quantity::finite((1.0 + alpha * gain) / a0)?,
-            b1,
-            b2: quantity::finite((1.0 - alpha * gain) / a0)?,
-            a1: b1,
-            a2: quantity::finite((1.0 - alpha / gain) / a0)?,
-        })
+            BiquadCoefficients {
+                b0: gain * (plus - minus * cosine + beta) / a0,
+                b1: 2.0 * direction * gain * (minus - plus * cosine) / a0,
+                b2: gain * (plus - minus * cosine - beta) / a0,
+                a1: -2.0 * direction * (minus + plus * cosine) / a0,
+                a2: (plus + minus * cosine - beta) / a0,
+            }
+        };
+        let BiquadCoefficients { b0, b1, b2, a1, a2 } = coefficients;
+        [b0, b1, b2, a1, a2]
+            .into_iter()
+            .all(f64::is_finite)
+            .then_some(coefficients)
+            .ok_or(BiquadError::ArithmeticRange)
     }
 }
 

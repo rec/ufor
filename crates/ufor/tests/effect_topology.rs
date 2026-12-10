@@ -6,6 +6,34 @@ use ufor::envelfo::PreparationLimits;
 use ufor::samples::processing::Binding;
 
 #[test]
+fn equalizer_admits_the_authored_band_controls() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../../conformance/equalizer.json")).unwrap();
+    let topology = Topology::decode(
+        projection(data["graph"].clone()),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        json!(topology.latencies(48000).unwrap()),
+        json!({"tone": 0})
+    );
+    for (wire, expected) in data["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip([1000.0, 2.0])
+    {
+        let action = codec::parse_effect_action(&wire.to_string(), Format::Json).unwrap();
+        let PreparedAction::Parameter { value, .. } = topology.prepare_action(&action).unwrap()
+        else {
+            panic!("expected equalizer parameter");
+        };
+        assert_eq!(value, expected);
+    }
+}
+
+#[test]
 fn spectral_freeze_declares_transform_latency_and_accepts_freeze() {
     let data: Value =
         serde_json::from_str(include_str!("../../../conformance/spectral-freeze.json")).unwrap();

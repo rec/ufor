@@ -25,6 +25,7 @@ from .base import (
 )
 from .oscillator import Waveform
 from .samples.processing import (
+    EqualizerBand,
     FilterResponse,
     FollowerBinding,
     GeneratorBinding,
@@ -664,6 +665,44 @@ class Filter(Model):
         return self
 
 
+class Equalizer(Model):
+    """Ordered named peaking and shelving sections using the shared RBJ profile."""
+
+    kind: Literal['equalizer'] = 'equalizer'
+    name: Identifier
+    bands: list[EqualizerBand] = Field(min_length=1)
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+    tail_threshold: Positive = FILTER_TAIL_THRESHOLD
+    state_floor: Positive = DECAYING_STATE_FLOOR
+
+    @model_validator(mode='after')
+    def band_names(self) -> Self:
+        unique((b.name for b in self.bands), f'band names for processor {self.name}')
+        if self.state_floor >= self.tail_threshold:
+            raise ValueError('equalizer state_floor must be below tail_threshold')
+        return self
+
+    def band_parameter(self, name: str) -> tuple[modulation.Unit, float]:
+        band, _, field = name.rpartition('-')
+        definition = next((b for b in self.bands if b.name == band), None)
+        if definition is not None:
+            if field == 'frequency_hz':
+                return modulation.Unit.hz, definition.frequency_hz
+            if field == 'gain_db':
+                return modulation.Unit.db, definition.gain_db
+            if field == 'resonance' and definition.resonance is not None:
+                return modulation.Unit.ratio, definition.resonance
+            if (
+                field == 'bandwidth_octaves'
+                and definition.bandwidth_octaves is not None
+            ):
+                return modulation.Unit.ratio, definition.bandwidth_octaves
+        raise ValueError(f'unknown equalizer parameter {name}')
+
+
 class Multiply(Model):
     kind: Literal['multiply'] = 'multiply'
     name: Identifier
@@ -758,6 +797,7 @@ class Granulator(Model):
 Processor = Annotated[
     Gain
     | CapturedBuffer
+    | Equalizer
     | SpectralFreeze
     | Looper
     | Waveshaper
@@ -975,6 +1015,8 @@ class EffectGraph(ModulationSettings):
                     return modulation.Unit.hz, definition.cutoff_hz
                 if name == f'{definition.name}-q':
                     return modulation.Unit.ratio, definition.q
+        if isinstance(processor, Equalizer) and name != 'mix':
+            return processor.band_parameter(name)
         if isinstance(processor, MultibandCompressor):
             band, _, control = name.partition('-')
             value = getattr(getattr(processor, band, None), control, None)
@@ -1092,6 +1134,7 @@ class ParameterAction(Model):
             'duration_seconds': 'second',
             'rate_hz': 'hertz',
             'density_hz': 'hertz',
+            'frequency_hz': 'hertz',
             'mix': 'dimensionless',
             'position': 'dimensionless',
             'drive': 'dimensionless',
@@ -1099,6 +1142,8 @@ class ParameterAction(Model):
             'hold_frames': 'frame',
             'feedback': 'dimensionless',
             'playback_ratio': 'dimensionless',
+            'bandwidth_octaves': 'dimensionless',
+            'resonance': 'dimensionless',
         }.get(parameter.rsplit('-', 1)[-1])
         if unit is None:
             return value
@@ -2116,6 +2161,11 @@ def processor_latency(processor: Processor, sample_rate: int) -> int:
 
 
 def validate_parameter(processor: Processor, parameter: str, value: float) -> None:
+    if isinstance(processor, Equalizer) and parameter != 'mix':
+        unit, _ = processor.band_parameter(parameter)
+        if not isfinite(value) or unit != modulation.Unit.db and value <= 0:
+            raise ValueError('invalid equalizer parameter value')
+        return
     if isinstance(processor, CapturedBuffer) and parameter == 'position':
         if processor.mode != 'scrub' or not isfinite(value) or not 0 <= value <= 1:
             raise ValueError('position requires scrub mode and a value in [0, 1]')

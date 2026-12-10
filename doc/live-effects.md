@@ -515,6 +515,34 @@ modulator bands decay through their own filter and follower before becoming
 silent. Carrier bands retain their own filter tail. All state belongs to the
 ordinary graph processors and snapshot representation.
 
+## Peaking and shelving equalizer
+
+`Equalizer` runs an ordered chain of named bands using the same RBJ
+coefficients as voice equalizers. A band has a peaking, low-shelf or
+high-shelf response, frequency in Hz, gain in dB, and exactly one of
+resonance or bandwidth in octaves. Channel layout is preserved and the
+processor introduces no intrinsic latency. Mix and warm bypass use the
+ordinary effect controls.
+
+Each band accepts `<band>-frequency_hz`, `<band>-gain_db`, and the one
+authored width parameter. These targets support actions and shared
+modulation. Frequency and width must remain positive, and prepared
+frequencies must remain strictly below Nyquist. The state floor and tail
+threshold use the same policy as the resonant filter profile. See
+`conformance/equalizer.json` for the portable graph and commands.
+
+A graphic equalizer uses peaking bands with preset centers and widths and
+automates only their gains. A parametric equalizer can also automate frequency
+and width. Shelf bands use the same gain controls and retain their declared
+low- or high-shelf response.
+
+For tilt, use two shelf bands at the same pivot frequency with the same
+resonance, such as 1 kHz and Q of 0.707. Choose a tilt in dB and assign minus
+half to the low shelf and plus half to the high shelf. The pivot stays at
+unity in the steady-state response, while the asymptotic gains differ by the
+requested tilt. Send the two gain actions at the same frame and with equal
+ramp durations to keep their dB values complementary throughout a sweep.
+
 ## Zero-look-ahead gate and downward expander
 
 `Gate` and `Expander` have explicit `input` and `detector` audio ports.

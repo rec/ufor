@@ -11,6 +11,31 @@ from ufor.samples.processing import ModulationSettings
 DATA = json.loads((Path(__file__).parents[1] / 'conformance/effects.json').read_text())
 
 
+def test_equalizer_admits_the_authored_band_controls() -> None:
+    recipe = json.loads(
+        (Path(__file__).parents[1] / 'conformance/equalizer.json').read_text()
+    )
+    graph = audio_effects.EffectGraph.model_validate(recipe['graph'])
+    assert graph.output_channels() == ['left', 'right']
+    assert graph.latencies(48000)['tone'] == 0
+    actions = TypeAdapter(list[audio_effects.EffectAction]).validate_python(
+        recipe['actions']
+    )
+    for action in actions:
+        audio_effects.validate_action(graph, action)
+    with pytest.raises(ValueError, match='unknown equalizer parameter'):
+        audio_effects.validate_action(
+            graph,
+            audio_effects.ParameterAction(
+                tick=100,
+                ordinal=2,
+                processor='tone',
+                parameter='body-resonance',
+                value=1,
+            ),
+        )
+
+
 def test_vocoder_prepares_independent_carrier_and_modulator_bands() -> None:
     graph = audio_effects.vocoder_graph(
         'voice',

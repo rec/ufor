@@ -408,9 +408,11 @@ fn action_scalar(parameter: &str, text: &str) -> Result<f64, Error> {
         "attack_seconds" | "release_seconds" | "hold_seconds" | "predelay_seconds"
         | "decay_seconds" | "delay_seconds" | "base_delay_seconds" | "depth_seconds"
         | "duration_seconds" => "seconds",
-        "damping_hz" | "center_hz" | "shift_hz" | "cutoff_hz" | "rate_hz" | "density_hz" => "hz",
+        "damping_hz" | "center_hz" | "shift_hz" | "cutoff_hz" | "rate_hz" | "density_hz"
+        | "frequency_hz" => "hz",
         "depth_cents" => "cents",
-        "ratio" | "mix" | "position" | "drive" | "bits" | "feedback" | "playback_ratio" => "ratio",
+        "ratio" | "mix" | "position" | "drive" | "bits" | "feedback" | "playback_ratio"
+        | "bandwidth_octaves" | "resonance" => "ratio",
         "hold_frames" => {
             let text = text.trim();
             let text = text
