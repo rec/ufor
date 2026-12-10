@@ -110,6 +110,8 @@ pub enum Action<'a> {
         envelfo_key: u64,
         #[serde(skip_serializing_if = "Option::is_none")]
         noise_key: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        oscillator_phase_cycles: Option<f64>,
     },
     VoiceRetirement {
         voice_id: Identifier,
@@ -1257,6 +1259,9 @@ impl<'a> State<'a, '_> {
                     variation: slot.variation.resolve(&draw, identity)?,
                     envelfo_key: values.envelfo_key,
                     noise_key: values.noise_key,
+                    oscillator_phase_cycles: slot
+                        .random_phase
+                        .then(|| voice_start::oscillator_phase(self.seed, &voice_id)),
                 },
             );
             if let (true, Trigger::Start, Some(key)) = (

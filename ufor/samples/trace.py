@@ -47,7 +47,7 @@ from ..voice_release import (
     ReleaseRequest,
     plan_release,
 )
-from ..voice_start import PrepareVoiceStart, prepare_values
+from ..voice_start import PrepareVoiceStart, oscillator_phase, prepare_values
 from . import enums
 from .controls import ControlDeclaration
 from .instrument import (
@@ -66,7 +66,7 @@ from .selection import (
     choose,
     random_range_value,
 )
-from .source import GeneratedSource, NoiseSource
+from .source import BandLimitedSource, GeneratedSource, NoiseSource, SineSource
 from .variation import ResolvedVariation, Variation, resolve
 from .window import SourceWindow
 
@@ -99,6 +99,14 @@ class VoiceStart(LifecycleVoiceStart):
     noise_key: int | None = Field(
         default=None, strict=True, ge=0, lt=2**64, exclude_if=lambda v: v is None
     )
+    oscillator_phase_cycles: float | None = Field(
+        default=None,
+        strict=True,
+        ge=0,
+        lt=1,
+        allow_inf_nan=False,
+        exclude_if=lambda v: v is None,
+    )
     window: SourceWindow | None = Field(default=None, exclude_if=lambda v: v is None)
     channels: list[ChannelRoute]
     settings: SamplerSoundSettings
@@ -117,6 +125,13 @@ class VoiceStart(LifecycleVoiceStart):
         if isinstance(self.source, NoiseSource) != (self.noise_key is not None):
             raise ValueError(
                 'Noise starts require a stream key; other sources forbid it'
+            )
+        if self.oscillator_phase_cycles is not None and not (
+            isinstance(self.source, (BandLimitedSource, SineSource))
+            and self.source.phase_cycles == 0
+        ):
+            raise ValueError(
+                'Resolved random phase requires a zero-phase periodic source'
             )
         return self
 
@@ -558,6 +573,9 @@ def prepare(
                     else None,
                     source=source,
                     noise_key=noise_key,
+                    oscillator_phase_cycles=oscillator_phase(seed, voice_id)
+                    if not isinstance(slot, SampleSlot) and slot.random_phase
+                    else None,
                     window=window,
                     channels=slot.channels,
                     settings=resolved_slots[slot.name].settings,

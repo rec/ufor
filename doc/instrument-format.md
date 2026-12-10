@@ -242,6 +242,15 @@ pitch is required even when tracking is disabled. Silence supplies zero
 to the same per-voice processing and participates in voice admission,
 chokes, and note release.
 
+A zero-phase sine or band-limited slot can declare `random_phase = true`.
+Trace preparation selects one independent phase in `[0, 1)` from the performance
+seed and voice identity and records it as `oscillator_phase_cycles` at the
+voice start. Hash the ASCII domain `ufor-oscillator-phase-v1`, a zero byte,
+the 64-bit big-endian performance seed, and the UTF-8 voice ID with SHA-256.
+Take the high 53 digest bits and divide by `2^53`. Playback starts the oscillator
+at that phase, including when the start is delayed. Fixed-phase starts omit
+this trace field.
+
 Band-limited waveforms use a positive fundamental. The triangle starts at zero
 and rises toward its peak at phase 1/4. The square is positive in the first
 half-cycle and negative in the second. The centered saw rises through zero

@@ -1,6 +1,7 @@
 """Portable pitch and stream identities for a selected voice start."""
 
 from collections.abc import Callable
+from hashlib import sha256
 from math import isfinite
 
 from . import envelfo_random, noise
@@ -9,6 +10,17 @@ from .base import Identifier
 PrepareVoiceStart = Callable[
     [int, Identifier, float | None, float, bool], tuple[float | None, int, int | None]
 ]
+
+
+def oscillator_phase(seed: int, voice_id: Identifier) -> float:
+    """Resolve one uniform oscillator phase in [0, 1) for a voice."""
+    payload = (
+        b'ufor-oscillator-phase-v1\0'
+        + seed.to_bytes(8, 'big')
+        + voice_id.encode('utf-8')
+    )
+    bits = int.from_bytes(sha256(payload).digest()[:8], 'big')
+    return (bits >> 11) / 2**53
 
 
 def prepare_values(

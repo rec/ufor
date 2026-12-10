@@ -365,6 +365,7 @@ class SampleSlot(_Slot):
 
 class GeneratedSampleSlot(_Slot):
     source: GeneratedSource
+    random_phase: bool = Field(default=False, strict=True, exclude_if=lambda v: not v)
 
     @model_validator(mode='after')
     def generated_source(self) -> Self:
@@ -385,6 +386,11 @@ class GeneratedSampleSlot(_Slot):
         ):
             raise ValueError('Generated sources do not use file traversal or offsets')
         pitch = self.mapping.reference_pitch_hz
+        if self.random_phase and not (
+            isinstance(self.source, (BandLimitedSource, SineSource))
+            and self.source.phase_cycles == 0
+        ):
+            raise ValueError('Random phase requires a zero-phase periodic source')
         if isinstance(self.source, (BandLimitedSource, SineSource)) and (
             pitch is None or not isfinite(pitch)
         ):

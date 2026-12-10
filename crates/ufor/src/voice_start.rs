@@ -38,6 +38,12 @@ pub fn noise_stream_key(seed: u64, voice_id: &Identifier) -> u64 {
     stream_key(b"ufor-noise-v1\0", seed, voice_id.as_str())
 }
 
+/// Resolve one uniform oscillator phase in [0, 1) for a voice.
+pub fn oscillator_phase(seed: u64, voice_id: &Identifier) -> f64 {
+    let bits = stream_key(b"ufor-oscillator-phase-v1\0", seed, voice_id.as_str());
+    (bits >> 11) as f64 / (1_u64 << 53) as f64
+}
+
 fn stream_key(domain: &[u8], seed: u64, identity: &str) -> u64 {
     let mut digest = Sha256::new();
     digest.update(domain);

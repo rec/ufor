@@ -9423,6 +9423,11 @@
             }
           ],
           "title": "Source"
+        },
+        "random_phase": {
+          "default": false,
+          "title": "Random Phase",
+          "type": "boolean"
         }
       },
       "required": [

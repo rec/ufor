@@ -105,5 +105,23 @@ def test_additional_sources_round_trip_and_retain_pitch_in_trace() -> None:
             assert first.noise_key is None
 
 
+def test_random_oscillator_phase_is_resolved_once_per_seeded_voice() -> None:
+    case = _case()
+    raw = case['score']
+    raw['body']['slots'][0].update(
+        random_phase=True, source={'kind': 'sine', 'phase_cycles': 0.0}
+    )
+    score = SampleInstrumentScore.model_validate(raw)
+    assert parse_score(score_toml(score), 'toml') == score
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    trace = prepare(score.body, events, seed=0)
+    first = next(a for a in trace.actions if isinstance(a, VoiceStart))
+    assert first.oscillator_phase_cycles == case['random_phase_voice_zero_u53'] / 2**53
+    assert SampleTrace.model_validate_json(trace.model_dump_json()) == trace
+    retraced = prepare(score.body, events, seed=1)
+    other = next(a for a in retraced.actions if isinstance(a, VoiceStart))
+    assert other.oscillator_phase_cycles != first.oscillator_phase_cycles
+
+
 def _case() -> dict:
     return json.loads(Path('conformance/generated-sampler-sources.json').read_text())

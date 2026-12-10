@@ -159,6 +159,30 @@ fn additional_sources_round_trip_and_retain_pitch_in_trace() {
     }
 }
 
+#[test]
+fn random_oscillator_phase_is_resolved_once_per_seeded_voice() {
+    let case = case();
+    let mut raw = case["score"].clone();
+    raw["body"]["slots"][0]["random_phase"] = json!(true);
+    raw["body"]["slots"][0]["source"]["phase_cycles"] = json!(0.0);
+    let limits = PreparationLimits::default();
+    let Score::Instrument(score) = parse_score(&raw.to_string(), Format::Json, limits).unwrap()
+    else {
+        panic!("expected a sampler");
+    };
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let value = serde_json::to_value(trace::prepare(score.slots(), &events, 0).unwrap()).unwrap();
+    let first = value["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["kind"] == "voice_start")
+        .unwrap();
+    let expected =
+        case["random_phase_voice_zero_u53"].as_u64().unwrap() as f64 / (1_u64 << 53) as f64;
+    assert_eq!(first["oscillator_phase_cycles"], expected);
+}
+
 fn case() -> Value {
     serde_json::from_str(include_str!(
         "../../../conformance/generated-sampler-sources.json"

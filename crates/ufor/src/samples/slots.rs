@@ -66,6 +66,7 @@ pub struct PreparedSlots {
 #[derive(Debug)]
 pub(super) struct TraceSlot {
     pub(super) source: PreparedSource,
+    pub(super) random_phase: bool,
     pub(super) onset_grid: Option<OnsetGrid>,
     pub(super) source_window: Option<PreparedSourceWindow>,
     loop_point_controls: Option<CallbackLoopControls>,
@@ -376,6 +377,7 @@ impl PreparedSlots {
                 slot.predicate.name.clone(),
                 TraceSlot {
                     source,
+                    random_phase: slot.random_phase,
                     onset_grid: slot.onset_grid,
                     source_window,
                     loop_point_controls: slot.loop_point_controls,
@@ -602,6 +604,8 @@ struct GroupIdentity {
 struct SlotDeclaration {
     #[serde(flatten)]
     source: SlotSource,
+    #[serde(default)]
+    random_phase: bool,
     onset_grid: Option<OnsetGrid>,
     source_window: Option<SourceWindowControls>,
     loop_point_controls: Option<CallbackLoopControls>,
@@ -659,6 +663,20 @@ impl SlotDeclaration {
     > {
         let Some(slice_name) = self.source.file_slice()? else {
             let generated = self.source.generated.expect("validated generated slot");
+            if self.random_phase
+                && !matches!(
+                    generated,
+                    GeneratedSource::Sine { phase_cycles: 0.0 }
+                        | GeneratedSource::BandLimited {
+                            phase_cycles: 0.0,
+                            ..
+                        }
+                )
+            {
+                return Err(invalid(
+                    "Random phase requires a zero-phase periodic source",
+                ));
+            }
             if self.onset_grid.is_some() {
                 return Err(invalid("Onset grids require file-backed sampler slots"));
             }
@@ -697,6 +715,9 @@ impl SlotDeclaration {
                 None,
             ));
         };
+        if self.random_phase {
+            return Err(invalid("Random phase requires a generated sampler slot"));
+        }
         let slice = slices
             .get(slice_name)
             .ok_or_else(|| invalid(format!("Unknown slice: {}", slice_name.as_str())))?;

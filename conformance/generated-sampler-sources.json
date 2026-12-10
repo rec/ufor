@@ -74,6 +74,8 @@
     {"kind":"noise","distribution":"sum_of_four_uniforms","peak":0.8660254037844386}
   ],
   "invalid_slots": [
+    {"random_phase":true,"source":{"kind":"silence"}},
+    {"random_phase":true,"source":{"kind":"sine","phase_cycles":0.5}},
     {"source":{"kind":"noise","distribution":"gaussian","peak":1}},
     {"source":{"kind":"noise","distribution":"uniform"}},
     {"source":{"kind":"noise","distribution":"uniform","peak":0}},
@@ -101,5 +103,6 @@
     {"trigger":"release"},
     {"mapping":{"lowest_key":69,"highest_key":81,"pitch_tracking":false}},
     {"channels":[{"input":"left","output":"left","gain":1}]}
-  ]
+  ],
+  "random_phase_voice_zero_u53": 151342541895044
 }
