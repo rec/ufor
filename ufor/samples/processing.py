@@ -1219,25 +1219,34 @@ def _validate_route_depths(settings: SoundSettings) -> None:
             if isinstance(binding, GeneratorBinding)
             else None
         )
+        linear_amplitude = (
+            route.target.name == 'processing'
+            and route.target.parameter == 'amplitude'
+            and route.operation == modulation.Operation.multiply
+            and route.interpolation == modulation.Interpolation.linear
+        )
         if not (
-            isinstance(generator, (Envelope, LFO))
+            isinstance(generator, (Envelope, LFO, Patch))
             and generator.scope == control.Scope.voice
             and generator.clock == control.Clock.seconds
             and generator.position_driver == envelfo.PositionDriver.elapsed
-            and (isinstance(generator, Envelope) or generator.center == 0)
+            and (
+                isinstance(generator, Envelope)
+                or isinstance(generator, LFO)
+                and generator.center == 0
+                or isinstance(generator, Patch)
+                and linear_amplitude
+            )
         ):
             raise ValueError(
-                'Route depth requires a centered voice LFO or voice envelope '
-                'on a seconds clock'
+                'Route depth requires a centered voice LFO, a voice envelope, '
+                'or a linear amplitude voice patch on a seconds clock'
             )
         lower = [min(p.amount for p in r.points) for r in controls[target]]
         upper = [max(p.amount for p in r.points) for r in controls[target]]
         if any(r.operation == modulation.Operation.multiply for r in controls[target]):
             if (
-                route.target.name != 'processing'
-                or route.target.parameter != 'amplitude'
-                or route.operation != modulation.Operation.multiply
-                or route.interpolation != modulation.Interpolation.linear
+                not linear_amplitude
                 or any(
                     r.operation != modulation.Operation.multiply
                     for r in controls[target]

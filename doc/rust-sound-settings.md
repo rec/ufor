@@ -51,7 +51,7 @@ the scalar default. The supported address families are:
 | `filter-<name>` | `cutoff_hz`, `q` |
 | `envelope`, `envelfo-<name>` | `on-<index>-duration`, `release-<index>-duration`, and the corresponding `time_constant` fields |
 | `envelfo-<name>` | `rate` (Hz) and `depth` (ratio) for seconds-clock voice LFOs with elapsed position |
-| `route-<name>` | `depth` (signed ratio) for sampler voice pitch, amplitude, pan, stereo balance, filter cutoff or Q, or equalizer frequency, gain, or bandwidth from a centered LFO or voice envelope |
+| `route-<name>` | `depth` (signed ratio) for sampler voice pitch, amplitude, pan, stereo balance, filter cutoff or Q, or equalizer frequency, gain, or bandwidth from a centered LFO or voice envelope. A voice patch on an elapsed seconds clock can also drive a linear amplitude multiply route with controlled depth. |
 
 Envelope indices start at zero. Finite segment duration units follow the
 Envelope clock. Captured approaches expose a time constant in seconds.

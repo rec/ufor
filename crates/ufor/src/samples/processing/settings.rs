@@ -1022,23 +1022,25 @@ impl SoundSettings {
                 .ok_or_else(|| {
                     invalid("Route depth requires a voice pitch, amplitude, spatial, filter cutoff or Q, or equalizer frequency, gain, or bandwidth route")
                 })?;
+            let linear_amplitude = route.target().name().as_str() == "processing"
+                && route.target().parameter().as_str() == "amplitude"
+                && route.operation() == Operation::Multiply
+                && route.interpolation() == Interpolation::Linear;
             if !bound_generators.get(route.source()).is_some_and(|g| {
                 (matches!(g.body(), Body::Envelope(_))
-                    || matches!(g.body(), Body::Lfo(lfo) if lfo.center() == 0.0))
+                    || matches!(g.body(), Body::Lfo(lfo) if lfo.center() == 0.0)
+                    || matches!(g.body(), Body::Patch(_)) && linear_amplitude)
                     && g.settings().scope() == Scope::Voice
                     && g.settings().clock() == Clock::Seconds
                     && g.settings().position_driver() == PositionDriver::Elapsed
             }) {
                 return Err(invalid(
-                    "Route depth requires a centered voice LFO or voice envelope on a seconds clock",
+                    "Route depth requires a centered voice LFO, a voice envelope, or a linear amplitude voice patch on a seconds clock",
                 ));
             }
             let bounds = bounds.get(target).map_or(&[][..], Vec::as_slice);
             if bounds.iter().any(|(op, _)| *op == Operation::Multiply) {
-                if route.target().name().as_str() != "processing"
-                    || route.target().parameter().as_str() != "amplitude"
-                    || route.operation() != Operation::Multiply
-                    || route.interpolation() != Interpolation::Linear
+                if !linear_amplitude
                     || bounds
                         .iter()
                         .any(|(op, [low, _])| *op != Operation::Multiply || *low < 0.0)
