@@ -429,6 +429,9 @@ class SampleInstrument(Model):
     suppress_delayed_release_chokes: bool = Field(
         default=False, strict=True, exclude_if=lambda v: not v
     )
+    release_attacks_by_key: bool = Field(
+        default=False, strict=True, exclude_if=lambda v: not v
+    )
     physical_release_without_attack: bool = Field(
         default=False, strict=True, exclude_if=lambda v: not v
     )
@@ -449,6 +452,13 @@ class SampleInstrument(Model):
 
     @model_validator(mode='after')
     def instrument_references(self, info: ValidationInfo) -> Self:
+        if (
+            self.release_attacks_by_key
+            and not self.logical_release_checks_callback_attacks
+        ):
+            raise ValueError(
+                'key-based attack release requires callback attack eligibility'
+            )
         if (
             self.settings.sostenuto is not None
             and not self.logical_release_checks_callback_attacks

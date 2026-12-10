@@ -818,6 +818,53 @@ fn sostenuto_holds_only_prior_attacks_and_restores_transferred_releases() {
 }
 
 #[test]
+fn key_release_retires_each_attack_when_its_pedal_latch_clears() {
+    let mut case: Value =
+        serde_json::from_str(include_str!("../../../conformance/sostenuto.json")).unwrap();
+    case["instrument"]["release_attacks_by_key"] = json!(true);
+    case["events"][2]["key"] = json!(60);
+    case["events"].as_array_mut().unwrap().remove(3);
+    let slots = PreparedSlots::from_json(
+        &case["instrument"].to_string(),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let mut session = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    let prefix = json!(session.advance_callback(7, &events[..6], &[]).unwrap());
+    let actions = prefix.as_array().unwrap();
+    let retired: Vec<_> = actions
+        .iter()
+        .filter(|action| action["kind"] == "voice_retirement")
+        .map(|action| json!([action["tick"], action["voice_id"]]))
+        .collect();
+    assert_eq!(json!(retired), json!([[4, "voice-1"]]));
+    let physical: Vec<_> = actions
+        .iter()
+        .filter(|action| action["kind"] == "trigger_release")
+        .map(|action| action["trigger_id"].clone())
+        .collect();
+    assert_eq!(json!(physical), json!(["early"]));
+    let saved = session.checkpoint().to_json().unwrap();
+    let mut restored = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    restored
+        .restore(trace::TraceCheckpoint::from_json(&saved).unwrap())
+        .unwrap();
+    let allocations: Vec<trace::CallbackVoice> = serde_json::from_value(json!([
+        {"voice_id":"voice-0","attack":{"part":"main","key":60,"velocity":0.25}}
+    ]))
+    .unwrap();
+    let actions = json!(
+        restored
+            .advance_callback(8, &events[6..], &allocations)
+            .unwrap()
+    );
+    assert_eq!(actions[2]["kind"], "voice_retirement");
+    assert_eq!(actions[2]["voice_id"], "voice-0");
+    assert_eq!(actions[2]["tick"], 7);
+}
+
+#[test]
 fn sostenuto_starts_a_captured_release_even_while_the_key_is_held() {
     let case: Value =
         serde_json::from_str(include_str!("../../../conformance/sostenuto.json")).unwrap();

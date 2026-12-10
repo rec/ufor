@@ -169,6 +169,12 @@ and does so even when the key is still down. Sustain can hold these releases
 until its own pedal-up. Trace checkpoints preserve both captures and
 transferred releases.
 
+`release_attacks_by_key` sends a paired note-off to all attack voices on
+the same part and key. Each attack still observes its own sostenuto latch
+and the part's sustain state. The trace checkpoint retains key-released
+attacks while a pedal holds them. One-shots keep playing, and the original
+trigger pairing still controls physical and logical release-layer selection.
+
 `control` preserves an addressed control observation, including changes while
 silent and during release. Context lifetime, smoothing, and pitch composition
 are specified in [instrument control evolution](control-evolution.md).
