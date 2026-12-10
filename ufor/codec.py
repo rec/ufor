@@ -1,5 +1,6 @@
 """JSON and TOML interchange and schema for portable documents."""
 
+from collections.abc import Mapping
 from copy import deepcopy
 from json import dumps, loads
 from math import isfinite
@@ -7,6 +8,7 @@ from typing import Literal
 
 import tomlkit
 from pydantic import TypeAdapter
+from pydantic.json_schema import GenerateJsonSchema
 
 from .envelfo_contract import omits_default_record, record_limit
 from .number import MAX_INTEGER, MIN_INTEGER
@@ -74,7 +76,7 @@ def score_json(value: ScoreValue, *, max_records: int = 10000) -> str:
 
 
 def score_schema() -> dict[str, object]:
-    return TypeAdapter(ScoreValue).json_schema()
+    return TypeAdapter(ScoreValue).json_schema(schema_generator=_ScoreSchema)
 
 
 def parse_sound_settings(
@@ -108,6 +110,16 @@ def sound_settings_text(
         return dumps(data, ensure_ascii=False, allow_nan=False)
     _check_toml_values(data)
     return tomlkit.dumps(data)
+
+
+class _ScoreSchema(GenerateJsonSchema):
+    def fraction_schema(self, schema: Mapping[str, object]) -> dict[str, object]:
+        # Pydantic 2.14 added numeric branches to Fraction validation schemas.
+        return {
+            'type': 'string',
+            'format': 'fraction',
+            **{k: schema[k] for k in ('ge', 'gt', 'le', 'lt') if k in schema},
+        }
 
 
 def _parse_json_document(text: str) -> object:
