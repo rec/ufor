@@ -233,7 +233,7 @@ content hashes, actual decoding, and file availability.
 A generated slot declares `source = { kind = "sine", phase_cycles = 0.5 }`
 or `source = { kind = "silence" }` in place of `slice`. A band-limited slot
 declares `source = { kind = "band_limited", waveform = "triangle", phase_cycles = 0 }`.
-All generated sources expose a single input named `mono`. Pitched sources start
+Generated sources expose a single input named `mono` by default. Pitched sources start
 with the authored phase in cycles in `[0, 1)`. The sine emits
 `sin(2π × phase)`. The frequency of a pitched source is
 `mapping.reference_pitch_hz` times the same tracked or untracked ratio
@@ -269,6 +269,10 @@ Trace preparation derives a separate `noise_key` for each voice using the
 At elapsed voice frame `n`, the uniform source uses white sample `n`.
 The four-uniform source averages white samples `4n` through `4n + 3` with
 unsigned 64-bit index wrap. The renderer multiplies the result by `peak`.
+Setting `stereo = true` on a noise source exposes ordered `left` and `right`
+inputs. At voice frame `n`, the two channels use noise sample indices `2n`
+and `2n + 1` with unsigned 64-bit wrap. For a four-uniform source, each of
+those indices expands to its own four white draws by the same rule.
 
 Generated slots use note-on triggers and their authored envelopes. Slot
 delay and variation in delay, pitch, or gain remain available. File

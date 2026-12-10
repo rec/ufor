@@ -183,6 +183,28 @@ fn random_oscillator_phase_is_resolved_once_per_seeded_voice() {
     assert_eq!(first["oscillator_phase_cycles"], expected);
 }
 
+#[test]
+fn stereo_noise_routes_use_its_two_generated_inputs() {
+    let case = case();
+    let mut raw = case["score"].clone();
+    let slot = &mut raw["body"]["slots"][0];
+    slot["source"] = case["stereo_noise"]["source"].clone();
+    slot["channels"] = case["stereo_noise"]["channels"].clone();
+    slot["processing"] = json!({});
+    let limits = PreparationLimits::default();
+    let Score::Instrument(score) = parse_score(&raw.to_string(), Format::Json, limits).unwrap()
+    else {
+        panic!("expected a sampler");
+    };
+    let name = Identifier::new("sine".into()).unwrap();
+    assert_eq!(
+        score.prepare_slot_mixes().unwrap()[&name].routes,
+        [[0.5, 0.0], [0.0, 0.25]]
+    );
+    raw["body"]["slots"][0]["channels"][0]["input"] = json!("mono");
+    assert!(parse_score(&raw.to_string(), Format::Json, limits).is_err());
+}
+
 fn case() -> Value {
     serde_json::from_str(include_str!(
         "../../../conformance/generated-sampler-sources.json"

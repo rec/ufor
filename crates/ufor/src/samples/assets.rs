@@ -118,15 +118,23 @@ impl Inventory {
             }
             required.insert(slice.asset().as_str().to_owned(), extent);
         }
-        let mono = ["mono".to_owned()];
         for slot in slots {
-            let channels = if let Some(slice) = slot.source.file_slice()? {
+            let generated_channels;
+            let channels: &[String] = if let Some(slice) = slot.source.file_slice()? {
                 let asset = slices
                     .get(slice)
                     .ok_or_else(|| invalid(format!("Unknown slice: {}", slice.as_str())))?;
                 assets[asset].1
             } else {
-                &mono
+                generated_channels = slot
+                    .source
+                    .generated
+                    .expect("validated generated slot")
+                    .input_channels()
+                    .iter()
+                    .map(|name| (*name).to_owned())
+                    .collect::<Vec<_>>();
+                &generated_channels
             };
             let mut routes = BTreeSet::new();
             if slot.channels.is_empty() {
@@ -358,7 +366,6 @@ impl SampleInstrumentScore {
             .map(|asset| (asset.asset.name(), &asset.audio.channels))
             .collect();
         let outputs = &self.wire.outputs[0].stream.channels;
-        let mono = ["mono".to_owned()];
         self.slots
             .trace_slots
             .iter()
@@ -371,9 +378,17 @@ impl SampleInstrumentScore {
                     .as_deref()
                     .map_err(|error| invalid(error.clone()))?;
                 let pan = common.pan() + processing.pan();
+                let generated_channels;
                 let source_channels = match &slot.source {
                     PreparedSource::File { asset, .. } => inputs[asset].as_slice(),
-                    PreparedSource::Generated(_) => &mono,
+                    PreparedSource::Generated(source) => {
+                        generated_channels = source
+                            .input_channels()
+                            .iter()
+                            .map(|name| (*name).to_owned())
+                            .collect::<Vec<_>>();
+                        &generated_channels
+                    }
                 };
                 let balance = common.stereo_balance() + processing.stereo_balance();
                 let mut routes = sampler_matrix(

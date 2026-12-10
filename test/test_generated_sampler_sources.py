@@ -123,5 +123,22 @@ def test_random_oscillator_phase_is_resolved_once_per_seeded_voice() -> None:
     assert other.oscillator_phase_cycles != first.oscillator_phase_cycles
 
 
+def test_stereo_noise_routes_use_its_two_generated_inputs() -> None:
+    case = _case()
+    raw = case['score']
+    authored = raw['body']['slots'][0]
+    authored.update(case['stereo_noise'], processing={})
+    score = SampleInstrumentScore.model_validate(raw)
+    assert parse_score(score_toml(score), 'toml') == score
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    trace = prepare(score.body, events, seed=0)
+    first = next(a for a in trace.actions if isinstance(a, VoiceStart))
+    assert isinstance(first.source, NoiseSource) and first.source.stereo
+    assert [r.input for r in first.channels] == ['left', 'right']
+    authored['channels'][0]['input'] = 'mono'
+    with pytest.raises(ValidationError, match='routes must use inputs left, right'):
+        SampleInstrumentScore.model_validate(raw)
+
+
 def _case() -> dict:
     return json.loads(Path('conformance/generated-sampler-sources.json').read_text())

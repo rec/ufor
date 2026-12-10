@@ -1,4 +1,4 @@
-"""Portable mono signal sources for sampler slots."""
+"""Portable generated signal sources for sampler slots."""
 
 from typing import Annotated, Literal
 
@@ -30,9 +30,18 @@ class NoiseSource(Model):
     kind: Literal['noise'] = 'noise'
     distribution: Literal['uniform', 'sum_of_four_uniforms']
     peak: float = Field(strict=True, gt=0, le=1, allow_inf_nan=False)
+    stereo: bool = Field(default=False, strict=True, exclude_if=lambda v: not v)
 
 
 GeneratedSource = Annotated[
     SineSource | BandLimitedSource | SilenceSource | NoiseSource,
     Field(discriminator='kind'),
 ]
+
+
+def generated_input_channels(source: GeneratedSource) -> tuple[str, ...]:
+    return (
+        ('left', 'right')
+        if isinstance(source, NoiseSource) and source.stereo
+        else ('mono',)
+    )

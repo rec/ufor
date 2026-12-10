@@ -366,12 +366,18 @@ impl PreparedSlots {
                 || Ok(Vec::new()),
                 |routes| serde_json::from_str(routes.get()).map_err(|error| error.to_string()),
             );
-            if matches!(source, PreparedSource::Generated(_))
-                && channels
-                    .as_ref()
-                    .is_ok_and(|routes| routes.iter().any(|r| r.input != "mono"))
-            {
-                return Err(invalid("Generated source channels must use mono input"));
+            if let PreparedSource::Generated(generator) = source {
+                let inputs = generator.input_channels();
+                if channels.as_ref().is_ok_and(|routes| {
+                    routes
+                        .iter()
+                        .any(|route| !inputs.contains(&route.input.as_str()))
+                }) {
+                    return Err(invalid(format!(
+                        "Generated source routes must use inputs {}",
+                        inputs.join(", ")
+                    )));
+                }
             }
             trace_slots.insert(
                 slot.predicate.name.clone(),

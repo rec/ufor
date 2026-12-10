@@ -104,5 +104,9 @@
     {"mapping":{"lowest_key":69,"highest_key":81,"pitch_tracking":false}},
     {"channels":[{"input":"left","output":"left","gain":1}]}
   ],
-  "random_phase_voice_zero_u53": 151342541895044
+  "random_phase_voice_zero_u53": 151342541895044,
+  "stereo_noise": {
+    "source":{"kind":"noise","distribution":"uniform","peak":1.0,"stereo":true},
+    "channels":[{"input":"left","output":"left","gain":0.5},{"input":"right","output":"right","gain":0.25}]
+  }
 }

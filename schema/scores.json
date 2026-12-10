@@ -12961,6 +12961,11 @@
           "maximum": 1,
           "title": "Peak",
           "type": "number"
+        },
+        "stereo": {
+          "default": false,
+          "title": "Stereo",
+          "type": "boolean"
         }
       },
       "required": [

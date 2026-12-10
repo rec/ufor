@@ -62,7 +62,12 @@ from .selection import (
     VoicePolicy,
     VoicePool,
 )
-from .source import BandLimitedSource, GeneratedSource, SineSource
+from .source import (
+    BandLimitedSource,
+    GeneratedSource,
+    SineSource,
+    generated_input_channels,
+)
 from .variation import Variation
 from .window import SourceWindowControls
 
@@ -371,8 +376,11 @@ class GeneratedSampleSlot(_Slot):
     def generated_source(self) -> Self:
         if self.trigger != enums.TriggerKind.start:
             raise ValueError('Generated sources require a note-on slot')
-        if any(c.input != 'mono' for c in self.channels):
-            raise ValueError('Generated source channels must use mono input')
+        inputs = generated_input_channels(self.source)
+        if any(c.input not in inputs for c in self.channels):
+            raise ValueError(
+                f'Generated source routes must use inputs {", ".join(inputs)}'
+            )
         playback = self.playback
         if (
             playback.direction is not None
@@ -926,7 +934,7 @@ class SampleInstrumentScore(InterfaceScore):
             channels = (
                 assets[slices[slot.slice].asset].audio.channels
                 if isinstance(slot, SampleSlot)
-                else ['mono']
+                else list(generated_input_channels(slot.source))
             )
             if any(
                 c.input not in channels or c.output not in output.channels

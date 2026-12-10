@@ -1,4 +1,4 @@
-//! Authored mono signals and resolved sampler source identity.
+//! Authored generated signals and resolved sampler source identity.
 
 use crate::{error::Error, identifier::Identifier};
 use serde::{Deserialize, Deserializer, Serialize, de};
@@ -20,7 +20,7 @@ pub enum NoiseDistribution {
     SumOfFourUniforms,
 }
 
-/// A continuous, mono source whose voice lifetime follows note release.
+/// A continuous source whose voice lifetime follows note release.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum GeneratedSource {
@@ -39,7 +39,19 @@ pub enum GeneratedSource {
         distribution: NoiseDistribution,
         #[serde(deserialize_with = "noise_peak")]
         peak: f64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        stereo: bool,
     },
+}
+
+impl GeneratedSource {
+    /// Generated input labels in channel order.
+    pub fn input_channels(self) -> &'static [&'static str] {
+        match self {
+            Self::Noise { stereo: true, .. } => &["left", "right"],
+            _ => &["mono"],
+        }
+    }
 }
 
 /// Prepared file coordinates or a generated source, before any audio work.
