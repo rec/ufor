@@ -10,7 +10,7 @@ use super::playback::{Mapping, Playback, PlaybackMode, ResolvedSlotPlayback, Sli
 use super::processing::{Processing, SoundSettings};
 use super::routing::{ChannelRoute, PanLaw, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
-use super::source::{GeneratedSource, PreparedSource, SlotSource};
+use super::source::{PreparedSource, SlotSource};
 use super::variation::Variation;
 use super::window::{PreparedSourceWindow, SourceWindowControls};
 use crate::envelfo::{Body, EnvelopeSegment, PreparationLimits};
@@ -366,7 +366,7 @@ impl PreparedSlots {
                 || Ok(Vec::new()),
                 |routes| serde_json::from_str(routes.get()).map_err(|error| error.to_string()),
             );
-            if let PreparedSource::Generated(generator) = source {
+            if let PreparedSource::Generated(generator) = &source {
                 let inputs = generator.input_channels();
                 if channels.as_ref().is_ok_and(|routes| {
                     routes
@@ -668,17 +668,12 @@ impl SlotDeclaration {
         Error,
     > {
         let Some(slice_name) = self.source.file_slice()? else {
-            let generated = self.source.generated.expect("validated generated slot");
-            if self.random_phase
-                && !matches!(
-                    generated,
-                    GeneratedSource::Sine { phase_cycles: 0.0 }
-                        | GeneratedSource::BandLimited {
-                            phase_cycles: 0.0,
-                            ..
-                        }
-                )
-            {
+            let generated = self
+                .source
+                .generated
+                .as_ref()
+                .expect("validated generated slot");
+            if self.random_phase && generated.phase_cycles() != Some(0.0) {
                 return Err(invalid(
                     "Random phase requires a zero-phase periodic source",
                 ));
@@ -702,21 +697,19 @@ impl SlotDeclaration {
                     "Generated sources do not use file traversal or offsets",
                 ));
             }
-            if matches!(
-                generated,
-                GeneratedSource::Sine { .. } | GeneratedSource::BandLimited { .. }
-            ) && self
-                .predicate
-                .mapping
-                .reference_pitch_hz()
-                .is_none_or(|hz| !hz.is_finite())
+            if generated.phase_cycles().is_some()
+                && self
+                    .predicate
+                    .mapping
+                    .reference_pitch_hz()
+                    .is_none_or(|hz| !hz.is_finite())
             {
                 return Err(invalid(
                     "Pitched generated sources require finite reference_pitch_hz",
                 ));
             }
             return Ok((
-                PreparedSource::Generated(generated),
+                PreparedSource::Generated(generated.clone()),
                 self.playback.resolve_generated()?,
                 None,
             ));

@@ -9404,7 +9404,8 @@
               "band_limited": "#/$defs/BandLimitedSource",
               "noise": "#/$defs/NoiseSource",
               "silence": "#/$defs/SilenceSource",
-              "sine": "#/$defs/SineSource"
+              "sine": "#/$defs/SineSource",
+              "unison": "#/$defs/UnisonSource"
             },
             "propertyName": "kind"
           },
@@ -9414,6 +9415,9 @@
             },
             {
               "$ref": "#/$defs/BandLimitedSource"
+            },
+            {
+              "$ref": "#/$defs/UnisonSource"
             },
             {
               "$ref": "#/$defs/SilenceSource"
@@ -22395,6 +22399,80 @@
         "observed_opened_at"
       ],
       "title": "UnfinishedFile",
+      "type": "object"
+    },
+    "UnisonSource": {
+      "additionalProperties": false,
+      "description": "Periodic voices with a shared onset phase and explicit stereo gains.",
+      "properties": {
+        "kind": {
+          "const": "unison",
+          "default": "unison",
+          "title": "Kind",
+          "type": "string"
+        },
+        "waveform": {
+          "enum": [
+            "sine",
+            "triangle",
+            "square",
+            "saw"
+          ],
+          "title": "Waveform",
+          "type": "string"
+        },
+        "phase_cycles": {
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Phase Cycles",
+          "type": "number"
+        },
+        "voices": {
+          "items": {
+            "$ref": "#/$defs/UnisonVoice"
+          },
+          "maxItems": 9,
+          "minItems": 2,
+          "title": "Voices",
+          "type": "array"
+        }
+      },
+      "required": [
+        "waveform",
+        "phase_cycles",
+        "voices"
+      ],
+      "title": "UnisonSource",
+      "type": "object"
+    },
+    "UnisonVoice": {
+      "additionalProperties": false,
+      "properties": {
+        "detune_cents": {
+          "maximum": 12000,
+          "minimum": -12000,
+          "title": "Detune Cents",
+          "type": "number"
+        },
+        "left_gain": {
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Left Gain",
+          "type": "number"
+        },
+        "right_gain": {
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Right Gain",
+          "type": "number"
+        }
+      },
+      "required": [
+        "detune_cents",
+        "left_gain",
+        "right_gain"
+      ],
+      "title": "UnisonVoice",
       "type": "object"
     },
     "Unit": {

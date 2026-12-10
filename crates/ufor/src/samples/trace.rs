@@ -168,7 +168,7 @@ pub enum VoiceSource<'a> {
         window: Option<SourceWindow>,
     },
     Generated {
-        source: GeneratedSource,
+        source: &'a GeneratedSource,
     },
 }
 
@@ -1209,7 +1209,7 @@ impl<'a> State<'a, '_> {
                 pitch,
                 0.0,
                 matches!(
-                    slot.source,
+                    &slot.source,
                     PreparedSource::Generated(GeneratedSource::Noise { .. })
                 ),
             )?;
@@ -1238,7 +1238,7 @@ impl<'a> State<'a, '_> {
                     alignment_frames: *alignment_frames,
                     window,
                 },
-                PreparedSource::Generated(source) => VoiceSource::Generated { source: *source },
+                PreparedSource::Generated(source) => VoiceSource::Generated { source },
             };
             self.push_at(
                 at,

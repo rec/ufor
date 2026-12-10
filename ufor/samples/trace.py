@@ -66,7 +66,7 @@ from .selection import (
     choose,
     random_range_value,
 )
-from .source import BandLimitedSource, GeneratedSource, NoiseSource, SineSource
+from .source import GeneratedSource, NoiseSource, PitchedGeneratedSource
 from .variation import ResolvedVariation, Variation, resolve
 from .window import SourceWindow
 
@@ -127,7 +127,7 @@ class VoiceStart(LifecycleVoiceStart):
                 'Noise starts require a stream key; other sources forbid it'
             )
         if self.oscillator_phase_cycles is not None and not (
-            isinstance(self.source, (BandLimitedSource, SineSource))
+            isinstance(self.source, PitchedGeneratedSource)
             and self.source.phase_cycles == 0
         ):
             raise ValueError(

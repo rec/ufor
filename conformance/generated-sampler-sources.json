@@ -108,5 +108,13 @@
   "stereo_noise": {
     "source":{"kind":"noise","distribution":"uniform","peak":1.0,"stereo":true},
     "channels":[{"input":"left","output":"left","gain":0.5},{"input":"right","output":"right","gain":0.25}]
+  },
+  "unison": {
+    "source":{"kind":"unison","waveform":"sine","phase_cycles":0.0,"voices":[
+      {"detune_cents":0.0,"left_gain":0.0,"right_gain":1.0},
+      {"detune_cents":-100.0,"left_gain":0.5,"right_gain":0.5},
+      {"detune_cents":100.0,"left_gain":1.0,"right_gain":0.0}
+    ]},
+    "channels":[{"input":"left","output":"left","gain":1},{"input":"right","output":"right","gain":1}]
   }
 }

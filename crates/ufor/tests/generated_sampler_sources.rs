@@ -209,6 +209,38 @@ fn stereo_noise_routes_use_its_two_generated_inputs() {
     assert!(parse_score(&raw.to_string(), Format::Json, limits).is_err());
 }
 
+#[test]
+fn unison_preserves_voice_order_and_one_shared_seeded_phase() {
+    let case = case();
+    let mut raw = case["score"].clone();
+    let slot = &mut raw["body"]["slots"][0];
+    slot["source"] = case["unison"]["source"].clone();
+    slot["channels"] = case["unison"]["channels"].clone();
+    slot["processing"] = json!({});
+    slot["random_phase"] = json!(true);
+    let limits = PreparationLimits::default();
+    let Score::Instrument(score) = parse_score(&raw.to_string(), Format::Json, limits).unwrap()
+    else {
+        panic!("expected a sampler");
+    };
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let value = serde_json::to_value(trace::prepare(score.slots(), &events, 0).unwrap()).unwrap();
+    let first = value["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["kind"] == "voice_start")
+        .unwrap();
+    assert_eq!(first["source"], case["unison"]["source"]);
+    let phase = case["random_phase_voice_zero_u53"].as_u64().unwrap() as f64 / (1_u64 << 53) as f64;
+    assert_eq!(first["oscillator_phase_cycles"], phase);
+    raw["body"]["slots"][0]["source"]["voices"]
+        .as_array_mut()
+        .unwrap()
+        .truncate(1);
+    assert!(parse_score(&raw.to_string(), Format::Json, limits).is_err());
+}
+
 fn case() -> Value {
     serde_json::from_str(include_str!(
         "../../../conformance/generated-sampler-sources.json"

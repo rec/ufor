@@ -129,6 +129,7 @@ impl Inventory {
                 generated_channels = slot
                     .source
                     .generated
+                    .as_ref()
                     .expect("validated generated slot")
                     .input_channels()
                     .iter()
@@ -709,6 +710,7 @@ impl<Body> SampleScoreWire<Body> {
                 generated_channels = slot
                     .source
                     .generated
+                    .as_ref()
                     .expect("validated generated slot")
                     .input_channels()
                     .iter()

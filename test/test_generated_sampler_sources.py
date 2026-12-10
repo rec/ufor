@@ -14,7 +14,7 @@ from ufor.samples.instrument import (
     SampleInstrumentScore,
     SampleSlot,
 )
-from ufor.samples.source import GeneratedSource, NoiseSource
+from ufor.samples.source import GeneratedSource, NoiseSource, UnisonSource
 from ufor.samples.trace import SampleTrace, VoiceStart, prepare
 
 
@@ -137,6 +137,23 @@ def test_stereo_noise_routes_use_its_two_generated_inputs() -> None:
     assert [r.input for r in first.channels] == ['left', 'right']
     authored['channels'][0]['input'] = 'mono'
     with pytest.raises(ValidationError, match='routes must use inputs left, right'):
+        SampleInstrumentScore.model_validate(raw)
+
+
+def test_unison_preserves_voice_order_and_one_shared_seeded_phase() -> None:
+    case = _case()
+    raw = case['score']
+    slot = raw['body']['slots'][0]
+    slot.update(case['unison'], processing={}, random_phase=True)
+    score = SampleInstrumentScore.model_validate(raw)
+    assert parse_score(score_toml(score), 'toml') == score
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    rendered = prepare(score.body, events, seed=0)
+    first = next(a for a in rendered.actions if isinstance(a, VoiceStart))
+    assert first.source == UnisonSource.model_validate(case['unison']['source'])
+    assert first.oscillator_phase_cycles == case['random_phase_voice_zero_u53'] / 2**53
+    slot['source']['voices'] = slot['source']['voices'][:1]
+    with pytest.raises(ValidationError):
         SampleInstrumentScore.model_validate(raw)
 
 

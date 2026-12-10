@@ -63,9 +63,8 @@ from .selection import (
     VoicePool,
 )
 from .source import (
-    BandLimitedSource,
     GeneratedSource,
-    SineSource,
+    PitchedGeneratedSource,
     generated_input_channels,
 )
 from .variation import Variation
@@ -395,11 +394,11 @@ class GeneratedSampleSlot(_Slot):
             raise ValueError('Generated sources do not use file traversal or offsets')
         pitch = self.mapping.reference_pitch_hz
         if self.random_phase and not (
-            isinstance(self.source, (BandLimitedSource, SineSource))
+            isinstance(self.source, PitchedGeneratedSource)
             and self.source.phase_cycles == 0
         ):
             raise ValueError('Random phase requires a zero-phase periodic source')
-        if isinstance(self.source, (BandLimitedSource, SineSource)) and (
+        if isinstance(self.source, PitchedGeneratedSource) and (
             pitch is None or not isfinite(pitch)
         ):
             raise ValueError(

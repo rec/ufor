@@ -274,6 +274,16 @@ inputs. At voice frame `n`, the two channels use noise sample indices `2n`
 and `2n + 1` with unsigned 64-bit wrap. For a four-uniform source, each of
 those indices expands to its own four white draws by the same rule.
 
+A `unison` source exposes ordered `left` and `right` inputs. It declares
+one periodic waveform (`sine`, `triangle`, `square` or `saw`), a common
+`phase_cycles` and an ordered `voices` list of two through nine components.
+Each component has `detune_cents` in `[-12000, 12000]` and `left_gain` and
+`right_gain` in `[-1, 1]`. Each oscillator starts at the same resolved phase
+and runs at the slot's resolved frequency times `2^(detune_cents/1200)`.
+The renderer sums each oscillator into both channels with its respective
+gains before applying the slot's per-voice processing. Band limiting uses
+each component's own resolved frequency.
+
 Generated slots use note-on triggers and their authored envelopes. Slot
 delay and variation in delay, pitch, or gain remain available. File
 direction, playback mode, repeat and sample-end overrides, alignment,

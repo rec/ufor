@@ -21,7 +21,7 @@ pub enum NoiseDistribution {
 }
 
 /// A continuous source whose voice lifetime follows note release.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum GeneratedSource {
     Sine {
@@ -42,14 +42,51 @@ pub enum GeneratedSource {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         stereo: bool,
     },
+    Unison {
+        waveform: UnisonWaveform,
+        #[serde(deserialize_with = "phase")]
+        phase_cycles: f64,
+        #[serde(deserialize_with = "unison_voices")]
+        voices: Vec<UnisonVoice>,
+    },
+}
+
+/// A waveform shared by the periodic components of a unison source.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnisonWaveform {
+    Sine,
+    Triangle,
+    Square,
+    Saw,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnisonVoice {
+    #[serde(deserialize_with = "unison_detune")]
+    pub detune_cents: f64,
+    #[serde(deserialize_with = "unison_gain")]
+    pub left_gain: f64,
+    #[serde(deserialize_with = "unison_gain")]
+    pub right_gain: f64,
 }
 
 impl GeneratedSource {
     /// Generated input labels in channel order.
-    pub fn input_channels(self) -> &'static [&'static str] {
+    pub fn input_channels(&self) -> &'static [&'static str] {
         match self {
-            Self::Noise { stereo: true, .. } => &["left", "right"],
+            Self::Noise { stereo: true, .. } | Self::Unison { .. } => &["left", "right"],
             _ => &["mono"],
+        }
+    }
+
+    pub(crate) fn phase_cycles(&self) -> Option<f64> {
+        match self {
+            Self::Sine { phase_cycles }
+            | Self::BandLimited { phase_cycles, .. }
+            | Self::Unison { phase_cycles, .. } => Some(*phase_cycles),
+            Self::Silence {} | Self::Noise { .. } => None,
         }
     }
 }
@@ -76,7 +113,7 @@ pub(super) struct SlotSource {
 
 impl SlotSource {
     pub(super) fn file_slice(&self) -> Result<Option<&Identifier>, Error> {
-        match (&self.slice, self.generated) {
+        match (&self.slice, &self.generated) {
             (Some(slice), None) => Ok(Some(slice)),
             (None, Some(_)) => Ok(None),
             _ => Err(Error::Invalid(
@@ -107,5 +144,34 @@ fn noise_peak<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
         Ok(value)
     } else {
         Err(de::Error::custom("Generated noise peak must be in (0, 1]"))
+    }
+}
+
+fn unison_voices<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<UnisonVoice>, D::Error> {
+    let voices = Vec::deserialize(d)?;
+    if (2..=9).contains(&voices.len()) {
+        Ok(voices)
+    } else {
+        Err(de::Error::custom("Unison requires two through nine voices"))
+    }
+}
+
+fn unison_detune<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    let cents = f64::deserialize(d)?;
+    if (-12000.0..=12000.0).contains(&cents) {
+        Ok(cents)
+    } else {
+        Err(de::Error::custom(
+            "Unison detune must be in [-12000, 12000] cents",
+        ))
+    }
+}
+
+fn unison_gain<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    let gain = f64::deserialize(d)?;
+    if (-1.0..=1.0).contains(&gain) {
+        Ok(gain)
+    } else {
+        Err(de::Error::custom("Unison gain must be in [-1, 1]"))
     }
 }

@@ -33,8 +33,25 @@ class NoiseSource(Model):
     stereo: bool = Field(default=False, strict=True, exclude_if=lambda v: not v)
 
 
+class UnisonVoice(Model):
+    detune_cents: float = Field(strict=True, ge=-12000, le=12000, allow_inf_nan=False)
+    left_gain: float = Field(strict=True, ge=-1, le=1, allow_inf_nan=False)
+    right_gain: float = Field(strict=True, ge=-1, le=1, allow_inf_nan=False)
+
+
+class UnisonSource(Model):
+    """Periodic voices with a shared onset phase and explicit stereo gains."""
+
+    kind: Literal['unison'] = 'unison'
+    waveform: Literal['sine', 'triangle', 'square', 'saw']
+    phase_cycles: float = Field(strict=True, ge=0, lt=1, allow_inf_nan=False)
+    voices: list[UnisonVoice] = Field(min_length=2, max_length=9)
+
+
+PitchedGeneratedSource = SineSource | BandLimitedSource | UnisonSource
+
 GeneratedSource = Annotated[
-    SineSource | BandLimitedSource | SilenceSource | NoiseSource,
+    PitchedGeneratedSource | SilenceSource | NoiseSource,
     Field(discriminator='kind'),
 ]
 
@@ -42,6 +59,8 @@ GeneratedSource = Annotated[
 def generated_input_channels(source: GeneratedSource) -> tuple[str, ...]:
     return (
         ('left', 'right')
-        if isinstance(source, NoiseSource) and source.stereo
+        if isinstance(source, UnisonSource)
+        or isinstance(source, NoiseSource)
+        and source.stereo
         else ('mono',)
     )
