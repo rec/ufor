@@ -1,0 +1,15 @@
+{
+  "graph": {
+    "scope": "master",
+    "inputs": [{"name": "main", "channels": ["left", "right"], "source": {"kind": "main"}}],
+    "processors": [{"name": "loop", "kind": "looper", "maximum_recording_seconds": "250 ms"}],
+    "connections": [{"processor": "loop", "port": "input", "source": {"kind": "input", "input": "main"}}],
+    "output": {"kind": "processor", "processor": "loop"},
+    "maximum_block_frames": 1024
+  },
+  "actions": [
+    {"kind": "looper", "tick": 100, "ordinal": 0, "processor": "loop", "command": "record"},
+    {"kind": "looper", "tick": 5100, "ordinal": 1, "processor": "loop", "command": "play"},
+    {"kind": "looper", "tick": 10100, "ordinal": 2, "processor": "loop", "command": "stop"}
+  ]
+}

@@ -5360,6 +5360,7 @@
                 "granulator": "#/$defs/Granulator",
                 "highpass": "#/$defs/Highpass",
                 "limiter": "#/$defs/Limiter",
+                "looper": "#/$defs/Looper",
                 "matrix": "#/$defs/ChannelMatrix",
                 "matrix_delay": "#/$defs/MatrixDelay",
                 "mixer": "#/$defs/Mixer",
@@ -5382,6 +5383,9 @@
               },
               {
                 "$ref": "#/$defs/CapturedBuffer"
+              },
+              {
+                "$ref": "#/$defs/Looper"
               },
               {
                 "$ref": "#/$defs/Waveshaper"
@@ -11473,6 +11477,70 @@
       ],
       "title": "LoopMode",
       "type": "string"
+    },
+    "Looper": {
+      "additionalProperties": false,
+      "description": "Finite recording and replay addressed by host-scheduled frame actions.",
+      "properties": {
+        "kind": {
+          "const": "looper",
+          "default": "looper",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "maximum_recording_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Maximum Recording Seconds"
+        },
+        "maximum_pending_actions": {
+          "default": 64,
+          "minimum": 1,
+          "title": "Maximum Pending Actions",
+          "type": "integer"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name",
+        "maximum_recording_seconds"
+      ],
+      "title": "Looper",
+      "type": "object"
     },
     "MainStream": {
       "additionalProperties": false,
