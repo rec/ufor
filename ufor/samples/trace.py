@@ -318,6 +318,7 @@ def prepare(
         event: PerformanceEvent,
         *,
         control_value_changed: bool = False,
+        without_attack: bool = False,
     ) -> list[Slot]:
         nonlocal state
         active = (
@@ -354,6 +355,8 @@ def prepare(
             if eligible_slots is None
             else [slots_by_name[n] for n in eligible_slots(context)]
         )
+        if without_attack:
+            eligible = [s for s in eligible if s.logical_release_without_attack]
         selected = [s for s in eligible if resolved_slots[s.name].selection is None]
         for selection in selections.values():
             candidates = [
@@ -617,30 +620,34 @@ def prepare(
         velocity = trigger.release_velocity
         if velocity is None:
             velocity = trigger.velocity
-        if start_voices(trigger):
-            selected = (
-                [slots_by_name[n] for n in trigger.logical_release_templates]
-                if instrument.logical_release_at_note_off
-                else selected_slots(
-                    trigger.part,
-                    enums.TriggerKind.logical_release,
-                    trigger.key,
-                    velocity,
-                    event,
-                )
-            )
-            start_slots(
-                selected,
-                event,
+        has_attack = bool(start_voices(trigger))
+        if instrument.logical_release_at_note_off:
+            selected = [
+                slots_by_name[n]
+                for n in trigger.logical_release_templates
+                if has_attack or slots_by_name[n].logical_release_without_attack
+            ]
+        else:
+            selected = selected_slots(
                 trigger.part,
-                trigger.trigger_id,
+                enums.TriggerKind.logical_release,
                 trigger.key,
-                trigger.pitch_hz,
-                velocity=velocity,
+                velocity,
+                event,
+                without_attack=not has_attack,
             )
-            for voice in start_voices(trigger):
-                if playback_modes[voice.template] != enums.PlaybackMode.one_shot:
-                    retire(voice, event, RetirementCause.logical_release, 'release')
+        start_slots(
+            selected,
+            event,
+            trigger.part,
+            trigger.trigger_id,
+            trigger.key,
+            trigger.pitch_hz,
+            velocity=velocity,
+        )
+        for voice in start_voices(trigger):
+            if playback_modes[voice.template] != enums.PlaybackMode.one_shot:
+                retire(voice, event, RetirementCause.logical_release, 'release')
         update_trigger(trigger, logical_released=True)
 
     for event in events:
@@ -813,7 +820,7 @@ def prepare(
                     trigger, physically_released=True, release_velocity=release_velocity
                 )
                 has_attack = bool(start_voices(trigger))
-                if has_attack and instrument.logical_release_at_note_off:
+                if instrument.logical_release_at_note_off:
                     trigger = update_trigger(
                         trigger,
                         logical_release_templates=[
@@ -824,6 +831,7 @@ def prepare(
                                 trigger.key,
                                 velocity,
                                 event,
+                                without_attack=not has_attack,
                             )
                         ],
                     )

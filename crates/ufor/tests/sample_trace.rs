@@ -690,6 +690,23 @@ fn logical_release_uses_each_triggers_note_off_selection() {
 }
 
 #[test]
+fn logical_release_without_attack_is_per_slot() {
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/logical-release-without-attack.json"
+    ))
+    .unwrap();
+    let result = run(&case);
+    let starts: Vec<_> = result["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|action| action["kind"] == "voice_start")
+        .map(|action| json!([action["tick"], action["trigger_id"], action["template"]]))
+        .collect();
+    assert_eq!(json!(starts), case["starts"]);
+}
+
+#[test]
 fn key_pressure_is_local_to_part_and_key_and_captured_at_note_off() {
     let case: Value =
         serde_json::from_str(include_str!("../../../conformance/key-pressure.json")).unwrap();

@@ -950,8 +950,17 @@ def test_prepare_keeps_repeated_keys_until_their_first_releases() -> None:
     ]
 
 
-def test_prepare_preserves_logical_release_selection_for_each_trigger() -> None:
-    case = json.loads(Path('conformance/logical-release-history.json').read_text())
+@pytest.mark.parametrize(
+    ('fixture', 'tail'),
+    [
+        ('logical-release-history', 'tail'),
+        ('logical-release-without-attack', 'optional'),
+    ],
+)
+def test_prepare_preserves_logical_release_selection_for_each_trigger(
+    fixture: str, tail: str
+) -> None:
+    case = json.loads(Path(f'conformance/{fixture}.json').read_text())
     instrument = SampleInstrument.model_validate(case['instrument'])
     events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
     result = trace.prepare(instrument, events, seed=1)
@@ -960,7 +969,7 @@ def test_prepare_preserves_logical_release_selection_for_each_trigger() -> None:
         for a in result.actions
         if isinstance(a, trace.VoiceStart)
     ] == case['starts']
-    assert result.snapshots[0].triggers[0].logical_release_templates == ['tail']
+    assert result.snapshots[0].triggers[0].logical_release_templates == [tail]
     assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
 
 

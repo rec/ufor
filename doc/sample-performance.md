@@ -133,6 +133,13 @@ selections in `logical_release_templates`. The existing requirement for an
 active attack voice still applies at release. By default, logical release
 selection occurs when the release voices start.
 
+On a logical release slot, `logical_release_without_attack = true` allows
+selection and a later start when the note has no paired attack voice. It
+still requires the slot's note, velocity, and other selection conditions.
+With physical note-off selection, a delayed release retains the selected
+slot across sustain changes. The default continues to require a paired
+attack in the trace.
+
 `control` preserves an addressed control observation, including changes while
 silent and during release. Context lifetime, smoothing, and pitch composition
 are specified in [instrument control evolution](control-evolution.md).

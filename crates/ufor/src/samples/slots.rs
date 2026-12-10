@@ -66,6 +66,7 @@ pub(super) struct TraceSlot {
     // Standalone slot settings can be resolved without complete audio routes.
     pub(super) channels: Result<Vec<ChannelRoute>, String>,
     pub(super) trigger: Trigger,
+    pub(super) logical_release_without_attack: bool,
     pub(super) event_key: Option<i64>,
     pub(super) control_start: Option<(f64, f64)>,
     pub(super) voice_pool: Option<Identifier>,
@@ -220,6 +221,13 @@ impl PreparedSlots {
         let mut take_ids = BTreeMap::new();
         let mut trace_slots = BTreeMap::new();
         for (raw, slot) in instrument.slots.into_iter().zip(declarations) {
+            if slot.logical_release_without_attack
+                && slot.predicate.trigger != Trigger::LogicalRelease
+            {
+                return Err(invalid(
+                    "release without attack requires a logical release trigger",
+                ));
+            }
             slot.predicate
                 .validate_references(controls, articulations)?;
             if slot.predicate.trigger == Trigger::Control && !slot.crossfades.is_empty() {
@@ -326,6 +334,7 @@ impl PreparedSlots {
                     loop_point_controls: slot.loop_point_controls,
                     channels,
                     trigger: slot.predicate.trigger,
+                    logical_release_without_attack: slot.logical_release_without_attack,
                     event_key: slot.predicate.mapping.event_key(),
                     control_start: slot
                         .predicate
@@ -537,6 +546,8 @@ struct SlotDeclaration {
     playback: SlotPlayback,
     voice_pool: Option<Identifier>,
     choke_group: Option<Identifier>,
+    #[serde(default)]
+    logical_release_without_attack: bool,
     #[serde(default)]
     chokes: Vec<Choke>,
     #[serde(default)]

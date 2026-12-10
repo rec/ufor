@@ -9044,6 +9044,11 @@
           "$ref": "#/$defs/TriggerKind",
           "default": "start"
         },
+        "logical_release_without_attack": {
+          "default": false,
+          "title": "Logical Release Without Attack",
+          "type": "boolean"
+        },
         "articulations": {
           "items": {
             "type": "string"
@@ -17498,6 +17503,11 @@
         "trigger": {
           "$ref": "#/$defs/TriggerKind",
           "default": "start"
+        },
+        "logical_release_without_attack": {
+          "default": false,
+          "title": "Logical Release Without Attack",
+          "type": "boolean"
         },
         "articulations": {
           "items": {
