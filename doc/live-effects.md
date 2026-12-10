@@ -132,6 +132,20 @@ continuously without that crossfade. Parameter actions
 are checked against the prepared bounds; decoding or allocating a larger delay
 buffer during processing is not part of this contract.
 
+### Oversampled rectifier
+
+`Rectifier` blends the signed signal and its absolute value at twice the
+input sample rate. Each channel uses separate even and odd six-section
+all-pass cascades. Downsampling exchanges the cascades and averages
+their outputs. The two resampling stages contribute one pipeline frame
+each. The graph treats this phase response as part of the effect and
+does not compensate it on parallel paths.
+
+`amount` is the blend inside the resampler. Zero retains the signed
+signal through both filters, one gives full-wave rectification, and
+one half gives half-wave rectification. `mix` combines the processed
+output with the original input after downsampling.
+
 ### Oversampled waveshaper
 
 `Waveshaper` replaces `SoftClip` and its `soft_clip` discriminator, without an

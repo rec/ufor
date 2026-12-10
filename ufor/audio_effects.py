@@ -154,6 +154,18 @@ class Waveshaper(Model):
     )
 
 
+class Rectifier(Model):
+    """Signed-to-full-wave blend inside a fixed two-times all-pass resampler."""
+
+    kind: Literal['rectifier'] = 'rectifier'
+    name: Identifier
+    amount: UnitInterval = 0.0
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
 class TransientShaper(Model):
     """Linked fast/slow peak contrast with bounded attack and sustain gains."""
 
@@ -851,6 +863,7 @@ Processor = Annotated[
     | SpectralDelay
     | Looper
     | Waveshaper
+    | Rectifier
     | FrequencyShifter
     | Bitcrusher
     | OctaveDivider

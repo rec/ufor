@@ -5370,6 +5370,7 @@
                 "multiply": "#/$defs/Multiply",
                 "octave_divider": "#/$defs/OctaveDivider",
                 "phaser": "#/$defs/Phaser",
+                "rectifier": "#/$defs/Rectifier",
                 "resonant_delay": "#/$defs/ResonantDelay",
                 "reverb": "#/$defs/Reverb",
                 "spectral_blur": "#/$defs/SpectralBlur",
@@ -5405,6 +5406,9 @@
               },
               {
                 "$ref": "#/$defs/Waveshaper"
+              },
+              {
+                "$ref": "#/$defs/Rectifier"
               },
               {
                 "$ref": "#/$defs/FrequencyShifter"
@@ -16238,6 +16242,56 @@
         "body"
       ],
       "title": "RecordingScore",
+      "type": "object"
+    },
+    "Rectifier": {
+      "additionalProperties": false,
+      "description": "Signed-to-full-wave blend inside a fixed two-times all-pass resampler.",
+      "properties": {
+        "kind": {
+          "const": "rectifier",
+          "default": "rectifier",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "amount": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Amount",
+          "type": "number"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Rectifier",
       "type": "object"
     },
     "RegionsBank": {
