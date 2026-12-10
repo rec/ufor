@@ -68,6 +68,7 @@ impl Processor {
             | Definition::Waveshaper { name, .. }
             | Definition::Rectifier { name, .. }
             | Definition::Lofi { name, .. }
+            | Definition::AutoPan { name, .. }
             | Definition::OctaveDivider { name, .. }
             | Definition::Bitcrusher { name, .. }
             | Definition::Phaser { name, .. }
@@ -112,6 +113,7 @@ impl Processor {
             | Definition::Waveshaper { mix, .. }
             | Definition::Rectifier { mix, .. }
             | Definition::Lofi { mix, .. }
+            | Definition::AutoPan { mix, .. }
             | Definition::OctaveDivider { mix, .. }
             | Definition::Bitcrusher { mix, .. }
             | Definition::Phaser { mix, .. }
@@ -484,6 +486,23 @@ impl Domain {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum AutoPanWave {
+    #[default]
+    Triangle,
+    Parabolic,
+    #[serde(rename = "pulse_75")]
+    Pulse75,
+    Square,
+    #[serde(rename = "pulse_25")]
+    Pulse25,
+    #[serde(rename = "pulse_12_5")]
+    Pulse125,
+    Ramp,
+    Saw,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Definition {
@@ -810,6 +829,25 @@ enum Definition {
         bit_reduction: f64,
         #[serde(default)]
         decimation: f64,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
+    AutoPan {
+        name: Identifier,
+        #[serde(default)]
+        wave: AutoPanWave,
+        #[serde(default, deserialize_with = "hertz")]
+        frequency_hz: f64,
+        #[serde(default = "half")]
+        phase_offset: f64,
+        #[serde(default)]
+        depth: f64,
+        #[serde(default)]
+        dry: f64,
+        #[serde(default)]
+        wet: f64,
         #[serde(default = "one")]
         mix: f64,
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
@@ -1156,6 +1194,11 @@ impl Definition {
                 bypass_fade_frames,
                 ..
             }
+            | Definition::AutoPan {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
             | Definition::OctaveDivider {
                 mix,
                 bypass_fade_frames,
@@ -1445,6 +1488,20 @@ impl TryFrom<Definition> for Processor {
             } => {
                 Domain::Closed(0.0, 100.0).check(*bit_reduction)?;
                 Domain::Closed(0.0, 100.0).check(*decimation)?;
+                &[]
+            }
+            Definition::AutoPan {
+                frequency_hz,
+                phase_offset,
+                depth,
+                dry,
+                wet,
+                ..
+            } => {
+                Domain::Closed(0.0, f64::from(f32::MAX)).check(*frequency_hz)?;
+                for value in [phase_offset, depth, dry, wet] {
+                    Domain::Closed(0.0, 1.0).check(*value)?;
+                }
                 &[]
             }
             Definition::OctaveDivider {

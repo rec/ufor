@@ -1829,6 +1829,112 @@
       "title": "Aurora",
       "type": "object"
     },
+    "AutoPan": {
+      "additionalProperties": false,
+      "description": "Linear stereo balance from two phases of a free-running oscillator.",
+      "properties": {
+        "kind": {
+          "const": "auto_pan",
+          "default": "auto_pan",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "wave": {
+          "$ref": "#/$defs/AutoPanWave",
+          "default": "triangle"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.0,
+          "ge": 0,
+          "le": 3.4028234663852886e+38,
+          "title": "Frequency Hz"
+        },
+        "phase_offset": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Phase Offset",
+          "type": "number"
+        },
+        "depth": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Depth",
+          "type": "number"
+        },
+        "dry": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Dry",
+          "type": "number"
+        },
+        "wet": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Wet",
+          "type": "number"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "AutoPan",
+      "type": "object"
+    },
+    "AutoPanWave": {
+      "enum": [
+        "triangle",
+        "parabolic",
+        "pulse_75",
+        "square",
+        "pulse_25",
+        "pulse_12_5",
+        "ramp",
+        "saw"
+      ],
+      "title": "AutoPanWave",
+      "type": "string"
+    },
     "Automation": {
       "additionalProperties": false,
       "description": "One parameter's base value and explicitly combined timeline writers.",
@@ -5345,6 +5451,7 @@
           "items": {
             "discriminator": {
               "mapping": {
+                "auto_pan": "#/$defs/AutoPan",
                 "bitcrusher": "#/$defs/Bitcrusher",
                 "captured_buffer": "#/$defs/CapturedBuffer",
                 "compressor": "#/$defs/Compressor",
@@ -5413,6 +5520,9 @@
               },
               {
                 "$ref": "#/$defs/Lofi"
+              },
+              {
+                "$ref": "#/$defs/AutoPan"
               },
               {
                 "$ref": "#/$defs/FrequencyShifter"

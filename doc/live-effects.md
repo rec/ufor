@@ -161,6 +161,22 @@ values and then its current value through the two-times all-pass
 downsampler. Each downsampler contributes one pipeline frame. The
 processor retains the clock and filter state across blocks.
 
+### Auto-pan
+
+`AutoPan` takes a named left/right stereo pair. Its two waveform views
+start at phase zero and `phase_offset` cycles. The oscillator advances by
+`frequency_hz / sample_rate` per frame, wraps at one cycle, and advances
+through silence and bypass. Phase and phase advances use single precision.
+A zero frequency holds both views at their initial phases.
+
+The waveform choices are a signed triangle and parabola starting at
+zero, four unipolar pulses with duty cycles of 75%, 50%, 25% and 12.5%,
+and a signed rising ramp or falling saw. Each channel uses its own
+input, scaled by `dry + wet * (1 ± displacement)`. The displacement
+is half the difference between the left and right waveforms times
+`depth`. The left channel subtracts it and the right channel adds it.
+The stage adds no latency or tail. Snapshots preserve the clock.
+
 ### Oversampled waveshaper
 
 `Waveshaper` replaces `SoftClip` and its `soft_clip` discriminator, without an

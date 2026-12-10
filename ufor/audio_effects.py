@@ -198,6 +198,47 @@ class Lofi(Model):
         return advance
 
 
+class AutoPanWave(StrEnum):
+    triangle = auto()
+    parabolic = auto()
+    pulse_75 = auto()
+    square = auto()
+    pulse_25 = auto()
+    pulse_12_5 = auto()
+    ramp = auto()
+    saw = auto()
+
+
+class AutoPan(Model):
+    """Linear stereo balance from two phases of a free-running oscillator."""
+
+    kind: Literal['auto_pan'] = 'auto_pan'
+    name: Identifier
+    wave: AutoPanWave = AutoPanWave.triangle
+    frequency_hz: Annotated[
+        FiniteScalar,
+        units.unit_validator('hertz'),
+        Field(ge=0, le=3.4028234663852886e38),
+    ] = 0.0
+    phase_offset: UnitInterval = 0.5
+    depth: UnitInterval = 0.0
+    dry: UnitInterval = 0.0
+    wet: UnitInterval = 0.0
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+    def phase_increment(self, rate: float) -> float:
+        """Return the single-precision oscillator increment at the render rate."""
+        if not isfinite(rate) or rate < 1:
+            raise ValueError('auto-pan sample rate must be finite and at least one Hz')
+        advance = _binary32(_binary32(self.frequency_hz) * _binary32(1 / rate))
+        if advance >= 2**31:
+            raise ValueError('auto-pan clock increment is out of range')
+        return advance
+
+
 class TransientShaper(Model):
     """Linked fast/slow peak contrast with bounded attack and sustain gains."""
 
@@ -897,6 +938,7 @@ Processor = Annotated[
     | Waveshaper
     | Rectifier
     | Lofi
+    | AutoPan
     | FrequencyShifter
     | Bitcrusher
     | OctaveDivider
@@ -2222,6 +2264,8 @@ def processor_channels(
         if port_layouts['input'] != processor.input_channels:
             raise ValueError('matrix input channel layout must match its source')
         return processor.output_channels
+    if isinstance(processor, AutoPan) and port_layouts['input'] != ['left', 'right']:
+        raise ValueError('auto-pan requires named left/right stereo input')
     if isinstance(processor, Reverb):
         if len(port_layouts['input']) != 1 and port_layouts['input'] != [
             'left',
