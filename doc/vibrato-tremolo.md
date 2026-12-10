@@ -1,4 +1,4 @@
-# Prepared tremolo and vibrato profiles
+# Prepared tremolo, vibrato, auto-pan and rhythmic-gate profiles
 
 `tremolo_graph` and `vibrato_graph` author ordinary EffectGraph definitions. Both
 use one seconds-clock, voice-scoped shared enveLFO sine generator per instance,
@@ -30,6 +30,23 @@ excursion depends on both depth and rate. Extreme settings retain the existing
 moving-delay behavior. Depth zero retains the delay bias. This is musical delay,
 not intrinsic alignment latency, so graph latency remains zero. Input end drains
 the bounded history; ordinary warm bypass/mix retain their existing meanings.
+
+Auto-pan takes a mono input and prepares hard-left and hard-right channel
+matrices feeding an equal-power crossfader. A shared sine oscillator moves
+its position around 0.5 by half the authored depth. Rate defaults to 1 Hz,
+phase to zero cycles and depth to 1. The stereo channel gains are
+`cos(pi * position / 2)` and `sin(pi * position / 2)`, so their squared
+sum is one. Depth zero centers the signal and depth one reaches both ends.
+It preserves the mono source's level under the equal-power law, adds zero
+intrinsic latency and has no audio tail.
+
+Rhythmic gate takes a nonempty list of linear gains in `[0, 1]` and an exact
+positive step duration in beats. It blends from silence to the original
+signal with a linear crossfader. A looping beat-clock envelope holds each
+gain for one step and changes it at the next boundary. The first step starts
+at graph activation and the sequence repeats without a gap. Tempo belongs
+to the host, including tempo changes during the pattern. This sharp-edged
+profile does not smooth gain jumps.
 
 Generators start at graph frame zero, continue through bypass and tails, and
 use existing portable and opaque snapshot state. Stop ends immediately. Direct

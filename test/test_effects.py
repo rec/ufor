@@ -11,6 +11,31 @@ from ufor.samples.processing import ModulationSettings
 DATA = json.loads((Path(__file__).parents[1] / 'conformance/effects.json').read_text())
 
 
+def test_vocoder_prepares_independent_carrier_and_modulator_bands() -> None:
+    graph = audio_effects.vocoder_graph(
+        'voice',
+        audio_effects.AttachmentScope.master,
+        audio_effects.GraphInput(
+            name='main', channels=['left', 'right'], source=audio_effects.MainStream()
+        ),
+        audio_effects.GraphInput(
+            name='key', channels=['mono'], source=audio_effects.HostStream(stream='key')
+        ),
+        [450, 1800],
+        1024,
+        detector_full_scale=0.8,
+    )
+    saved = audio_effects.EffectGraph.model_validate_json(graph.model_dump_json())
+    assert saved == graph
+    assert graph.output_channels() == ['left', 'right']
+    assert graph.latencies(48000)['voice'] == 0
+    assert [r.target.name for r in graph.modulation.routes] == [
+        'voice-gain-0',
+        'voice-gain-1',
+    ]
+    assert all(r.points[-1].input == 0.8 for r in graph.modulation.routes)
+
+
 def test_resonant_delay_exposes_nominal_decay_and_preserves_fixed_tuning() -> None:
     data = json.loads(
         (Path(__file__).parents[1] / 'conformance/resonant-delay.json').read_text()
