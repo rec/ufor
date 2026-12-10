@@ -537,7 +537,7 @@ and unique route, choke and articulation entries. Enge passes this
 projection to its native trace matcher. The preparation budget counts the
 root, voices, routes, chokes and articulation references.
 
-`codec::parse_synth_voices` reads mapped oscillator, white-noise and FM voices
+`codec::parse_synth_voices` reads mapped oscillator, noise and FM voices
 with their flat SoundSettings fields. Oscillator and noise voices use the
 voice-scoped unipolar envelope in `SynthVoice::settings()`. FM uses its
 operator envelopes. `SynthVoice::resolve_target` resolves FM graph targets
@@ -548,6 +548,8 @@ sustain declaration and articulations to that budget. It validates binding
 domains against the controls, note-key coverage against the mappings, and
 articulation and choke references against the instrument. The prepared body
 exposes the initial sustain state and ordered voice matching used by enge.
+The [noise contract](noise-synthesis.md) defines white, pink and brown sources
+and the scalar functions in `ufor::noise`.
 
 `samples::selection::Sequence::advance` returns the next take and partition
 state for cycle, seeded random, and shuffle. It preserves the portable

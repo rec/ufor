@@ -124,7 +124,8 @@ one or more mapped voice templates. A `SynthVoice` template has an `Oscillator`,
 complete voice envelope and other shared sound settings, explicit mono-to-output
 channel routes, and the same trigger/choke/articulation eligibility vocabulary as
 sample slots. `FMVoice` instead carries a graph of operators, and `NoiseVoice`
-carries a white-noise source; see [FM](fm-synthesis.md) and [noise](noise-synthesis.md).
+carries a white, pink or brown noise source. See [FM](fm-synthesis.md) and
+[noise](noise-synthesis.md).
 `YamahaDX7Voice`, `YamahaTX81ZVoice` and `YamahaWT11Voice` retain dedicated Yamaha patch data and
 envelope semantics; see [Yamaha templates](sample-performance.md#yamaha-synth-voice-templates).
 The synth score has no assets, slices, sample loops, sample traversal,

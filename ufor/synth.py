@@ -83,7 +83,7 @@ class SynthVoice(VoiceTemplate):
 
 
 class NoiseVoice(VoiceTemplate):
-    noise: Literal['white']
+    noise: Literal['white', 'pink', 'brown']
     envelope: Envelope = Envelope(
         segments=[Segment(duration=0, to=1)],
         release=[Segment(duration=0, to=0)],
