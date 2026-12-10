@@ -10,6 +10,7 @@ use ufor::samples::{
     trace,
 };
 use ufor::score::Score;
+use ufor::voice_start::noise_stream_key;
 
 #[test]
 fn mixed_sources_resolve_real_assets_and_emit_source_specific_traces() {
@@ -122,11 +123,11 @@ fn invalid_generated_source_declarations_fail_score_validation() {
 }
 
 #[test]
-fn band_limited_sources_round_trip_and_retain_pitch_in_trace() {
+fn additional_sources_round_trip_and_retain_pitch_in_trace() {
     let case = case();
     let limits = PreparationLimits::default();
     let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
-    for source in case["band_limited_sources"].as_array().unwrap() {
+    for source in case["additional_sources"].as_array().unwrap() {
         let mut raw = case["score"].clone();
         raw["body"]["slots"][0]["source"] = source.clone();
         let document = parse_score(&raw.to_string(), Format::Json, limits).unwrap();
@@ -148,6 +149,12 @@ fn band_limited_sources_round_trip_and_retain_pitch_in_trace() {
                 .unwrap();
             assert_eq!(&first["source"], source);
             assert_eq!(first["pitch_hz"], 440.0);
+            if source["kind"] == "noise" {
+                let voice_id = Identifier::new(first["voice_id"].as_str().unwrap().into()).unwrap();
+                assert_eq!(first["noise_key"], noise_stream_key(0, &voice_id));
+            } else {
+                assert!(first.get("noise_key").is_none());
+            }
         }
     }
 }

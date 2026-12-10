@@ -249,6 +249,18 @@ and jumps downward at phase 1/2. These conventions define the phase of the
 underlying wave. The renderer limits its harmonics according to the output
 sample rate and the resolved pitch, including pitch modulation.
 
+A noise slot declares `source = { kind = "noise", distribution = "uniform", peak = 1 }`.
+`peak` is a normalized amplitude in `(0, 1]`. The `uniform` distribution emits
+samples uniformly from `-peak` to `peak`. `sum_of_four_uniforms` emits the mean
+of four independent draws from that same interval. Both have zero mean, with
+standard deviations of `peak / sqrt(3)` and `peak / sqrt(12)` respectively.
+Noise generates one sample per output frame independently of the resolved pitch.
+Trace preparation derives a separate `noise_key` for each voice using the
+[noise-v1 stream contract](noise-synthesis.md#noise-v1-stream-contract).
+At elapsed voice frame `n`, the uniform source uses white sample `n`.
+The four-uniform source averages white samples `4n` through `4n + 3` with
+unsigned 64-bit index wrap. The renderer multiplies the result by `peak`.
+
 Generated slots use note-on triggers and their authored envelopes. Slot
 delay and variation in delay, pitch, or gain remain available. File
 direction, playback mode, repeat and sample-end overrides, alignment,

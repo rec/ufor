@@ -66,12 +66,19 @@
     [4,"voice-3","logical_release","release"],
     [5,"voice-2","logical_release","release"]
   ],
-  "band_limited_sources": [
+  "additional_sources": [
     {"kind":"band_limited","waveform":"triangle","phase_cycles":0.0},
     {"kind":"band_limited","waveform":"square","phase_cycles":0.25},
-    {"kind":"band_limited","waveform":"saw","phase_cycles":0.75}
+    {"kind":"band_limited","waveform":"saw","phase_cycles":0.75},
+    {"kind":"noise","distribution":"uniform","peak":1.0},
+    {"kind":"noise","distribution":"sum_of_four_uniforms","peak":0.8660254037844386}
   ],
   "invalid_slots": [
+    {"source":{"kind":"noise","distribution":"gaussian","peak":1}},
+    {"source":{"kind":"noise","distribution":"uniform"}},
+    {"source":{"kind":"noise","distribution":"uniform","peak":0}},
+    {"source":{"kind":"noise","distribution":"uniform","peak":1.1}},
+    {"source":{"kind":"noise","distribution":"uniform","peak":"1"}},
     {"source":{"kind":"sine"}},
     {"source":{"kind":"sine","phase_cycles":1}},
     {"source":{"kind":"sine","phase_cycles":"0.5"}},

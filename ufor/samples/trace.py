@@ -66,7 +66,7 @@ from .selection import (
     choose,
     random_range_value,
 )
-from .source import GeneratedSource
+from .source import GeneratedSource, NoiseSource
 from .variation import ResolvedVariation, Variation, resolve
 from .window import SourceWindow
 
@@ -96,6 +96,9 @@ class VoiceStart(LifecycleVoiceStart):
         default=None, exclude_if=lambda v: v is None
     )
     source: GeneratedSource | None = Field(default=None, exclude_if=lambda v: v is None)
+    noise_key: int | None = Field(
+        default=None, strict=True, ge=0, lt=2**64, exclude_if=lambda v: v is None
+    )
     window: SourceWindow | None = Field(default=None, exclude_if=lambda v: v is None)
     channels: list[ChannelRoute]
     settings: SamplerSoundSettings
@@ -111,6 +114,10 @@ class VoiceStart(LifecycleVoiceStart):
             v is not None for v in (*coordinates, self.window)
         ):
             raise ValueError('Generated voice starts do not use file coordinates')
+        if isinstance(self.source, NoiseSource) != (self.noise_key is not None):
+            raise ValueError(
+                'Noise starts require a stream key; other sources forbid it'
+            )
         return self
 
 
@@ -513,8 +520,9 @@ def prepare(
                 voice_pitch = slot.control_trigger.pitch_hz
             voice_id = f'voice-{next_voice}'
             next_voice += 1
-            voice_pitch, envelfo_key, _ = prepare_start(
-                seed, voice_id, voice_pitch, 0.0, False
+            source = None if isinstance(slot, SampleSlot) else slot.source
+            voice_pitch, envelfo_key, noise_key = prepare_start(
+                seed, voice_id, voice_pitch, 0.0, isinstance(source, NoiseSource)
             )
             sample_slice = slices[slot.slice] if isinstance(slot, SampleSlot) else None
             resolved_variation = resolve_variation(
@@ -548,7 +556,8 @@ def prepare(
                     alignment_frames=slot.alignment_frames
                     if sample_slice is not None
                     else None,
-                    source=None if isinstance(slot, SampleSlot) else slot.source,
+                    source=source,
+                    noise_key=noise_key,
                     window=window,
                     channels=slot.channels,
                     settings=resolved_slots[slot.name].settings,

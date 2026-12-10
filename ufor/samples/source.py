@@ -24,6 +24,15 @@ class SilenceSource(Model):
     kind: Literal['silence'] = 'silence'
 
 
+class NoiseSource(Model):
+    """White noise with bounded samples and no pitch-dependent clock."""
+
+    kind: Literal['noise'] = 'noise'
+    distribution: Literal['uniform', 'sum_of_four_uniforms']
+    peak: float = Field(strict=True, gt=0, le=1, allow_inf_nan=False)
+
+
 GeneratedSource = Annotated[
-    SineSource | BandLimitedSource | SilenceSource, Field(discriminator='kind')
+    SineSource | BandLimitedSource | SilenceSource | NoiseSource,
+    Field(discriminator='kind'),
 ]

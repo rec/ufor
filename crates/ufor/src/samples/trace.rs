@@ -108,6 +108,8 @@ pub enum Action<'a> {
         settings: &'a BTreeMap<&'static str, Box<RawValue>>,
         variation: ResolvedVariation,
         envelfo_key: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        noise_key: Option<u64>,
     },
     VoiceRetirement {
         voice_id: Identifier,
@@ -1199,7 +1201,16 @@ impl<'a> State<'a, '_> {
                 .next_voice
                 .checked_add(1)
                 .ok_or(Error::ArithmeticRange)?;
-            let values = voice_start::prepare_values(self.seed, &voice_id, pitch, 0.0, false)?;
+            let values = voice_start::prepare_values(
+                self.seed,
+                &voice_id,
+                pitch,
+                0.0,
+                matches!(
+                    slot.source,
+                    PreparedSource::Generated(GeneratedSource::Noise { .. })
+                ),
+            )?;
             let draw = DrawEvent {
                 seed: self.seed,
                 part: onset.part.clone(),
@@ -1245,6 +1256,7 @@ impl<'a> State<'a, '_> {
                     settings: &self.slots.settings()[name].settings,
                     variation: slot.variation.resolve(&draw, identity)?,
                     envelfo_key: values.envelfo_key,
+                    noise_key: values.noise_key,
                 },
             );
             if let (true, Trigger::Start, Some(key)) = (

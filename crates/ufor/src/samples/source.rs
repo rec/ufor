@@ -12,6 +12,14 @@ pub enum BandLimitedWaveform {
     Saw,
 }
 
+/// Bounded, zero-mean white noise distributions.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoiseDistribution {
+    Uniform,
+    SumOfFourUniforms,
+}
+
 /// A continuous, mono source whose voice lifetime follows note release.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
@@ -27,6 +35,11 @@ pub enum GeneratedSource {
         phase_cycles: f64,
     },
     Silence {},
+    Noise {
+        distribution: NoiseDistribution,
+        #[serde(deserialize_with = "noise_peak")]
+        peak: f64,
+    },
 }
 
 /// Prepared file coordinates or a generated source, before any audio work.
@@ -73,5 +86,14 @@ fn phase<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
         Err(de::Error::custom(
             "Generated phase_cycles must be in [0, 1)",
         ))
+    }
+}
+
+fn noise_peak<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    let value = f64::deserialize(d)?;
+    if value > 0.0 && value <= 1.0 {
+        Ok(value)
+    } else {
+        Err(de::Error::custom("Generated noise peak must be in (0, 1]"))
     }
 }

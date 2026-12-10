@@ -8,12 +8,13 @@ from pydantic import TypeAdapter, ValidationError
 from ufor.codec import parse_score, score_json, score_toml
 from ufor.events import PerformanceEvent
 from ufor.instrument_trace import VoiceRetirement
+from ufor.noise import stream_key
 from ufor.samples.instrument import (
     GeneratedSampleSlot,
     SampleInstrumentScore,
     SampleSlot,
 )
-from ufor.samples.source import BandLimitedSource
+from ufor.samples.source import GeneratedSource, NoiseSource
 from ufor.samples.trace import SampleTrace, VoiceStart, prepare
 
 
@@ -77,16 +78,16 @@ def test_generated_sampler_rejects_invalid_source_declarations() -> None:
             parse_score(json.dumps(raw), 'json')
 
 
-def test_band_limited_sources_round_trip_and_retain_pitch_in_trace() -> None:
+def test_additional_sources_round_trip_and_retain_pitch_in_trace() -> None:
     case = _case()
-    for source in case['band_limited_sources']:
+    for source in case['additional_sources']:
         raw = deepcopy(case['score'])
         raw['body']['slots'][0]['source'] = source
         score = parse_score(json.dumps(raw), 'json')
         assert isinstance(score, SampleInstrumentScore)
         slot = score.body.slots[0]
         assert isinstance(slot, GeneratedSampleSlot)
-        assert slot.source == BandLimitedSource.model_validate(source)
+        assert slot.source == TypeAdapter(GeneratedSource).validate_python(source)
         assert parse_score(score_toml(score), 'toml') == score
         assert parse_score(score_json(score), 'json') == score
         events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
@@ -94,6 +95,14 @@ def test_band_limited_sources_round_trip_and_retain_pitch_in_trace() -> None:
         first = next(a for a in trace.actions if isinstance(a, VoiceStart))
         assert first.source == slot.source
         assert first.pitch_hz == 440
+        if isinstance(slot.source, NoiseSource):
+            assert first.noise_key == stream_key(0, first.voice_id)
+            assert SampleTrace.model_validate_json(trace.model_dump_json()) == trace
+            other = prepare(score.body, events, seed=1)
+            start = next(a for a in other.actions if isinstance(a, VoiceStart))
+            assert start.noise_key != first.noise_key
+        else:
+            assert first.noise_key is None
 
 
 def _case() -> dict:

@@ -9402,6 +9402,7 @@
           "discriminator": {
             "mapping": {
               "band_limited": "#/$defs/BandLimitedSource",
+              "noise": "#/$defs/NoiseSource",
               "silence": "#/$defs/SilenceSource",
               "sine": "#/$defs/SineSource"
             },
@@ -9416,6 +9417,9 @@
             },
             {
               "$ref": "#/$defs/SilenceSource"
+            },
+            {
+              "$ref": "#/$defs/NoiseSource"
             }
           ],
           "title": "Source"
@@ -12927,6 +12931,38 @@
         "source_name"
       ],
       "title": "MusicianAssignmentObservation",
+      "type": "object"
+    },
+    "NoiseSource": {
+      "additionalProperties": false,
+      "description": "White noise with bounded samples and no pitch-dependent clock.",
+      "properties": {
+        "kind": {
+          "const": "noise",
+          "default": "noise",
+          "title": "Kind",
+          "type": "string"
+        },
+        "distribution": {
+          "enum": [
+            "uniform",
+            "sum_of_four_uniforms"
+          ],
+          "title": "Distribution",
+          "type": "string"
+        },
+        "peak": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Peak",
+          "type": "number"
+        }
+      },
+      "required": [
+        "distribution",
+        "peak"
+      ],
+      "title": "NoiseSource",
       "type": "object"
     },
     "NoiseVoice": {
