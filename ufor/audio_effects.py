@@ -691,6 +691,27 @@ class Reverb(Model):
         return self
 
 
+class PlateReverb(Model):
+    """Stereo Dattorro tank with decorrelated input diffusion and modulated delays."""
+
+    kind: Literal['plate_reverb'] = 'plate_reverb'
+    name: Identifier
+    predelay_seconds: Seconds = Field(default=0.0, le=10)
+    input_gain: UnitInterval = 1.0
+    dry_gain: UnitInterval = 1.0
+    wet_gain: UnitInterval = 0.0
+    tone_hz: Frequency = Field(default=14080.0, ge=1, le=20000)
+    damping_hz: Frequency = Field(default=14080.0, ge=10, le=20000)
+    tail_density: UnitInterval = Field(default=0.8, lt=1)
+    decay: UnitInterval = Field(default=0.45, lt=1)
+    modulation_hz: Frequency = Field(default=0.275, ge=0.01, le=4)
+    modulation_seconds: Seconds = Field(default=0.0015, le=0.01)
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
 class DelayTap(Model):
     """Named authoring settings expanded by multitap_graph into ordinary nodes."""
 
@@ -1105,6 +1126,7 @@ Processor = Annotated[
     | Gate
     | Expander
     | Reverb
+    | PlateReverb
     | TapDelay
     | MatrixDelay
     | ResonantDelay
@@ -2432,6 +2454,11 @@ def processor_channels(
         raise ValueError('sympathetic strings require named left/right stereo input')
     if isinstance(processor, AutoPan) and port_layouts['input'] != ['left', 'right']:
         raise ValueError('auto-pan requires named left/right stereo input')
+    if isinstance(processor, PlateReverb) and port_layouts['input'] != [
+        'left',
+        'right',
+    ]:
+        raise ValueError('plate reverb requires named left/right stereo input')
     if isinstance(processor, Reverb):
         if len(port_layouts['input']) != 1 and port_layouts['input'] != [
             'left',

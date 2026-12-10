@@ -670,6 +670,15 @@ fn processor_layout(
             }
             input
         }
+        Definition::PlateReverb { .. } => {
+            let input = ports["input"];
+            if !input.iter().map(Identifier::as_str).eq(["left", "right"]) {
+                return Err(invalid(
+                    "plate reverb requires named left/right stereo input",
+                ));
+            }
+            input
+        }
         Definition::MatrixDelay {
             feedback_matrix, ..
         } => {

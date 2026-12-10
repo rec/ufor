@@ -386,6 +386,24 @@ draining internally; it cannot generate an output tail through the compressor.
 Snapshots and errors use the constituent processors' existing contracts.
 `conformance/de-esser.json` contains the default composition.
 
+### Modulated plate reverb
+
+`PlateReverb` takes and returns named `left` and `right` channels. It
+uses the Dattorro tank with four decorrelating input diffusers per
+channel, two cross-fed tank paths, and seven signed taps per output.
+The first tank all-pass in each path uses a shared oscillator with
+quadrature phases and dual delay taps. The damping filter sits in the
+feedback path. Normalize density and decay to fractions below one.
+
+The input, dry, and wet gains are independent. Dry starts at the same
+frame as the input and rises from zero using the same per-sample
+0.999 smoothing coefficient as the input and wet gains. The defaults
+target unity dry gain and zero wet gain. The smoothed predelay uses an
+integer tap capped at 65,536 frames. The configured predelay may be up to
+10 seconds. Tone and damping are frequencies in hertz. The modulation
+rate is 0.01 through 4 Hz and its depth is at most 10 ms. These are
+preparation settings. The common `mix` and bypass remain live controls.
+
 ### Eight-line algorithmic reverb
 
 `Reverb` is a fixed eight-line feedback delay network. Its input is either one

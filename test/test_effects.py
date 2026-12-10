@@ -870,6 +870,38 @@ def test_reverb_declares_stereo_output_and_a_bounded_predelay() -> None:
     )
 
 
+def test_plate_reverb_keeps_named_stereo_and_validates_tank_settings() -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/reverb.json').read_text()
+    )
+    raw = data['graph']
+    raw['inputs'][0]['channels'] = ['left', 'right']
+    raw['processors'] = [
+        {
+            'kind': 'plate_reverb',
+            'name': 'room',
+            'predelay_seconds': '100 ms',
+            'modulation_seconds': '1.5 ms',
+        }
+    ]
+    graph = audio_effects.EffectGraph.model_validate(raw)
+    assert graph.output_channels() == ['left', 'right']
+    assert graph.latencies(48000) == {'room': 0}
+    assert graph.processors == [
+        audio_effects.PlateReverb(name='room', predelay_seconds=0.1)
+    ]
+    assert (
+        audio_effects.EffectGraph.model_validate_json(graph.model_dump_json()) == graph
+    )
+    for field in ('decay', 'tail_density'):
+        invalid = dict(raw['processors'][0], **{field: 1})
+        with pytest.raises(ValidationError):
+            audio_effects.PlateReverb.model_validate(invalid)
+    raw['inputs'][0]['channels'] = ['mono']
+    with pytest.raises(ValidationError, match='named left/right'):
+        audio_effects.EffectGraph.model_validate(raw)
+
+
 def test_tap_retiming_prepares_an_explicit_positive_frame_duration() -> None:
     definition = audio_effects.TapDelay.model_validate(
         {

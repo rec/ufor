@@ -63,6 +63,7 @@ impl Processor {
             | Definition::DynamicEq { name, .. }
             | Definition::MultibandCompressor { name, .. }
             | Definition::Reverb { name, .. }
+            | Definition::PlateReverb { name, .. }
             | Definition::TapDelay { name, .. }
             | Definition::MatrixDelay { name, .. }
             | Definition::ResonantDelay { name, .. }
@@ -116,6 +117,7 @@ impl Processor {
             | Definition::TransientShaper { mix, .. }
             | Definition::DynamicEq { mix, .. }
             | Definition::Reverb { mix, .. }
+            | Definition::PlateReverb { mix, .. }
             | Definition::TapDelay { mix, .. }
             | Definition::MatrixDelay { mix, .. }
             | Definition::ResonantDelay { mix, .. }
@@ -719,6 +721,33 @@ enum Definition {
         #[serde(default = "floor")]
         state_floor: f64,
     },
+    PlateReverb {
+        name: Identifier,
+        #[serde(default, deserialize_with = "seconds")]
+        predelay_seconds: f64,
+        #[serde(default = "one")]
+        input_gain: f64,
+        #[serde(default = "one")]
+        dry_gain: f64,
+        #[serde(default)]
+        wet_gain: f64,
+        #[serde(default = "plate_cutoff", deserialize_with = "hertz")]
+        tone_hz: f64,
+        #[serde(default = "plate_cutoff", deserialize_with = "hertz")]
+        damping_hz: f64,
+        #[serde(default = "plate_density")]
+        tail_density: f64,
+        #[serde(default = "plate_decay")]
+        decay: f64,
+        #[serde(default = "plate_modulation_rate", deserialize_with = "hertz")]
+        modulation_hz: f64,
+        #[serde(default = "plate_modulation_depth", deserialize_with = "seconds")]
+        modulation_seconds: f64,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     Reverb {
         name: Identifier,
         #[serde(default, deserialize_with = "seconds")]
@@ -1283,6 +1312,11 @@ impl Definition {
                 bypass_fade_frames,
                 ..
             }
+            | Definition::PlateReverb {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
             | Definition::Reverb {
                 mix,
                 bypass_fade_frames,
@@ -1600,6 +1634,31 @@ impl TryFrom<Definition> for Processor {
                         domain.check(value)?;
                     }
                 }
+                &[]
+            }
+            Definition::PlateReverb {
+                predelay_seconds,
+                input_gain,
+                dry_gain,
+                wet_gain,
+                tone_hz,
+                damping_hz,
+                tail_density,
+                decay,
+                modulation_hz,
+                modulation_seconds,
+                ..
+            } => {
+                Domain::Closed(0.0, 10.0).check(*predelay_seconds)?;
+                for value in [input_gain, dry_gain, wet_gain] {
+                    Domain::Closed(0.0, 1.0).check(*value)?;
+                }
+                Domain::Closed(1.0, 20000.0).check(*tone_hz)?;
+                Domain::Closed(10.0, 20000.0).check(*damping_hz)?;
+                Domain::Feedback.check(*tail_density)?;
+                Domain::Feedback.check(*decay)?;
+                Domain::Closed(0.01, 4.0).check(*modulation_hz)?;
+                Domain::Closed(0.0, 0.01).check(*modulation_seconds)?;
                 &[]
             }
             Definition::Reverb {
@@ -2028,6 +2087,22 @@ fn one_stage() -> u8 {
 
 fn strings_count() -> u8 {
     88
+}
+
+fn plate_cutoff() -> f64 {
+    14080.0
+}
+fn plate_density() -> f64 {
+    0.8
+}
+fn plate_decay() -> f64 {
+    0.45
+}
+fn plate_modulation_rate() -> f64 {
+    0.275
+}
+fn plate_modulation_depth() -> f64 {
+    0.0015
 }
 
 fn one() -> f64 {
