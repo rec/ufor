@@ -201,6 +201,10 @@ fn stereo_noise_routes_use_its_two_generated_inputs() {
         score.prepare_slot_mixes().unwrap()[&name].routes,
         [[0.5, 0.0], [0.0, 0.25]]
     );
+    raw["body"]["slots"][0]["processing"] = json!({"stereo_width": 0.5});
+    raw["body"]["slots"][0]["channels"][0]["gain"] = json!(1.0);
+    raw["body"]["slots"][0]["channels"][1]["gain"] = json!(1.0);
+    assert!(parse_score(&raw.to_string(), Format::Json, limits).is_ok());
     raw["body"]["slots"][0]["channels"][0]["input"] = json!("mono");
     assert!(parse_score(&raw.to_string(), Format::Json, limits).is_err());
 }

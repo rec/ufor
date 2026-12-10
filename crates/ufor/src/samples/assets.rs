@@ -701,12 +701,20 @@ impl<Body> SampleScoreWire<Body> {
             .iter()
             .map(|slice| (slice.name(), slice.asset()))
             .collect();
-        let mono = ["mono".to_owned()];
         for slot in &body.slots {
-            let inputs = if let Some(slice) = slot.source.file_slice()? {
+            let generated_channels;
+            let inputs: &[String] = if let Some(slice) = slot.source.file_slice()? {
                 assets[slices[slice]].as_slice()
             } else {
-                &mono
+                generated_channels = slot
+                    .source
+                    .generated
+                    .expect("validated generated slot")
+                    .input_channels()
+                    .iter()
+                    .map(|name| (*name).to_owned())
+                    .collect::<Vec<_>>();
+                &generated_channels
             };
             for axis in slots.spatial_targets(&slot.name) {
                 axis.validate_routes(inputs, &self.outputs[0].stream.channels, &slot.channels)?;
