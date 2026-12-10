@@ -563,6 +563,25 @@ class OversampledCompressor(Model):
     )
 
 
+class SympatheticStrings(Model):
+    """Chromatic resonators excited by a stereo downmix and returned in mono."""
+
+    kind: Literal['sympathetic_strings'] = 'sympathetic_strings'
+    name: Identifier
+    count: int = Field(default=88, ge=0, le=88, strict=True)
+    wet: UnitInterval = 0.0
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+    def validate_rate(self, rate: float) -> None:
+        if self.count and self.wet:
+            highest_hz = 440 * 2 ** ((24 + self.count - 1 - 69) / 12)
+            if not rate > 2 * (highest_hz + 0.5):
+                raise ValueError('strings excitation band must be below Nyquist')
+
+
 class CompressorBand(Model):
     """Neutral-by-default linked peak compression for one crossover band."""
 
@@ -1051,6 +1070,7 @@ Processor = Annotated[
     | PeakFollowerLimiter
     | OversampledGate
     | OversampledCompressor
+    | SympatheticStrings
     | FrequencyShifter
     | Bitcrusher
     | OctaveDivider
@@ -2389,6 +2409,11 @@ def processor_channels(
         if port_layouts['input'] != processor.input_channels:
             raise ValueError('matrix input channel layout must match its source')
         return processor.output_channels
+    if isinstance(processor, SympatheticStrings) and port_layouts['input'] != [
+        'left',
+        'right',
+    ]:
+        raise ValueError('sympathetic strings require named left/right stereo input')
     if isinstance(processor, AutoPan) and port_layouts['input'] != ['left', 'right']:
         raise ValueError('auto-pan requires named left/right stereo input')
     if isinstance(processor, Reverb):

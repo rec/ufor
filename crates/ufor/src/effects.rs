@@ -74,6 +74,7 @@ impl Processor {
             | Definition::PeakFollowerLimiter { name, .. }
             | Definition::OversampledGate { name, .. }
             | Definition::OversampledCompressor { name, .. }
+            | Definition::SympatheticStrings { name, .. }
             | Definition::OctaveDivider { name, .. }
             | Definition::Bitcrusher { name, .. }
             | Definition::Phaser { name, .. }
@@ -125,6 +126,7 @@ impl Processor {
             | Definition::PeakFollowerLimiter { mix, .. }
             | Definition::OversampledGate { mix, .. }
             | Definition::OversampledCompressor { mix, .. }
+            | Definition::SympatheticStrings { mix, .. }
             | Definition::OctaveDivider { mix, .. }
             | Definition::Bitcrusher { mix, .. }
             | Definition::Phaser { mix, .. }
@@ -883,6 +885,17 @@ enum Definition {
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
+    SympatheticStrings {
+        name: Identifier,
+        #[serde(default = "strings_count")]
+        count: u8,
+        #[serde(default)]
+        wet: f64,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     OversampledCompressor {
         name: Identifier,
         #[serde(default, deserialize_with = "decibels")]
@@ -1313,6 +1326,11 @@ impl Definition {
                 bypass_fade_frames,
                 ..
             }
+            | Definition::SympatheticStrings {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
             | Definition::OctaveDivider {
                 mix,
                 bypass_fade_frames,
@@ -1624,6 +1642,11 @@ impl TryFrom<Definition> for Processor {
             }
             Definition::Waveshaper { .. } => &["drive", "bias", "output_gain_db"],
             Definition::PeakFollowerLimiter { .. } => &[],
+            Definition::SympatheticStrings { count, wet, .. } => {
+                Domain::Closed(0.0, f64::from(strings_count())).check(f64::from(*count))?;
+                Domain::Closed(0.0, 1.0).check(*wet)?;
+                &[]
+            }
             Definition::OversampledCompressor {
                 threshold_db,
                 ratio,
@@ -1964,6 +1987,10 @@ fn authored_seconds<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::E
 fn cents<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
     quantity::deserialize_scalar(d, "cents")
 }
+fn strings_count() -> u8 {
+    88
+}
+
 fn one() -> f64 {
     1.0
 }

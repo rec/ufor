@@ -223,6 +223,20 @@ The default ratio is one. Threshold, input gain and both times default
 to zero. A zero time is an immediate step. Snapshots preserve each
 channel's detector, decibel gain and resampler history.
 
+### Sympathetic strings
+
+`SympatheticStrings` sums a named stereo pair at equal-power mono
+gain and excites a bank of zero to 88 chromatic resonators starting at
+MIDI note 24. Each resonance uses a 1 Hz input bandpass followed by a
+quadrature oscillator. Feedback applies the per-sample factor
+`exp(-6.91 / (0.05 * sample_rate))` to the real oscillator update.
+The bank sums the real outputs at a gain of 0.001 per string.
+
+The wet return is added equally to both dry channels. The defaults are
+88 strings and zero wet gain. An active bank requires its excitation
+bands below Nyquist. Snapshots preserve the input-filter and oscillator
+state for every active string.
+
 ### Oversampled waveshaper
 
 `Waveshaper` replaces `SoftClip` and its `soft_clip` discriminator, without an

@@ -661,6 +661,15 @@ fn processor_layout(
             }
             return names(["left", "right"]);
         }
+        Definition::SympatheticStrings { .. } => {
+            let input = ports["input"];
+            if !input.iter().map(Identifier::as_str).eq(["left", "right"]) {
+                return Err(invalid(
+                    "sympathetic strings require named left/right stereo input",
+                ));
+            }
+            input
+        }
         Definition::MatrixDelay {
             feedback_matrix, ..
         } => {

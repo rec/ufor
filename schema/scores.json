@@ -5540,6 +5540,7 @@
                 "spectral_denoiser": "#/$defs/SpectralDenoiser",
                 "spectral_freeze": "#/$defs/SpectralFreeze",
                 "spectral_morph": "#/$defs/SpectralMorph",
+                "sympathetic_strings": "#/$defs/SympatheticStrings",
                 "tap_delay": "#/$defs/TapDelay",
                 "transient_shaper": "#/$defs/TransientShaper",
                 "waveshaper": "#/$defs/Waveshaper"
@@ -5600,6 +5601,9 @@
               },
               {
                 "$ref": "#/$defs/OversampledCompressor"
+              },
+              {
+                "$ref": "#/$defs/SympatheticStrings"
               },
               {
                 "$ref": "#/$defs/FrequencyShifter"
@@ -20667,6 +20671,63 @@
         "control"
       ],
       "title": "Sustain",
+      "type": "object"
+    },
+    "SympatheticStrings": {
+      "additionalProperties": false,
+      "description": "Chromatic resonators excited by a stereo downmix and returned in mono.",
+      "properties": {
+        "kind": {
+          "const": "sympathetic_strings",
+          "default": "sympathetic_strings",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "count": {
+          "default": 88,
+          "maximum": 88,
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "wet": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Wet",
+          "type": "number"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SympatheticStrings",
       "type": "object"
     },
     "SynthInstrument": {
