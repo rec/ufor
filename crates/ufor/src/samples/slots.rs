@@ -6,7 +6,7 @@ use super::crossfade::Crossfade;
 use super::eligibility::{Eligibility, Slot, Trigger};
 use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
 use super::loop_points::CallbackLoopControls;
-use super::playback::{Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
+use super::playback::{Mapping, Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
 use super::processing::{Processing, SoundSettings};
 use super::routing::{ChannelRoute, PanLaw, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
@@ -53,6 +53,7 @@ pub struct PreparedSlots {
     pub(super) key_pressure_control: Option<Identifier>,
     pub(super) processing: Processing,
     pub(super) logical_release_at_note_off: bool,
+    pub(super) logical_release_checks_callback_attacks: bool,
     pub(super) physical_release_without_attack: bool,
     pub(super) release_velocity_from_latest_key: bool,
 }
@@ -66,6 +67,7 @@ pub(super) struct TraceSlot {
     // Standalone slot settings can be resolved without complete audio routes.
     pub(super) channels: Result<Vec<ChannelRoute>, String>,
     pub(super) trigger: Trigger,
+    pub(super) mapping: Mapping,
     pub(super) logical_release_without_attack: bool,
     pub(super) event_key: Option<i64>,
     pub(super) control_start: Option<(f64, f64)>,
@@ -88,6 +90,13 @@ impl PreparedSlots {
 
     pub(crate) fn decode(text: &str, limits: PreparationLimits) -> Result<Self, Error> {
         let instrument: Declaration<'_> = decode(text)?;
+        if instrument.logical_release_checks_callback_attacks
+            && !instrument.logical_release_at_note_off
+        {
+            return Err(invalid(
+                "callback attack eligibility requires note-off release selection",
+            ));
+        }
         if instrument.slots.is_empty() {
             return Err(invalid("sample instrument requires at least one slot"));
         }
@@ -334,6 +343,7 @@ impl PreparedSlots {
                     loop_point_controls: slot.loop_point_controls,
                     channels,
                     trigger: slot.predicate.trigger,
+                    mapping: slot.predicate.mapping.clone(),
                     logical_release_without_attack: slot.logical_release_without_attack,
                     event_key: slot.predicate.mapping.event_key(),
                     control_start: slot
@@ -383,6 +393,8 @@ impl PreparedSlots {
             note_voice_pools: instrument.note_voice_pools,
             processing: common.processing().clone(),
             logical_release_at_note_off: instrument.logical_release_at_note_off,
+            logical_release_checks_callback_attacks: instrument
+                .logical_release_checks_callback_attacks,
             physical_release_without_attack: instrument.physical_release_without_attack,
             release_velocity_from_latest_key: instrument.release_velocity_from_latest_key,
         })
@@ -491,6 +503,8 @@ struct Declaration<'a> {
     pan_law: PanLaw,
     #[serde(default)]
     logical_release_at_note_off: bool,
+    #[serde(default)]
+    logical_release_checks_callback_attacks: bool,
     #[serde(default)]
     physical_release_without_attack: bool,
     #[serde(default)]

@@ -413,6 +413,9 @@ class SampleInstrument(Model):
     logical_release_at_note_off: bool = Field(
         default=False, strict=True, exclude_if=lambda v: not v
     )
+    logical_release_checks_callback_attacks: bool = Field(
+        default=False, strict=True, exclude_if=lambda v: not v
+    )
     physical_release_without_attack: bool = Field(
         default=False, strict=True, exclude_if=lambda v: not v
     )
@@ -433,6 +436,13 @@ class SampleInstrument(Model):
 
     @model_validator(mode='after')
     def instrument_references(self, info: ValidationInfo) -> Self:
+        if (
+            self.logical_release_checks_callback_attacks
+            and not self.logical_release_at_note_off
+        ):
+            raise ValueError(
+                'callback attack eligibility requires note-off release selection'
+            )
         maximum = None
         if info.context and info.context.get('portable'):
             maximum = envelfo_contract.record_limit(
