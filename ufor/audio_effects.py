@@ -273,6 +273,17 @@ class Limiter(Model):
     )
 
 
+class PeakFollowerLimiter(Model):
+    """Independent-channel peak followers inside two-times all-pass resampling."""
+
+    kind: Literal['peak_follower_limiter'] = 'peak_follower_limiter'
+    name: Identifier
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
 class OctaveDivider(Model):
     """Per-channel Schmitt-trigger octave-down square with a peak envelope."""
 
@@ -1000,6 +1011,7 @@ Processor = Annotated[
     | Rectifier
     | Lofi
     | AutoPan
+    | PeakFollowerLimiter
     | FrequencyShifter
     | Bitcrusher
     | OctaveDivider

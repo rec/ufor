@@ -5527,6 +5527,7 @@
                 "multiband_compressor": "#/$defs/MultibandCompressor",
                 "multiply": "#/$defs/Multiply",
                 "octave_divider": "#/$defs/OctaveDivider",
+                "peak_follower_limiter": "#/$defs/PeakFollowerLimiter",
                 "phaser": "#/$defs/Phaser",
                 "pitch_tracker": "#/$defs/PitchTracker",
                 "rectifier": "#/$defs/Rectifier",
@@ -5588,6 +5589,9 @@
               },
               {
                 "$ref": "#/$defs/AutoPan"
+              },
+              {
+                "$ref": "#/$defs/PeakFollowerLimiter"
               },
               {
                 "$ref": "#/$defs/FrequencyShifter"
@@ -14737,6 +14741,49 @@
         "steps"
       ],
       "title": "Pattern",
+      "type": "object"
+    },
+    "PeakFollowerLimiter": {
+      "additionalProperties": false,
+      "description": "Independent-channel peak followers inside two-times all-pass resampling.",
+      "properties": {
+        "kind": {
+          "const": "peak_follower_limiter",
+          "default": "peak_follower_limiter",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "PeakFollowerLimiter",
       "type": "object"
     },
     "PerformanceBinding": {

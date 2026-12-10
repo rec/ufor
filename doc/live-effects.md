@@ -177,6 +177,22 @@ is half the difference between the left and right waveforms times
 `depth`. The left channel subtracts it and the right channel adds it.
 The stage adds no latency or tail. Snapshots preserve the clock.
 
+### Peak follower limiter
+
+`PeakFollowerLimiter` processes channels independently at twice the
+render rate using the same all-pass resampler as the rectifier. Each
+resampling stage contributes one frame of pipeline delay.
+The detector follows instantaneous peaks with a 500 ms exponential
+release and then applies a 0.8 ms smoothing pole. A detected peak
+above unity requests its reciprocal gain. Lower peaks request unity
+gain. A 0.4 ms smoothing pole approaches that target from an
+initial gain of zero.
+
+The detector and gain use single precision and advance during
+silence. The smoothed response can overshoot unity on transients.
+Only the resampler contributes an audio tail after input ends.
+Snapshots preserve the detector, gain, and resampler history.
+
 ### Oversampled waveshaper
 
 `Waveshaper` replaces `SoftClip` and its `soft_clip` discriminator, without an

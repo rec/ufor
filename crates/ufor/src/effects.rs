@@ -71,6 +71,7 @@ impl Processor {
             | Definition::Rectifier { name, .. }
             | Definition::Lofi { name, .. }
             | Definition::AutoPan { name, .. }
+            | Definition::PeakFollowerLimiter { name, .. }
             | Definition::OctaveDivider { name, .. }
             | Definition::Bitcrusher { name, .. }
             | Definition::Phaser { name, .. }
@@ -119,6 +120,7 @@ impl Processor {
             | Definition::Rectifier { mix, .. }
             | Definition::Lofi { mix, .. }
             | Definition::AutoPan { mix, .. }
+            | Definition::PeakFollowerLimiter { mix, .. }
             | Definition::OctaveDivider { mix, .. }
             | Definition::Bitcrusher { mix, .. }
             | Definition::Phaser { mix, .. }
@@ -877,6 +879,13 @@ enum Definition {
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
+    PeakFollowerLimiter {
+        name: Identifier,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     OctaveDivider {
         name: Identifier,
         #[serde(default = "short_time")]
@@ -1253,6 +1262,11 @@ impl Definition {
                 bypass_fade_frames,
                 ..
             }
+            | Definition::PeakFollowerLimiter {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
             | Definition::OctaveDivider {
                 mix,
                 bypass_fade_frames,
@@ -1563,6 +1577,7 @@ impl TryFrom<Definition> for Processor {
                 &["depth_seconds", "feedback"]
             }
             Definition::Waveshaper { .. } => &["drive", "bias", "output_gain_db"],
+            Definition::PeakFollowerLimiter { .. } => &[],
             Definition::Rectifier { amount, .. } => {
                 Domain::Closed(0.0, 1.0).check(*amount)?;
                 &[]
