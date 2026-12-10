@@ -71,7 +71,8 @@
     {"kind":"band_limited","waveform":"square","phase_cycles":0.25},
     {"kind":"band_limited","waveform":"saw","phase_cycles":0.75},
     {"kind":"noise","distribution":"uniform","peak":1.0},
-    {"kind":"noise","distribution":"sum_of_four_uniforms","peak":0.8660254037844386}
+    {"kind":"noise","distribution":"sum_of_four_uniforms","peak":0.8660254037844386},
+    {"kind":"oscillator_pair","waveform":"sine","phase_cycles":0.5,"mode":"ring","modulator_detune_cents":1200.0,"depth":0.6}
   ],
   "invalid_slots": [
     {"random_phase":true,"source":{"kind":"silence"}},
@@ -93,6 +94,8 @@
     {"source":{"kind":"band_limited","waveform":"saw","phase_cycles":-0.25}},
     {"source":{"kind":"band_limited","waveform":"saw","phase_cycles":"0.25"}},
     {"source":{"kind":"band_limited","waveform":"triangle","phase_cycles":0.0},"mapping":{"lowest_key":69,"highest_key":81,"pitch_tracking":false}},
+    {"source":{"kind":"oscillator_pair","waveform":"sine","phase_cycles":0.0,"mode":"frequency","modulator_detune_cents":1200.0,"depth":101.0}},
+    {"source":{"kind":"unison","waveform":"sine","phase_cycles":0.0,"voices":[{"detune_cents":0.0,"left_gain":1.0,"right_gain":1.0}]}},
     {"slice":"excerpt"},
     {"slice":null},
     {"alignment_frames":1},
@@ -108,6 +111,10 @@
   "stereo_noise": {
     "source":{"kind":"noise","distribution":"uniform","peak":1.0,"stereo":true},
     "channels":[{"input":"left","output":"left","gain":0.5},{"input":"right","output":"right","gain":0.25}]
+  },
+  "oscillator_pair": {
+    "source":{"kind":"oscillator_pair","waveform":"sine","phase_cycles":0.0,"mode":"frequency","modulator_detune_cents":1200.0,"depth":1.25,"stereo":true},
+    "channels":[{"input":"left","output":"left","gain":1},{"input":"right","output":"right","gain":1}]
   },
   "unison": {
     "source":{"kind":"unison","waveform":"sine","phase_cycles":0.0,"voices":[

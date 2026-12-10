@@ -284,6 +284,19 @@ The renderer sums each oscillator into both channels with its respective
 gains before applying the slot's per-voice processing. Band limiting uses
 each component's own resolved frequency.
 
+An `oscillator_pair` source declares a shared `waveform` and `phase_cycles`,
+`modulator_detune_cents` in `[-12000, 12000]`, and a dimensionless `depth`
+in `[0, 100]`. The modulator starts at the same resolved phase as the
+carrier and advances at the slot's resolved frequency times
+`2^(modulator_detune_cents/1200)`. For `mode="ring"`, the frame's output
+is the carrier sample multiplied by the current modulator sample and depth.
+For `mode="frequency"`, the output is the current carrier sample. Its
+phase advances at the resolved frequency times `1 + depth * modulator`
+for that frame. Zero instantaneous frequency holds phase and negative
+frequency advances in reverse. Band limiting uses the absolute frequency
+of each oscillator. Setting `stereo=true` copies the result to ordered
+`left` and `right` inputs before the slot's per-voice processing.
+
 Generated slots use note-on triggers and their authored envelopes. Slot
 delay and variation in delay, pitch, or gain remain available. File
 direction, playback mode, repeat and sample-end overrides, alignment,

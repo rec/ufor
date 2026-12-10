@@ -48,7 +48,23 @@ class UnisonSource(Model):
     voices: list[UnisonVoice] = Field(min_length=2, max_length=9)
 
 
-PitchedGeneratedSource = SineSource | BandLimitedSource | UnisonSource
+class OscillatorPairSource(Model):
+    """Two equal waveforms with shared onset phase and ring or frequency modulation."""
+
+    kind: Literal['oscillator_pair'] = 'oscillator_pair'
+    waveform: Literal['sine', 'triangle', 'square', 'saw']
+    phase_cycles: float = Field(strict=True, ge=0, lt=1, allow_inf_nan=False)
+    mode: Literal['ring', 'frequency']
+    modulator_detune_cents: float = Field(
+        strict=True, ge=-12000, le=12000, allow_inf_nan=False
+    )
+    depth: float = Field(strict=True, ge=0, le=100, allow_inf_nan=False)
+    stereo: bool = Field(default=False, strict=True, exclude_if=lambda v: not v)
+
+
+PitchedGeneratedSource = (
+    SineSource | BandLimitedSource | UnisonSource | OscillatorPairSource
+)
 
 GeneratedSource = Annotated[
     PitchedGeneratedSource | SilenceSource | NoiseSource,
@@ -60,7 +76,7 @@ def generated_input_channels(source: GeneratedSource) -> tuple[str, ...]:
     return (
         ('left', 'right')
         if isinstance(source, UnisonSource)
-        or isinstance(source, NoiseSource)
+        or isinstance(source, (NoiseSource, OscillatorPairSource))
         and source.stereo
         else ('mono',)
     )

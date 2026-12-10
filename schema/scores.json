@@ -9403,6 +9403,7 @@
             "mapping": {
               "band_limited": "#/$defs/BandLimitedSource",
               "noise": "#/$defs/NoiseSource",
+              "oscillator_pair": "#/$defs/OscillatorPairSource",
               "silence": "#/$defs/SilenceSource",
               "sine": "#/$defs/SineSource",
               "unison": "#/$defs/UnisonSource"
@@ -9418,6 +9419,9 @@
             },
             {
               "$ref": "#/$defs/UnisonSource"
+            },
+            {
+              "$ref": "#/$defs/OscillatorPairSource"
             },
             {
               "$ref": "#/$defs/SilenceSource"
@@ -13816,6 +13820,68 @@
         }
       },
       "title": "Oscillator",
+      "type": "object"
+    },
+    "OscillatorPairSource": {
+      "additionalProperties": false,
+      "description": "Two equal waveforms with shared onset phase and ring or frequency modulation.",
+      "properties": {
+        "kind": {
+          "const": "oscillator_pair",
+          "default": "oscillator_pair",
+          "title": "Kind",
+          "type": "string"
+        },
+        "waveform": {
+          "enum": [
+            "sine",
+            "triangle",
+            "square",
+            "saw"
+          ],
+          "title": "Waveform",
+          "type": "string"
+        },
+        "phase_cycles": {
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Phase Cycles",
+          "type": "number"
+        },
+        "mode": {
+          "enum": [
+            "ring",
+            "frequency"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "modulator_detune_cents": {
+          "maximum": 12000,
+          "minimum": -12000,
+          "title": "Modulator Detune Cents",
+          "type": "number"
+        },
+        "depth": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Depth",
+          "type": "number"
+        },
+        "stereo": {
+          "default": false,
+          "title": "Stereo",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "waveform",
+        "phase_cycles",
+        "mode",
+        "modulator_detune_cents",
+        "depth"
+      ],
+      "title": "OscillatorPairSource",
       "type": "object"
     },
     "OscillatorScore": {

@@ -49,9 +49,21 @@ pub enum GeneratedSource {
         #[serde(deserialize_with = "unison_voices")]
         voices: Vec<UnisonVoice>,
     },
+    OscillatorPair {
+        waveform: UnisonWaveform,
+        #[serde(deserialize_with = "phase")]
+        phase_cycles: f64,
+        mode: OscillatorPairMode,
+        #[serde(deserialize_with = "detune")]
+        modulator_detune_cents: f64,
+        #[serde(deserialize_with = "oscillator_pair_depth")]
+        depth: f64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        stereo: bool,
+    },
 }
 
-/// A waveform shared by the periodic components of a unison source.
+/// A waveform shared by the components of a multi-oscillator source.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UnisonWaveform {
@@ -62,9 +74,16 @@ pub enum UnisonWaveform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OscillatorPairMode {
+    Ring,
+    Frequency,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnisonVoice {
-    #[serde(deserialize_with = "unison_detune")]
+    #[serde(deserialize_with = "detune")]
     pub detune_cents: f64,
     #[serde(deserialize_with = "unison_gain")]
     pub left_gain: f64,
@@ -76,7 +95,9 @@ impl GeneratedSource {
     /// Generated input labels in channel order.
     pub fn input_channels(&self) -> &'static [&'static str] {
         match self {
-            Self::Noise { stereo: true, .. } | Self::Unison { .. } => &["left", "right"],
+            Self::Noise { stereo: true, .. }
+            | Self::OscillatorPair { stereo: true, .. }
+            | Self::Unison { .. } => &["left", "right"],
             _ => &["mono"],
         }
     }
@@ -85,7 +106,8 @@ impl GeneratedSource {
         match self {
             Self::Sine { phase_cycles }
             | Self::BandLimited { phase_cycles, .. }
-            | Self::Unison { phase_cycles, .. } => Some(*phase_cycles),
+            | Self::Unison { phase_cycles, .. }
+            | Self::OscillatorPair { phase_cycles, .. } => Some(*phase_cycles),
             Self::Silence {} | Self::Noise { .. } => None,
         }
     }
@@ -156,13 +178,24 @@ fn unison_voices<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<UnisonVoice>, D:
     }
 }
 
-fn unison_detune<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+fn detune<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
     let cents = f64::deserialize(d)?;
     if (-12000.0..=12000.0).contains(&cents) {
         Ok(cents)
     } else {
         Err(de::Error::custom(
-            "Unison detune must be in [-12000, 12000] cents",
+            "Oscillator detune must be in [-12000, 12000] cents",
+        ))
+    }
+}
+
+fn oscillator_pair_depth<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    let depth = f64::deserialize(d)?;
+    if (0.0..=100.0).contains(&depth) {
+        Ok(depth)
+    } else {
+        Err(de::Error::custom(
+            "Oscillator pair depth must be in [0, 100]",
         ))
     }
 }
