@@ -74,6 +74,7 @@ impl Processor {
             | Definition::PeakFollowerLimiter { name, .. }
             | Definition::OversampledGate { name, .. }
             | Definition::OversampledCompressor { name, .. }
+            | Definition::HysteresisDistortion { name, .. }
             | Definition::SympatheticStrings { name, .. }
             | Definition::OctaveDivider { name, .. }
             | Definition::Bitcrusher { name, .. }
@@ -126,6 +127,7 @@ impl Processor {
             | Definition::PeakFollowerLimiter { mix, .. }
             | Definition::OversampledGate { mix, .. }
             | Definition::OversampledCompressor { mix, .. }
+            | Definition::HysteresisDistortion { mix, .. }
             | Definition::SympatheticStrings { mix, .. }
             | Definition::OctaveDivider { mix, .. }
             | Definition::Bitcrusher { mix, .. }
@@ -885,6 +887,21 @@ enum Definition {
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
         bypass_fade_frames: i64,
     },
+    HysteresisDistortion {
+        name: Identifier,
+        #[serde(default)]
+        input_gain: f64,
+        #[serde(default)]
+        depth: f64,
+        #[serde(default = "one")]
+        tone: f64,
+        #[serde(default = "one_stage")]
+        stages: u8,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     SympatheticStrings {
         name: Identifier,
         #[serde(default = "strings_count")]
@@ -1326,6 +1343,11 @@ impl Definition {
                 bypass_fade_frames,
                 ..
             }
+            | Definition::HysteresisDistortion {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
             | Definition::SympatheticStrings {
                 mix,
                 bypass_fade_frames,
@@ -1642,6 +1664,19 @@ impl TryFrom<Definition> for Processor {
             }
             Definition::Waveshaper { .. } => &["drive", "bias", "output_gain_db"],
             Definition::PeakFollowerLimiter { .. } => &[],
+            Definition::HysteresisDistortion {
+                input_gain,
+                depth,
+                tone,
+                stages,
+                ..
+            } => {
+                for value in [input_gain, depth, tone] {
+                    Domain::Closed(0.0, 1.0).check(*value)?;
+                }
+                Domain::Closed(1.0, 4.0).check(f64::from(*stages))?;
+                &[]
+            }
             Definition::SympatheticStrings { count, wet, .. } => {
                 Domain::Closed(0.0, f64::from(strings_count())).check(f64::from(*count))?;
                 Domain::Closed(0.0, 1.0).check(*wet)?;
@@ -1987,6 +2022,10 @@ fn authored_seconds<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::E
 fn cents<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
     quantity::deserialize_scalar(d, "cents")
 }
+fn one_stage() -> u8 {
+    1
+}
+
 fn strings_count() -> u8 {
     88
 }

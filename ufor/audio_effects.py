@@ -563,6 +563,21 @@ class OversampledCompressor(Model):
     )
 
 
+class HysteresisDistortion(Model):
+    """Eight-times oversampled sigmoid distortion with signal-dependent hysteresis."""
+
+    kind: Literal['hysteresis_distortion'] = 'hysteresis_distortion'
+    name: Identifier
+    input_gain: UnitInterval = 0.0
+    depth: UnitInterval = 0.0
+    tone: UnitInterval = 1.0
+    stages: int = Field(default=1, ge=1, le=4, strict=True)
+    mix: UnitInterval = 1.0
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
 class SympatheticStrings(Model):
     """Chromatic resonators excited by a stereo downmix and returned in mono."""
 
@@ -1070,6 +1085,7 @@ Processor = Annotated[
     | PeakFollowerLimiter
     | OversampledGate
     | OversampledCompressor
+    | HysteresisDistortion
     | SympatheticStrings
     | FrequencyShifter
     | Bitcrusher

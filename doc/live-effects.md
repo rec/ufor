@@ -223,6 +223,23 @@ The default ratio is one. Threshold, input gain and both times default
 to zero. A zero time is an immediate step. Snapshots preserve each
 channel's detector, decibel gain and resampler history.
 
+### Hysteresis distortion
+
+`HysteresisDistortion` scales each channel by `input_gain` and applies a
+one-pole low-pass filter before eight-times all-pass oversampling. The
+normalized `tone` sets the cutoff on the logarithmic scale from MIDI
+note 21 to note 129. The processor cascades one to four sigmoid stages.
+In each stage, an input falling below -0.25 selects the lower output
+offset, and an input rising above 0.25 clears it. The offset smooths over
+10 ms. The sigmoid slope is `2 + 20 * depth`. Each stage removes DC at
+40 Hz, and the final signal is downsampled and blended with the original
+input using `mix`. Dry audio has no added latency.
+
+The defaults are zero input gain and depth, brightest tone, one stage
+and full processed output. The filter starts from zero memory, so a stage
+can have a startup transient with zero input gain. Snapshots preserve
+the tone filter, resamplers and each stage's hysteresis and DC history.
+
 ### Sympathetic strings
 
 `SympatheticStrings` sums a named stereo pair at equal-power mono

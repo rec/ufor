@@ -5517,6 +5517,7 @@
                 "gate": "#/$defs/Gate",
                 "granulator": "#/$defs/Granulator",
                 "highpass": "#/$defs/Highpass",
+                "hysteresis_distortion": "#/$defs/HysteresisDistortion",
                 "limiter": "#/$defs/Limiter",
                 "lofi": "#/$defs/Lofi",
                 "looper": "#/$defs/Looper",
@@ -5601,6 +5602,9 @@
               },
               {
                 "$ref": "#/$defs/OversampledCompressor"
+              },
+              {
+                "$ref": "#/$defs/HysteresisDistortion"
               },
               {
                 "$ref": "#/$defs/SympatheticStrings"
@@ -10140,6 +10144,77 @@
         "stream"
       ],
       "title": "HostStream",
+      "type": "object"
+    },
+    "HysteresisDistortion": {
+      "additionalProperties": false,
+      "description": "Eight-times oversampled sigmoid distortion with signal-dependent hysteresis.",
+      "properties": {
+        "kind": {
+          "const": "hysteresis_distortion",
+          "default": "hysteresis_distortion",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "input_gain": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Input Gain",
+          "type": "number"
+        },
+        "depth": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Depth",
+          "type": "number"
+        },
+        "tone": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Tone",
+          "type": "number"
+        },
+        "stages": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Stages",
+          "type": "integer"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "HysteresisDistortion",
       "type": "object"
     },
     "IndefiniteSegment": {
