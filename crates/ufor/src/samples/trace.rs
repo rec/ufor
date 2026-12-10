@@ -265,6 +265,12 @@ pub struct TraceCheckpoint {
     next_voice: u64,
     #[serde(deserialize_with = "read_unique_voices")]
     voices: Vec<ActiveVoice>,
+    #[serde(
+        default,
+        deserialize_with = "read_unique_voices",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    releasing_choke_voices: Vec<ActiveVoice>,
     triggers: Vec<ActiveTrigger>,
     latest_key_velocities: BTreeMap<Identifier, BTreeMap<i64, f64>>,
     sustain: BTreeMap<Identifier, bool>,
@@ -389,6 +395,8 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
                 }
             }
             next.voices.retain(|voice| ids.contains(&voice.voice_id));
+            next.releasing_choke_voices
+                .retain(|voice| ids.contains(&voice.voice_id));
             next.key_released_attacks.retain(|id| ids.contains(id));
         }
         next.apply_events(events, &ordered)?;
@@ -410,6 +418,7 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
             selection: self.state.selection.snapshot(),
             next_voice: self.state.next_voice,
             voices: self.state.voices.clone(),
+            releasing_choke_voices: self.state.releasing_choke_voices.clone(),
             triggers: self.state.triggers.clone(),
             latest_key_velocities: self.state.latest_key_velocities.clone(),
             sustain: self.state.sustain.clone(),
@@ -445,6 +454,7 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
         self.state.selection = selection;
         self.state.next_voice = checkpoint.next_voice;
         self.state.voices = checkpoint.voices;
+        self.state.releasing_choke_voices = checkpoint.releasing_choke_voices;
         self.state.triggers = checkpoint.triggers;
         self.state.latest_key_velocities = checkpoint.latest_key_velocities;
         self.state.sustain = checkpoint.sustain;
@@ -526,25 +536,40 @@ impl<'a, 'clock> TraceSession<'a, 'clock> {
                 return Err(invalid());
             }
         }
-        if checkpoint.voices.iter().any(|voice| {
-            let id = voice
-                .voice_id
-                .as_str()
-                .strip_prefix("voice-")
-                .and_then(|value| value.parse::<u64>().ok());
-            id.is_none_or(|id| id >= checkpoint.next_voice)
-                || templates
-                    .get(&voice.template)
-                    .is_none_or(|slot| slot.choke_group != voice.choke_group)
-                || voice
-                    .trigger_id
-                    .as_ref()
-                    .is_some_and(|trigger_id| !triggers.contains_key(&(&voice.part, trigger_id)))
-        }) || checkpoint
-            .latest_key_velocities
-            .values()
-            .flat_map(|keys| keys.values())
-            .any(|value| !(0.0..=1.0).contains(value))
+        if !checkpoint.releasing_choke_voices.is_empty() {
+            let active_ids: BTreeSet<_> = checkpoint
+                .voices
+                .iter()
+                .map(|voice| &voice.voice_id)
+                .collect();
+            if !self.state.slots.release_choked_attacks
+                || checkpoint.releasing_choke_voices.iter().any(|voice| {
+                    voice.template_trigger != Trigger::Start
+                        || voice.choke_group.is_none()
+                        || active_ids.contains(&voice.voice_id)
+                })
+            {
+                return Err(invalid());
+            }
+        }
+        if checkpoint
+            .voices
+            .iter()
+            .chain(&checkpoint.releasing_choke_voices)
+            .any(|voice| {
+                voice_number(&voice.voice_id).is_none_or(|id| id >= checkpoint.next_voice)
+                    || templates
+                        .get(&voice.template)
+                        .is_none_or(|slot| slot.choke_group != voice.choke_group)
+                    || voice.trigger_id.as_ref().is_some_and(|trigger_id| {
+                        !triggers.contains_key(&(&voice.part, trigger_id))
+                    })
+            })
+            || checkpoint
+                .latest_key_velocities
+                .values()
+                .flat_map(|keys| keys.values())
+                .any(|value| !(0.0..=1.0).contains(value))
         {
             return Err(invalid());
         }
@@ -651,6 +676,7 @@ impl<'a, 'clock> State<'a, 'clock> {
             actions: Vec::new(),
             callback_attacks: BTreeMap::new(),
             voices: Vec::new(),
+            releasing_choke_voices: Vec::new(),
             triggers: Vec::new(),
             latest_key_velocities: BTreeMap::new(),
             sustain: BTreeMap::new(),
@@ -709,6 +735,7 @@ struct State<'a, 'clock> {
     actions: Vec<TraceAction<'a>>,
     callback_attacks: BTreeMap<Identifier, CallbackAttack>,
     voices: Vec<ActiveVoice>,
+    releasing_choke_voices: Vec<ActiveVoice>,
     triggers: Vec<ActiveTrigger>,
     latest_key_velocities: BTreeMap<Identifier, BTreeMap<i64, f64>>,
     sustain: BTreeMap<Identifier, bool>,
@@ -1111,15 +1138,19 @@ impl<'a> State<'a, '_> {
                     .flat_map(|name| self.slots.trace_slots[name].chokes.iter().cloned())
                     .collect()
             };
-            if self.slots.release_choked_attacks
-                && matches!(
-                    kind,
-                    Trigger::Start | Trigger::Release | Trigger::LogicalRelease
-                )
-                && !matches!(event.payload.action(), events::Action::ControlChange { .. })
-                && !chokes.is_empty()
-            {
-                self.choke_with_release(event, &onset, at, std::mem::take(&mut chokes))?;
+            if self.slots.release_choked_attacks && !chokes.is_empty() {
+                let dispatch_release_layers =
+                    matches!(
+                        kind,
+                        Trigger::Start | Trigger::Release | Trigger::LogicalRelease
+                    ) && !matches!(event.payload.action(), events::Action::ControlChange { .. });
+                self.choke(
+                    event,
+                    &onset,
+                    at,
+                    std::mem::take(&mut chokes),
+                    dispatch_release_layers,
+                )?;
             }
             for (name, _) in &playable {
                 if let Some(pool) = &self.slots.trace_slots[*name].voice_pool {
@@ -1246,6 +1277,8 @@ impl<'a> State<'a, '_> {
     fn retire_voice(&mut self, at: (i64, u64), retirement: voice_admission::Retirement) {
         self.voices
             .retain(|voice| voice.voice_id != retirement.voice_id);
+        self.releasing_choke_voices
+            .retain(|voice| voice.voice_id != retirement.voice_id);
         self.key_released_attacks.remove(&retirement.voice_id);
         if matches!(retirement.action, voice_admission::Action::Stop) {
             self.callback_attacks.remove(&retirement.voice_id);
@@ -1262,19 +1295,33 @@ impl<'a> State<'a, '_> {
         );
     }
 
-    fn choke_with_release(
+    fn choke(
         &mut self,
         event: &PerformanceEvent,
         onset: &Onset<'_>,
         at: (i64, u64),
         chokes: Vec<Choke>,
+        dispatch_release_layers: bool,
     ) -> Result<(), Error> {
         let batch =
             Admission::trace_batch(at.0, at.1, onset.part.clone(), onset.key, chokes, 0, None);
-        for retirement in batch.retirements_for(&self.voices)? {
+        let retirements = if self.releasing_choke_voices.is_empty() {
+            batch.retirements_for(&self.voices)?
+        } else {
+            let mut candidates: Vec<_> = self
+                .voices
+                .iter()
+                .chain(&self.releasing_choke_voices)
+                .cloned()
+                .collect();
+            candidates.sort_by_key(|voice| voice_number(&voice.voice_id));
+            batch.retirements_for(&candidates)?
+        };
+        for retirement in retirements {
             let Some(voice) = self
                 .voices
                 .iter()
+                .chain(&self.releasing_choke_voices)
                 .find(|v| v.voice_id == retirement.voice_id)
             else {
                 // A release layer from an earlier victim may have choked this voice.
@@ -1283,6 +1330,7 @@ impl<'a> State<'a, '_> {
             let note = self
                 .callback_attacks
                 .get(&voice.voice_id)
+                .filter(|_| dispatch_release_layers)
                 .map(|attack| CapturedRelease {
                     key: attack.key,
                     velocity: attack.velocity,
@@ -1722,6 +1770,9 @@ impl<'a> State<'a, '_> {
                     .mode
                     != PlaybackMode::OneShot
             {
+                if self.slots.release_choked_attacks && voice.choke_group.is_some() {
+                    self.releasing_choke_voices.push(voice.clone());
+                }
                 retired.push(voice.voice_id.clone());
                 false
             } else {
@@ -1742,6 +1793,10 @@ impl<'a> State<'a, '_> {
             );
         }
     }
+}
+
+fn voice_number(voice_id: &Identifier) -> Option<u64> {
+    voice_id.as_str().strip_prefix("voice-")?.parse().ok()
 }
 
 fn onset_voice(voice: &ActiveVoice, trigger: &ActiveTrigger) -> bool {
