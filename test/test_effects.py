@@ -870,6 +870,25 @@ def test_reverb_declares_stereo_output_and_a_bounded_predelay() -> None:
     )
 
 
+@pytest.mark.parametrize('kind', ['oversampled_gate', 'oversampled_compressor'])
+def test_callback_held_dynamics_require_named_stereo(kind: str) -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / 'conformance/reverb.json').read_text()
+    )
+    raw = data['graph']
+    raw['processors'] = [{'kind': kind, 'name': 'room'}]
+    assert audio_effects.EffectGraph.model_validate(raw).output_channels() == ['mono']
+    raw['processors'][0]['detector_link'] = 'callback_held_right'
+    with pytest.raises(ValidationError, match='named left/right'):
+        audio_effects.EffectGraph.model_validate(raw)
+    raw['inputs'][0]['channels'] = ['left', 'right']
+    graph = audio_effects.EffectGraph.model_validate(raw)
+    assert graph.output_channels() == ['left', 'right']
+    assert (
+        audio_effects.EffectGraph.model_validate_json(graph.model_dump_json()) == graph
+    )
+
+
 def test_plate_reverb_keeps_named_stereo_and_validates_tank_settings() -> None:
     data = json.loads(
         (Path(__file__).parents[1] / 'conformance/reverb.json').read_text()

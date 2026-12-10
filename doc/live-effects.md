@@ -223,6 +223,15 @@ The default ratio is one. Threshold, input gain and both times default
 to zero. A zero time is an immediate step. Snapshots preserve each
 channel's detector, decibel gain and resampler history.
 
+For `OversampledGate` and `OversampledCompressor`, the default
+`detector_link="independent"` keeps each channel's detector and gain
+separate. The `callback_held_right` mode requires named left and right
+channels and uses a shared gain. After input gain, capture the magnitude
+of the right channel's second oversampled value at the start of each
+callback. Add that held magnitude to the magnitude of the current left
+oversampled value for each detector update. Apply the resulting gain to
+both channels. Reproduction requires the same callback boundaries.
+
 ### Hysteresis distortion
 
 `HysteresisDistortion` scales each channel by `input_gain` and applies a

@@ -13910,7 +13910,7 @@
     },
     "OversampledCompressor": {
       "additionalProperties": false,
-      "description": "Independent oversampled peak detection and smoothed gain reduction in dB.",
+      "description": "Oversampled peak detection and smoothed gain reduction in dB.",
       "properties": {
         "kind": {
           "const": "oversampled_compressor",
@@ -13989,6 +13989,10 @@
           "default": 0.0,
           "title": "Release Seconds"
         },
+        "detector_link": {
+          "$ref": "#/$defs/OversampledDetectorLink",
+          "default": "independent"
+        },
         "mix": {
           "default": 1.0,
           "maximum": 1,
@@ -14018,9 +14022,17 @@
       "title": "OversampledCompressor",
       "type": "object"
     },
+    "OversampledDetectorLink": {
+      "enum": [
+        "independent",
+        "callback_held_right"
+      ],
+      "title": "OversampledDetectorLink",
+      "type": "string"
+    },
     "OversampledGate": {
       "additionalProperties": false,
-      "description": "Independent gates with smoothed magnitude detection at twice the render rate.",
+      "description": "Gates with smoothed magnitude detection at twice the render rate.",
       "properties": {
         "kind": {
           "const": "oversampled_gate",
@@ -14091,6 +14103,10 @@
           ],
           "default": 0.0,
           "title": "Release Seconds"
+        },
+        "detector_link": {
+          "$ref": "#/$defs/OversampledDetectorLink",
+          "default": "independent"
         },
         "mix": {
           "default": 1.0,

@@ -526,6 +526,14 @@ enum AutoPanWave {
     Saw,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum OversampledDetectorLink {
+    #[default]
+    Independent,
+    CallbackHeldRight,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Definition {
@@ -954,6 +962,8 @@ enum Definition {
         attack_seconds: f64,
         #[serde(default, deserialize_with = "seconds")]
         release_seconds: f64,
+        #[serde(default)]
+        detector_link: OversampledDetectorLink,
         #[serde(default = "one")]
         mix: f64,
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
@@ -969,6 +979,8 @@ enum Definition {
         hold_seconds: f64,
         #[serde(default, deserialize_with = "seconds")]
         release_seconds: f64,
+        #[serde(default)]
+        detector_link: OversampledDetectorLink,
         #[serde(default = "one")]
         mix: f64,
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]

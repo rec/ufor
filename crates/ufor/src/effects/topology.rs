@@ -1,5 +1,5 @@
 //! Effect connections, named layouts, and latency alignment.
-use super::{Definition, Processor};
+use super::{Definition, OversampledDetectorLink, Processor};
 use crate::assets::Asset;
 use crate::control::Scope as ControlScope;
 use crate::envelfo::{Generator, PreparationLimits};
@@ -675,6 +675,22 @@ fn processor_layout(
             if !input.iter().map(Identifier::as_str).eq(["left", "right"]) {
                 return Err(invalid(
                     "plate reverb requires named left/right stereo input",
+                ));
+            }
+            input
+        }
+        Definition::OversampledGate {
+            detector_link: OversampledDetectorLink::CallbackHeldRight,
+            ..
+        }
+        | Definition::OversampledCompressor {
+            detector_link: OversampledDetectorLink::CallbackHeldRight,
+            ..
+        } => {
+            let input = ports["input"];
+            if !input.iter().map(Identifier::as_str).eq(["left", "right"]) {
+                return Err(invalid(
+                    "linked oversampled dynamics require named left/right stereo input",
                 ));
             }
             input

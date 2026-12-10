@@ -492,8 +492,13 @@ class Gate(Model):
     )
 
 
+class OversampledDetectorLink(StrEnum):
+    independent = auto()
+    callback_held_right = auto()
+
+
 class OversampledGate(Model):
-    """Independent gates with smoothed magnitude detection at twice the render rate."""
+    """Gates with smoothed magnitude detection at twice the render rate."""
 
     kind: Literal['oversampled_gate'] = 'oversampled_gate'
     name: Identifier
@@ -503,6 +508,7 @@ class OversampledGate(Model):
     attack_seconds: Seconds = Field(default=0.0, le=10)
     hold_seconds: Seconds = Field(default=0.0, le=10)
     release_seconds: Seconds = Field(default=0.0, le=10)
+    detector_link: OversampledDetectorLink = OversampledDetectorLink.independent
     mix: UnitInterval = 1.0
     bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
         default=BYPASS_FADE_FRAMES, ge=1, strict=True
@@ -544,7 +550,7 @@ class Compressor(Model):
 
 
 class OversampledCompressor(Model):
-    """Independent oversampled peak detection and smoothed gain reduction in dB."""
+    """Oversampled peak detection and smoothed gain reduction in dB."""
 
     kind: Literal['oversampled_compressor'] = 'oversampled_compressor'
     name: Identifier
@@ -557,6 +563,7 @@ class OversampledCompressor(Model):
     )
     attack_seconds: Seconds = Field(default=0.0, le=10)
     release_seconds: Seconds = Field(default=0.0, le=10)
+    detector_link: OversampledDetectorLink = OversampledDetectorLink.independent
     mix: UnitInterval = 1.0
     bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
         default=BYPASS_FADE_FRAMES, ge=1, strict=True
@@ -2454,6 +2461,14 @@ def processor_channels(
         raise ValueError('sympathetic strings require named left/right stereo input')
     if isinstance(processor, AutoPan) and port_layouts['input'] != ['left', 'right']:
         raise ValueError('auto-pan requires named left/right stereo input')
+    if (
+        isinstance(processor, (OversampledGate, OversampledCompressor))
+        and processor.detector_link == OversampledDetectorLink.callback_held_right
+        and port_layouts['input'] != ['left', 'right']
+    ):
+        raise ValueError(
+            'linked oversampled dynamics require named left/right stereo input'
+        )
     if isinstance(processor, PlateReverb) and port_layouts['input'] != [
         'left',
         'right',
