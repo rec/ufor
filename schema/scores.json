@@ -17137,6 +17137,17 @@
           ],
           "default": null
         },
+        "sostenuto": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sustain"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "articulations": {
           "anyOf": [
             {

@@ -278,6 +278,12 @@ pub(super) struct History {
 }
 
 impl Eligibility {
+    pub(super) fn logical_release_slots(&self) -> impl Iterator<Item = &Slot> {
+        self.0
+            .iter()
+            .filter(|slot| slot.trigger == Trigger::LogicalRelease)
+    }
+
     pub(super) fn requires_key_pressure_input(&self) -> bool {
         self.0.iter().any(|slot| slot.key_pressure.is_some())
     }

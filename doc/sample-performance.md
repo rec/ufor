@@ -158,6 +158,17 @@ release slots started at pedal-up. Their voice pool admission still applies.
 Immediate logical releases and explicit sustain-transition slots continue
 to dispatch their choke commands.
 
+Sample settings can declare a distinct `sostenuto` pedal with the same
+control and threshold fields as `sustain`. It requires callback attack
+eligibility. A press captures previously admitted attacks within its part,
+and those voices wait for both pedals to release after physical note-off.
+Separately, the press captures the keys and onset velocities of physically
+held notes. Pedal-up dispatches captured logical release slots using their
+key ranges and callback attack requirements. It uses the captured velocity
+and does so even when the key is still down. Sustain can hold these releases
+until its own pedal-up. Trace checkpoints preserve both captures and
+transferred releases.
+
 `control` preserves an addressed control observation, including changes while
 silent and during release. Context lifetime, smoothing, and pitch composition
 are specified in [instrument control evolution](control-evolution.md).
