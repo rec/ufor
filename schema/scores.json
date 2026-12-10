@@ -5351,6 +5351,7 @@
                 "convolution": "#/$defs/Convolution",
                 "crossfader": "#/$defs/Crossfader",
                 "dynamic_eq": "#/$defs/DynamicEQ",
+                "equalizer": "#/$defs/Equalizer",
                 "expander": "#/$defs/Expander",
                 "filter": "#/$defs/Filter",
                 "follower": "#/$defs/Follower",
@@ -5384,6 +5385,9 @@
               },
               {
                 "$ref": "#/$defs/CapturedBuffer"
+              },
+              {
+                "$ref": "#/$defs/Equalizer"
               },
               {
                 "$ref": "#/$defs/SpectralFreeze"
@@ -6421,6 +6425,70 @@
         "segment_index"
       ],
       "title": "EnvelopeStageControls",
+      "type": "object"
+    },
+    "Equalizer": {
+      "additionalProperties": false,
+      "description": "Ordered named peaking and shelving sections using the shared RBJ profile.",
+      "properties": {
+        "kind": {
+          "const": "equalizer",
+          "default": "equalizer",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "bands": {
+          "items": {
+            "$ref": "#/$defs/EqualizerBand"
+          },
+          "minItems": 1,
+          "title": "Bands",
+          "type": "array"
+        },
+        "mix": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "bands"
+      ],
+      "title": "Equalizer",
       "type": "object"
     },
     "EqualizerBand": {

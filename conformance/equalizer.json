@@ -1,0 +1,24 @@
+{
+  "graph": {
+    "scope": "master",
+    "inputs": [{"name": "main", "channels": ["left", "right"], "source": {"kind": "main"}}],
+    "processors": [
+      {
+        "kind": "equalizer",
+        "name": "tone",
+        "bands": [
+          {"name": "low", "response": "low_shelf", "frequency_hz": "180 Hz", "gain_db": "-4 dB", "resonance": 0.7},
+          {"name": "body", "frequency_hz": "800 Hz", "gain_db": "2 dB", "bandwidth_octaves": 1.5},
+          {"name": "high", "response": "high_shelf", "frequency_hz": "3 kHz", "gain_db": "3 dB", "resonance": 0.7}
+        ]
+      }
+    ],
+    "connections": [{"processor": "tone", "port": "input", "source": {"kind": "input", "input": "main"}}],
+    "output": {"kind": "processor", "processor": "tone"},
+    "maximum_block_frames": 1024
+  },
+  "actions": [
+    {"kind": "parameter", "tick": 100, "ordinal": 0, "processor": "tone", "parameter": "body-frequency_hz", "value": "1 kHz", "duration_frames": 64},
+    {"kind": "parameter", "tick": 100, "ordinal": 1, "processor": "tone", "parameter": "body-bandwidth_octaves", "value": 2, "duration_frames": 64}
+  ]
+}

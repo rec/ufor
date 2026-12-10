@@ -22,7 +22,7 @@ use crate::error::Error;
 use crate::identifier::Identifier;
 use crate::modulation::{Parameter, Unit};
 use crate::quantity;
-use crate::samples::processing::ResonantFilter;
+use crate::samples::processing::{EqualizerBand, ResonantFilter};
 use crate::time::deserialize_frame;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeSet;
@@ -49,6 +49,7 @@ impl Processor {
             | Definition::Multiply { name, .. }
             | Definition::FrequencyShifter { name, .. }
             | Definition::Filter { name, .. }
+            | Definition::Equalizer { name, .. }
             | Definition::Gate { name, .. }
             | Definition::Expander { name, .. }
             | Definition::Compressor { name, .. }
@@ -90,6 +91,7 @@ impl Processor {
             | Definition::Multiply { mix, .. }
             | Definition::FrequencyShifter { mix, .. }
             | Definition::Filter { mix, .. }
+            | Definition::Equalizer { mix, .. }
             | Definition::Gate { mix, .. }
             | Definition::Expander { mix, .. }
             | Definition::Compressor { mix, .. }
@@ -113,6 +115,19 @@ impl Processor {
                 if field == "mix" =>
             {
                 (Unit::Ratio, *mix, Domain::Closed(0.0, 1.0))
+            }
+            Definition::Equalizer { bands, .. } => {
+                let (name, field) = field.rsplit_once('-')?;
+                let band = bands.iter().find(|b| b.name().as_str() == name)?;
+                match field {
+                    "frequency_hz" => (Unit::Hz, band.frequency_hz(), Domain::Positive),
+                    "gain_db" => (Unit::Db, band.gain_db(), Domain::Finite),
+                    "resonance" => (Unit::Ratio, band.resonance()?, Domain::Positive),
+                    "bandwidth_octaves" => {
+                        (Unit::Ratio, band.bandwidth_octaves()?, Domain::Positive)
+                    }
+                    _ => return None,
+                }
             }
             Definition::Filter { filters, .. } => {
                 let (name, field) = field.rsplit_once('-')?;
@@ -490,6 +505,18 @@ enum Definition {
     Filter {
         name: Identifier,
         filters: Vec<ResonantFilter>,
+        #[serde(default = "one")]
+        mix: f64,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+        #[serde(default = "threshold")]
+        tail_threshold: f64,
+        #[serde(default = "floor")]
+        state_floor: f64,
+    },
+    Equalizer {
+        name: Identifier,
+        bands: Vec<EqualizerBand>,
         #[serde(default = "one")]
         mix: f64,
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
@@ -1005,6 +1032,11 @@ impl Definition {
                 bypass_fade_frames,
                 ..
             }
+            | Definition::Equalizer {
+                mix,
+                bypass_fade_frames,
+                ..
+            }
             | Definition::Gate {
                 mix,
                 bypass_fade_frames,
@@ -1167,6 +1199,27 @@ impl TryFrom<Definition> for Processor {
                 &[]
             }
             Definition::Multiply { .. } => &[],
+            Definition::Equalizer {
+                bands,
+                tail_threshold,
+                state_floor,
+                ..
+            } => {
+                check_tail(*tail_threshold, *state_floor)?;
+                if bands.is_empty()
+                    || bands
+                        .iter()
+                        .map(EqualizerBand::name)
+                        .collect::<BTreeSet<_>>()
+                        .len()
+                        != bands.len()
+                {
+                    return Err(Error::Invalid(
+                        "equalizer requires unique named bands".into(),
+                    ));
+                }
+                &[]
+            }
             Definition::Gate { .. } => &[
                 "threshold_db",
                 "hysteresis_db",
