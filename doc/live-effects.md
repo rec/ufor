@@ -499,6 +499,22 @@ follower level are retained in snapshots. End markers follow the aligned
 dependencies, so a consumer ends only after its required paths have ended and
 its own tail has drained. The conformance example is `conformance/follower.json`.
 
+## Filter-bank vocoder
+
+`vocoder_graph` takes distinct carrier and modulator inputs and explicit
+band center frequencies. Each center gets matched bandpass stages for both
+inputs. A linked follower measures the modulator band. Its linear amplitude
+sets the gain of the matching carrier band, with unity at
+`detector_full_scale`, then the mixer sums the carrier bands.
+
+The output preserves the carrier layout. The modulator can have a different
+declared layout. Prepare a detector range that covers the filtered peak;
+the graph rejects observations beyond that range. The default profile uses
+Q 4, 5 ms attack and 25 ms release, with zero intrinsic latency. Ended
+modulator bands decay through their own filter and follower before becoming
+silent. Carrier bands retain their own filter tail. All state belongs to the
+ordinary graph processors and snapshot representation.
+
 ## Zero-look-ahead gate and downward expander
 
 `Gate` and `Expander` have explicit `input` and `detector` audio ports.

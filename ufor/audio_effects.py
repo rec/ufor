@@ -1,6 +1,7 @@
 """Portable acyclic audio-effect graphs and prepared effect actions."""
 
 from enum import StrEnum, auto
+from fractions import Fraction
 from graphlib import CycleError, TopologicalSorter
 from math import ceil, cos, fsum, isfinite, log10, pi, sin, sqrt
 from typing import Annotated, ClassVar, Literal, Self, cast
@@ -30,6 +31,7 @@ from .samples.processing import (
     ModulationSettings,
     ResonantFilter,
 )
+from .segments import DurationUnit, Segment
 from .time import Timebase
 
 BYPASS_FADE_FRAMES = 64
@@ -1664,6 +1666,297 @@ def tremolo_graph(
             ),
         ],
         output=ProcessorSource(processor=fader.name),
+        maximum_block_frames=maximum_block_frames,
+    )
+    return _sine_motion(
+        graph,
+        name,
+        modulation.Target(name=name, parameter='position'),
+        rate_hz,
+        phase,
+        depth / 2,
+        0,
+        1,
+    )
+
+
+def vocoder_graph(
+    name: Identifier,
+    scope: AttachmentScope,
+    carrier: GraphInput,
+    modulator: GraphInput,
+    band_centers_hz: list[float],
+    maximum_block_frames: int,
+    *,
+    q: float = 4,
+    attack_seconds: float = 0.005,
+    release_seconds: float = 0.025,
+    detector_full_scale: float = 1,
+    owner: Identifier | None = None,
+) -> EffectGraph:
+    """Matched bandpass analysis with one linked envelope per carrier band."""
+    if not band_centers_hz:
+        raise ValueError('vocoder requires at least one band')
+    if not isfinite(detector_full_scale) or detector_full_scale <= 0:
+        raise ValueError('vocoder detector full scale must be finite and positive')
+    silence = ChannelMatrix(
+        name=f'{name}-silence',
+        input_channels=carrier.channels,
+        output_channels=carrier.channels,
+        coefficients=[[0.0 for _ in carrier.channels] for _ in carrier.channels],
+    )
+    processors: list[Processor] = [silence]
+    connections = [
+        Connection(
+            processor=silence.name, port='input', source=InputSource(input=carrier.name)
+        )
+    ]
+    mixer_inputs: list[MixerInput] = []
+    bindings: list[FollowerBinding] = []
+    sources: list[modulation.Source] = []
+    parameters: list[modulation.Parameter] = []
+    routes: list[modulation.Route] = []
+    for band, center in enumerate(band_centers_hz):
+        carrier_band = f'{name}-carrier-{band}'
+        modulator_band = f'{name}-modulator-{band}'
+        level = f'{name}-level-{band}'
+        gain = f'{name}-gain-{band}'
+        port = f'band-{band}'
+        definition = ResonantFilter(
+            name='band', response=FilterResponse.bandpass, cutoff_hz=center, q=q
+        )
+        processors.extend(
+            [
+                Filter(name=carrier_band, filters=[definition]),
+                Filter(name=modulator_band, filters=[definition]),
+                Follower(
+                    name=level,
+                    attack_seconds=attack_seconds,
+                    release_seconds=release_seconds,
+                ),
+                Crossfader(name=gain, position=0, law='linear'),
+            ]
+        )
+        connections.extend(
+            [
+                Connection(
+                    processor=carrier_band,
+                    port='input',
+                    source=InputSource(input=carrier.name),
+                ),
+                Connection(
+                    processor=modulator_band,
+                    port='input',
+                    source=InputSource(input=modulator.name),
+                ),
+                Connection(
+                    processor=level,
+                    port='input',
+                    source=ProcessorSource(processor=modulator_band),
+                ),
+                Connection(
+                    processor=gain,
+                    port='first',
+                    source=ProcessorSource(processor=silence.name),
+                ),
+                Connection(
+                    processor=gain,
+                    port='second',
+                    source=ProcessorSource(processor=carrier_band),
+                ),
+                Connection(
+                    processor=name, port=port, source=ProcessorSource(processor=gain)
+                ),
+            ]
+        )
+        mixer_inputs.append(MixerInput(name=port))
+        bindings.append(FollowerBinding(name=level, processor=level))
+        sources.append(
+            modulation.Source(
+                name=level, scope='voice', minimum=0, maximum=detector_full_scale
+            )
+        )
+        target = modulation.Target(name=gain, parameter='position')
+        parameters.append(
+            modulation.Parameter(
+                target=target,
+                scope=control.Scope.voice,
+                unit=modulation.Unit.ratio,
+                minimum=0,
+                maximum=1,
+                default=0,
+            )
+        )
+        routes.append(
+            modulation.Route(
+                name=level,
+                source=level,
+                target=target,
+                unit=modulation.Unit.ratio,
+                operation=modulation.Operation.add,
+                points=[
+                    modulation.Point(input=0, amount=0),
+                    modulation.Point(input=detector_full_scale, amount=1),
+                ],
+            )
+        )
+    processors.append(Mixer(name=name, inputs=mixer_inputs))
+    return EffectGraph(
+        scope=scope,
+        owner=owner,
+        inputs=[carrier, modulator],
+        processors=processors,
+        connections=connections,
+        output=ProcessorSource(processor=name),
+        maximum_block_frames=maximum_block_frames,
+        bindings=bindings,
+        modulation=modulation.Modulation(
+            sources=sources, parameters=parameters, routes=routes
+        ),
+    )
+
+
+def rhythmic_gate_graph(
+    name: Identifier,
+    scope: AttachmentScope,
+    input: GraphInput,
+    maximum_block_frames: int,
+    steps: list[float],
+    step_beats: Fraction,
+    owner: Identifier | None = None,
+) -> EffectGraph:
+    """Prepared repeating beat-synchronous gain holds driven by the host clock."""
+    if not steps or any(not 0 <= value <= 1 for value in steps):
+        raise ValueError('rhythmic gate requires a nonempty pattern of gains in [0, 1]')
+    if step_beats <= 0:
+        raise ValueError('rhythmic gate step duration must be positive')
+    source = InputSource(input=input.name)
+    silence = ChannelMatrix(
+        name=f'{name}-silence',
+        input_channels=input.channels,
+        output_channels=input.channels,
+        coefficients=[[0.0 for _ in input.channels] for _ in input.channels],
+    )
+    motion = f'{name}-motion'
+    target = modulation.Target(name=name, parameter='position')
+    segments: list[Segment] = []
+    for level, next_level in zip(steps, steps[1:] + steps[:1], strict=True):
+        segments.extend(
+            [
+                Segment(
+                    duration=step_beats, duration_unit=DurationUnit.beats, to=level
+                ),
+                Segment(duration=0, duration_unit=DurationUnit.beats, to=next_level),
+            ]
+        )
+    return EffectGraph(
+        scope=scope,
+        owner=owner,
+        inputs=[input],
+        processors=[silence, Crossfader(name=name, position=0, law='linear')],
+        connections=[
+            Connection(processor=silence.name, port='input', source=source),
+            Connection(
+                processor=name,
+                port='first',
+                source=ProcessorSource(processor=silence.name),
+            ),
+            Connection(processor=name, port='second', source=source),
+        ],
+        output=ProcessorSource(processor=name),
+        maximum_block_frames=maximum_block_frames,
+        envelfos={
+            motion: envelfo.Envelope(
+                clock=control.Clock.beats,
+                initial=steps[0],
+                segments=segments,
+                playback=envelfo.PlaybackMode.loop,
+            )
+        },
+        bindings=[GeneratorBinding(name=motion, reference=motion)],
+        modulation=modulation.Modulation(
+            sources=[
+                modulation.Source(name=motion, scope='voice', minimum=0, maximum=1)
+            ],
+            parameters=[
+                modulation.Parameter(
+                    target=target,
+                    scope=control.Scope.voice,
+                    unit=modulation.Unit.ratio,
+                    minimum=0,
+                    maximum=1,
+                    default=0,
+                )
+            ],
+            routes=[
+                modulation.Route(
+                    name=motion,
+                    source=motion,
+                    target=target,
+                    unit=modulation.Unit.ratio,
+                    operation=modulation.Operation.add,
+                    points=[
+                        modulation.Point(input=0, amount=0),
+                        modulation.Point(input=1, amount=1),
+                    ],
+                )
+            ],
+        ),
+    )
+
+
+def auto_pan_graph(
+    name: Identifier,
+    scope: AttachmentScope,
+    input: GraphInput,
+    maximum_block_frames: int,
+    rate_hz: float = 1.0,
+    depth: float = 1.0,
+    phase: float = 0.0,
+    owner: Identifier | None = None,
+) -> EffectGraph:
+    """Prepared sine pan from a mono source to equal-power stereo."""
+    if len(input.channels) != 1:
+        raise ValueError('auto-pan requires a mono source')
+    if not 0 <= depth <= 1:
+        raise ValueError('auto-pan depth must be in [0, 1]')
+    source = InputSource(input=input.name)
+    left = ChannelMatrix(
+        name=f'{name}-left',
+        input_channels=input.channels,
+        output_channels=['left', 'right'],
+        coefficients=[[1], [0]],
+    )
+    right = ChannelMatrix(
+        name=f'{name}-right',
+        input_channels=input.channels,
+        output_channels=['left', 'right'],
+        coefficients=[[0], [1]],
+    )
+    graph = EffectGraph(
+        scope=scope,
+        owner=owner,
+        inputs=[input],
+        processors=[
+            left,
+            right,
+            Crossfader(name=name, position=0.5, law='equal_power'),
+        ],
+        connections=[
+            Connection(processor=left.name, port='input', source=source),
+            Connection(processor=right.name, port='input', source=source),
+            Connection(
+                processor=name,
+                port='first',
+                source=ProcessorSource(processor=left.name),
+            ),
+            Connection(
+                processor=name,
+                port='second',
+                source=ProcessorSource(processor=right.name),
+            ),
+        ],
+        output=ProcessorSource(processor=name),
         maximum_block_frames=maximum_block_frames,
     )
     return _sine_motion(
