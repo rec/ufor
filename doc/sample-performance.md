@@ -153,6 +153,11 @@ in the callback and drops ones stopped immediately. Slots with
 Renderers supply fresh allocations after restoring the same boundary
 checkpoint. Whole-trace preparation requires a score without this option.
 
+`suppress_delayed_release_chokes` skips the choke commands of logical
+release slots started at pedal-up. Their voice pool admission still applies.
+Immediate logical releases and explicit sustain-transition slots continue
+to dispatch their choke commands.
+
 `control` preserves an addressed control observation, including changes while
 silent and during release. Context lifetime, smoothing, and pitch composition
 are specified in [instrument control evolution](control-evolution.md).
