@@ -733,12 +733,14 @@ class SampleInstrument(Model):
                     else self.settings.playback.direction
                 )
                 if (
-                    slot.trigger != enums.TriggerKind.start or slot.control_trigger
+                    slot.trigger
+                    not in (enums.TriggerKind.start, enums.TriggerKind.control)
                 ) and mode != enums.PlaybackMode.one_shot:
                     raise ValueError(
-                        f'Slot {slot.name}: release/sustain/control triggers '
-                        'require one_shot'
+                        f'Slot {slot.name}: release/sustain triggers require one_shot'
                     )
+                if slot.control_trigger is not None and sample_slice.loop is not None:
+                    raise ValueError(f'Slot {slot.name}: control starts cannot loop')
                 if (
                     slot.playback.play_count is not None
                     and mode != enums.PlaybackMode.one_shot

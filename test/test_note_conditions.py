@@ -36,8 +36,12 @@ def test_selection_matches_portable_event_vectors(name: str) -> None:
         assert len(result.snapshots[0].voices) == 3
 
 
-def test_note_and_control_starts_share_one_slot_sequence_per_part() -> None:
+@pytest.mark.parametrize('mode', ['one_shot', 'while_held'])
+def test_note_and_control_starts_share_a_sequence_and_release_only_notes(
+    mode: str,
+) -> None:
     case = json.loads(Path('conformance/mixed-trigger-sequence.json').read_text())
+    case['instrument']['slots'][0]['playback']['mode'] = mode
     instrument = SampleInstrument.model_validate(case['instrument'])
     events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
 
@@ -52,6 +56,9 @@ def test_note_and_control_starts_share_one_slot_sequence_per_part() -> None:
         result.snapshots[0].selection.slot_sequence_positions
         == case['slot_sequence_positions']
     )
+    assert [
+        [a.tick, a.voice_id] for a in result.actions if isinstance(a, VoiceRetirement)
+    ] == (case['while_held_retirements'] if mode == 'while_held' else [])
     assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
 
 

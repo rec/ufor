@@ -623,10 +623,17 @@ fn restored_controller_ranges_remember_values_seen_before_the_checkpoint() {
 
 #[test]
 fn restored_slot_sequence_is_shared_by_note_and_control_starts() {
-    let case: Value = serde_json::from_str(include_str!(
+    for mode in ["one_shot", "while_held"] {
+        assert_mixed_starts_with_playback(mode);
+    }
+}
+
+fn assert_mixed_starts_with_playback(mode: &str) {
+    let mut case: Value = serde_json::from_str(include_str!(
         "../../../conformance/mixed-trigger-sequence.json"
     ))
     .unwrap();
+    case["instrument"]["slots"][0]["playback"]["mode"] = json!(mode);
     let slots = PreparedSlots::from_json(
         &case["instrument"].to_string(),
         PreparationLimits::default(),
@@ -650,6 +657,19 @@ fn restored_slot_sequence_is_shared_by_note_and_control_starts() {
         })
         .collect();
     assert_eq!(json!(starts), case["starts"]);
+    let retirements: Vec<_> = expected["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|action| action["kind"] == "voice_retirement")
+        .map(|action| json!([action["tick"], action["voice_id"]]))
+        .collect();
+    let expected_retirements = if mode == "while_held" {
+        case["while_held_retirements"].clone()
+    } else {
+        json!([])
+    };
+    assert_eq!(json!(retirements), expected_retirements);
     assert_eq!(
         expected["snapshots"][0]["selection"]["slot_sequence_positions"],
         case["slot_sequence_positions"]
@@ -663,7 +683,7 @@ fn restored_slot_sequence_is_shared_by_note_and_control_starts() {
             trace::TraceCheckpoint::from_json(&before.checkpoint().to_json().unwrap()).unwrap(),
         )
         .unwrap();
-    actual.extend(restored.advance(15, &events[13..]).unwrap());
+    actual.extend(restored.advance(16, &events[13..]).unwrap());
     assert_eq!(json!(actual), expected["actions"]);
 }
 

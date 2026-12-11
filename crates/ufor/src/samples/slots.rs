@@ -784,12 +784,13 @@ impl SlotDeclaration {
         } else {
             None
         };
-        if (self.predicate.trigger != Trigger::Start || self.predicate.control_trigger.is_some())
+        if !matches!(self.predicate.trigger, Trigger::Start | Trigger::Control)
             && traversal.playback.mode != PlaybackMode::OneShot
         {
-            return Err(invalid(
-                "release/sustain/control slots require one_shot playback",
-            ));
+            return Err(invalid("release/sustain slots require one_shot playback"));
+        }
+        if self.predicate.control_trigger.is_some() && slice.loop_settings().is_some() {
+            return Err(invalid("control starts cannot loop"));
         }
         if let Some(span) = traversal.repeat_span_frames {
             slice.validate_repeat_span(traversal.playback, span)?;

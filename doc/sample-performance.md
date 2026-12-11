@@ -250,22 +250,25 @@ or from the declaration's default when the part has received no value.
 A message updates its held value even when an ordinary condition prevents
 a start. Repeated values remain eligible by default.
 
-A one-shot slot with `trigger="start"` can also declare `control_trigger`.
+A slot with `trigger="start"` can also declare `control_trigger`.
 It then starts on matching notes and on matching controller messages.
 Note starts retain the note key, pitch, and velocity. The controller range
 applies only to controller messages, and the note mapping and velocity bounds
 apply only to notes.
 
-Control voices require one-shot playback and have no note key or trigger ID;
-their `voice_start` records `key=null`, `trigger_id=null`, and the authored pitch
+Control starts can use one-shot or unlooped while-held playback. A while-held
+slot responds to note releases for its note-started voices. Controller-started
+voices have no note key or trigger ID. Their `voice_start` records
+`key=null`, `trigger_id=null`, and the authored pitch
 and velocity, with pitch expressed as numeric hertz. Existing chokes and voice
 limits apply, while same-key rules do not. Control voices do not update previous
 keys, physical presses, or note-on counters. Note releases, sustain, or leaving
 the controller range do not release them.
-Sequence positions, random ranges, alternate selections, and crossfades are
-outside this first control-trigger model. The reference preparer still has no
-audio-completion feedback: the consumer finishes one-shots naturally, while the
-trace retains their logical voices until an explicit choke or voice limit.
+Mixed starts can share a sequence position as described below. Random ranges,
+alternate selections, and slot crossfade declarations remain unsupported on
+controller-enabled slots. The reference preparer has no audio-completion
+feedback. The consumer finishes finite playback naturally, while the trace
+retains its logical voices until a release, choke, or voice limit.
 
 The portable [note-condition vectors](../conformance/note-conditions.json) and
 [control-trigger vectors](../conformance/control-triggers.json) define the exact

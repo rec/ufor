@@ -34,7 +34,8 @@
     {"kind": "key_pressure", "tick": 11, "ordinal": 11, "part": "main", "key": 60, "value": 0.75},
     {"kind": "key_pressure", "tick": 12, "ordinal": 12, "part": "main", "key": 60, "value": 0.75},
     {"kind": "key_pressure", "tick": 13, "ordinal": 13, "part": "main", "key": 60, "value": 0.75},
-    {"kind": "key_pressure", "tick": 14, "ordinal": 14, "part": "main", "key": 60, "value": 0.75}
+    {"kind": "key_pressure", "tick": 14, "ordinal": 14, "part": "main", "key": 60, "value": 0.75},
+    {"kind": "release", "tick": 15, "ordinal": 15, "part": "main", "trigger_id": "note"}
   ],
   "starts": [
     [0, "mixed", "note", 330.0, 0.5],
@@ -43,5 +44,6 @@
     [11, "mixed", null, 220.0, 0.75],
     [14, "mixed", null, 220.0, 0.75]
   ],
-  "slot_sequence_positions": {"main": {"mixed": 1}, "other": {"mixed": 1}}
+  "slot_sequence_positions": {"main": {"mixed": 1}, "other": {"mixed": 1}},
+  "while_held_retirements": [[15, "voice-0"]]
 }
