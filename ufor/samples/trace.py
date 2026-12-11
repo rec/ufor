@@ -188,6 +188,7 @@ class EligibilityContext(TypedDict):
     key_pressure: NotRequired[float]
     control_value_changed: NotRequired[bool]
     slot_sequence_positions: NotRequired[dict[Identifier, int]]
+    key_latches: NotRequired[dict[Identifier, bool]]
 
 
 def matching_slots(slots: list[Slot], context: EligibilityContext) -> list[Slot]:
@@ -221,6 +222,10 @@ def matching_slots(slots: list[Slot], context: EligibilityContext) -> list[Slot]
         )
         and (not s.articulations or context['active_articulation'] in s.articulations)
         and all((c.key in held_keys) == c.pressed for c in s.key_conditions)
+        and (
+            s.key_latch is None
+            or context.get('key_latches', {}).get(s.name, s.key_latch.initially_enabled)
+        )
         and (s.previous_key is None or context['previous_key'] == s.previous_key)
         and (
             s.key_pressure is None
@@ -346,6 +351,12 @@ def prepare(
     slices = {s.name: s for s in instrument.slices}
     selections = {s.name: s for s in instrument.settings.selections}
     slots_by_name = {s.name: s for s in instrument.slots}
+    key_latches = {
+        s.name: s.key_latch for s in instrument.slots if s.key_latch is not None
+    }
+    track_held_keys = bool(key_latches) or any(
+        s.key_conditions for s in instrument.slots
+    )
     control_defaults = {n: c.default for n, c in instrument.settings.controls.items()}
     key_pressure_control = instrument.settings.key_pressure_control
     sustain_definition = instrument.settings.sustain
@@ -371,6 +382,33 @@ def prepare(
         if s.sequence is not None and s.control_trigger is not None
     ]
 
+    def update_key_latches(part: Identifier, key: int, *, pressed: bool) -> None:
+        nonlocal state
+        if not key_latches:
+            return
+        previous = state.articulations.get(
+            part, articulations.default if articulations is not None else None
+        )
+        switch = keyswitches.get(key) if pressed else None
+        changed: dict[Identifier, bool] = {}
+        for name, latch in key_latches.items():
+            edges = latch.press if pressed else latch.release
+            action = next((e.enabled for e in edges if e.key == key), None)
+            if action is None and switch is not None and latch.articulation is not None:
+                if switch[0] == latch.articulation:
+                    action = True
+                elif previous == latch.articulation:
+                    action = False
+            if action is not None:
+                changed[name] = action
+        if changed:
+            state = state.model_copy(
+                update={
+                    'key_latches': state.key_latches
+                    | {part: state.key_latches.get(part, {}) | changed}
+                }
+            )
+
     def selected_slots(
         part: Identifier,
         kind: enums.TriggerKind,
@@ -393,6 +431,7 @@ def prepare(
             velocity=velocity,
             active_articulation=active,
             held_keys=list(state.held_keys.get(part, {}).values()),
+            key_latches=state.key_latches.get(part, {}),
             previous_key=state.previous_keys.get(part),
             controls=controls_at(part, event),
             control_event=(event.control, event.value)
@@ -927,6 +966,7 @@ def prepare(
                 )
             elif plan.physical_index is not None:
                 trigger = triggers[plan.physical_index]
+                update_key_latches(trigger.part, trigger.key, pressed=False)
                 actions.append(
                     TriggerRelease(
                         tick=event.tick,
@@ -935,7 +975,7 @@ def prepare(
                         trigger_id=event.trigger_id,
                     )
                 )
-                if any(s.key_conditions for s in instrument.slots):
+                if track_held_keys:
                     held = dict(state.held_keys.get(trigger.part, {}))
                     held.pop(trigger.trigger_id, None)
                     state = state.model_copy(
@@ -989,6 +1029,7 @@ def prepare(
                     release_logically(index, event)
         elif isinstance(event, Trigger):
             consume = False
+            update_key_latches(event.part, event.key, pressed=True)
             if (switch := keyswitches.get(event.key)) is not None:
                 articulation, consume = switch
                 state = state.model_copy(
@@ -1012,7 +1053,7 @@ def prepare(
                 ):
                     raise ValueError('trigger ID is still active in this part')
                 triggers.remove(previous)
-            if any(s.key_conditions for s in instrument.slots):
+            if track_held_keys:
                 state = state.model_copy(
                     update={
                         'held_keys': state.held_keys

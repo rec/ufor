@@ -9372,6 +9372,17 @@
           "title": "Key Conditions",
           "type": "array"
         },
+        "key_latch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeyLatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "previous_key": {
           "anyOf": [
             {
@@ -10842,6 +10853,64 @@
         "action"
       ],
       "title": "KeyEvent",
+      "type": "object"
+    },
+    "KeyLatch": {
+      "additionalProperties": false,
+      "description": "Set eligibility on articulation changes and physical key edges.",
+      "properties": {
+        "initially_enabled": {
+          "default": false,
+          "title": "Initially Enabled",
+          "type": "boolean"
+        },
+        "articulation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Articulation"
+        },
+        "press": {
+          "items": {
+            "$ref": "#/$defs/KeyLatchEdge"
+          },
+          "title": "Press",
+          "type": "array"
+        },
+        "release": {
+          "items": {
+            "$ref": "#/$defs/KeyLatchEdge"
+          },
+          "title": "Release",
+          "type": "array"
+        }
+      },
+      "title": "KeyLatch",
+      "type": "object"
+    },
+    "KeyLatchEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "integer"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "key",
+        "enabled"
+      ],
+      "title": "KeyLatchEdge",
       "type": "object"
     },
     "KeyPressure": {
@@ -18717,6 +18786,17 @@
           },
           "title": "Key Conditions",
           "type": "array"
+        },
+        "key_latch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeyLatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "previous_key": {
           "anyOf": [

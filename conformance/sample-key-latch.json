@@ -1,0 +1,36 @@
+{
+  "instrument": {
+    "kind": "sample_instrument",
+    "settings": {
+      "controls": {"gate": {}},
+      "articulations": {
+        "ids": ["first", "second"],
+        "default": "first",
+        "keys": [{"key": 24, "articulation": "first"}, {"key": 25, "articulation": "second"}]
+      }
+    },
+    "slices": [{"name": "sample", "asset": "sample", "end_frame": 48000}],
+    "slots": [{
+      "name": "latched", "slice": "sample",
+      "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+      "channels": [{"input": "mono", "output": "mono", "gain": 1}],
+      "control_trigger": {"control": "gate", "minimum_value": 0.5, "pitch_hz": 220, "velocity": 1},
+      "key_latch": {"articulation": "first", "initially_enabled": true, "press": [{"key": 25, "enabled": true}], "release": [{"key": 25, "enabled": false}]},
+      "playback": {"mode": "one_shot"}
+    }]
+  },
+  "events": [
+    {"kind": "trigger", "tick": 0, "ordinal": 0, "part": "main", "trigger_id": "down", "key": 25},
+    {"kind": "trigger", "tick": 1, "ordinal": 1, "part": "main", "trigger_id": "sticky", "key": 24},
+    {"kind": "release", "tick": 2, "ordinal": 2, "part": "main", "trigger_id": "down"},
+    {"kind": "trigger", "tick": 3, "ordinal": 3, "part": "main", "trigger_id": "muted", "key": 60},
+    {"kind": "control_change", "tick": 4, "ordinal": 4, "part": "main", "scope": "part", "control": "gate", "value": 1},
+    {"kind": "trigger", "tick": 5, "ordinal": 5, "part": "other", "trigger_id": "enabled", "key": 60},
+    {"kind": "trigger", "tick": 6, "ordinal": 6, "part": "main", "trigger_id": "again", "key": 24},
+    {"kind": "control_change", "tick": 7, "ordinal": 7, "part": "main", "scope": "part", "control": "gate", "value": 0.75}
+  ],
+  "starts": [[5, "latched"], [7, "latched"]],
+  "previous_keys": {},
+  "held_keys": {"main": {"sticky": 24, "muted": 60, "again": 24}, "other": {"enabled": 60}},
+  "key_latches": {"main": {"latched": true}}
+}

@@ -11,7 +11,13 @@ from ufor.samples.instrument import SampleInstrument
 
 
 @pytest.mark.parametrize(
-    'name', ['note-conditions', 'control-triggers', 'control-trigger-changes']
+    'name',
+    [
+        'note-conditions',
+        'control-triggers',
+        'control-trigger-changes',
+        'sample-key-latch',
+    ],
 )
 def test_selection_matches_portable_event_vectors(name: str) -> None:
     case = json.loads(Path(f'conformance/{name}.json').read_text())
@@ -22,6 +28,7 @@ def test_selection_matches_portable_event_vectors(name: str) -> None:
     assert [[a.tick, a.template] for a in starts] == case['starts']
     assert result.snapshots[0].selection.previous_keys == case['previous_keys']
     assert result.snapshots[0].selection.held_keys == case['held_keys']
+    assert result.snapshots[0].selection.key_latches == case.get('key_latches', {})
     assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
     if name == 'control-triggers':
         assert [

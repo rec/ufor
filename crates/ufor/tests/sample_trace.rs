@@ -557,6 +557,7 @@ fn sample_trace_preserves_control_scope_admission_and_selection_history() {
         include_str!("../../../conformance/note-conditions.json"),
         include_str!("../../../conformance/control-triggers.json"),
         include_str!("../../../conformance/control-trigger-changes.json"),
+        include_str!("../../../conformance/sample-key-latch.json"),
     ] {
         let mut case: Value = serde_json::from_str(fixture).unwrap();
         case["events"].as_array_mut().unwrap().reverse();
@@ -578,6 +579,7 @@ fn sample_trace_preserves_control_scope_admission_and_selection_history() {
         let selection = &result["snapshots"][0]["selection"];
         assert_eq!(selection["previous_keys"], case["previous_keys"]);
         assert_eq!(selection["held_keys"], case["held_keys"]);
+        assert_eq!(selection["key_latches"], case["key_latches"]);
         if let Some(retirements) = case.get("retirements") {
             let actual: Vec<_> = actions
                 .iter()
@@ -594,6 +596,29 @@ fn sample_trace_preserves_control_scope_admission_and_selection_history() {
             );
         }
     }
+}
+
+#[test]
+fn restored_key_latch_keeps_physical_release_override() {
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/sample-key-latch.json")).unwrap();
+    let slots = PreparedSlots::from_json(
+        &case["instrument"].to_string(),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let expected = trace::prepare(&slots, &events, 1).unwrap();
+    let mut before = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    let mut actual = before.advance(3, &events[..3]).unwrap();
+    let mut restored = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    restored
+        .restore(
+            trace::TraceCheckpoint::from_json(&before.checkpoint().to_json().unwrap()).unwrap(),
+        )
+        .unwrap();
+    actual.extend(restored.advance(8, &events[3..]).unwrap());
+    assert_eq!(json!(actual), json!(expected.actions));
 }
 
 #[test]

@@ -23,6 +23,8 @@ pub struct SelectionSnapshot {
     pub slot_sequence_positions: BTreeMap<Identifier, BTreeMap<Identifier, u64>>,
     #[serde(default)]
     pub articulations: BTreeMap<Identifier, Option<Identifier>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub key_latches: BTreeMap<Identifier, BTreeMap<Identifier, bool>>,
     #[serde(default)]
     pub controls: BTreeMap<Identifier, BTreeMap<Identifier, f64>>,
     #[serde(default)]
@@ -68,6 +70,7 @@ impl<'a> SelectionState<'a> {
                 note_on_counts: BTreeMap::new(),
                 slot_sequence_positions: BTreeMap::new(),
                 articulations: BTreeMap::new(),
+                key_latches: BTreeMap::new(),
                 controls: BTreeMap::new(),
                 held_keys: BTreeMap::new(),
                 previous_keys: BTreeMap::new(),
@@ -112,6 +115,19 @@ impl<'a> SelectionState<'a> {
                 )));
             }
         }
+        for name in snapshot
+            .key_latches
+            .values()
+            .flat_map(|latches| latches.keys())
+        {
+            if !slots
+                .eligibility()
+                .key_latches()
+                .any(|(slot, _)| slot == name)
+            {
+                return Err(Error::Invalid("Unknown snapshot key latch".into()));
+            }
+        }
         if snapshot
             .key_pressures
             .values()
@@ -134,11 +150,12 @@ impl<'a> SelectionState<'a> {
         trigger_id: &Identifier,
         key: i64,
     ) -> Result<bool, Error> {
+        self.update_key_latches(part, key, true);
         if self.history.note_on_counts {
             let count = self.state.note_on_counts.entry(part.clone()).or_default();
             *count = count.checked_add(1).ok_or(Error::ArithmeticRange)?;
         }
-        if self.history.held_keys {
+        if self.history.held_keys || self.history.key_latches {
             self.state
                 .held_keys
                 .entry(part.clone())
@@ -169,12 +186,51 @@ impl<'a> SelectionState<'a> {
 
     /// Drop the held key before evaluating physical and logical release layers.
     pub fn release_key(&mut self, part: &Identifier, trigger_id: &Identifier) {
-        if self.history.held_keys {
-            self.state
-                .held_keys
-                .entry(part.clone())
-                .or_default()
-                .remove(trigger_id);
+        if self.history.held_keys || self.history.key_latches {
+            let held = self.state.held_keys.entry(part.clone()).or_default();
+            if let Some(key) = held.remove(trigger_id) {
+                self.update_key_latches(part, key, false);
+            }
+        }
+    }
+
+    fn update_key_latches(&mut self, part: &Identifier, key: i64, pressed: bool) {
+        if !self.history.key_latches {
+            return;
+        }
+        let previous = self
+            .state
+            .articulations
+            .get(part)
+            .map_or_else(|| self.slots.default_articulation(), Option::as_ref);
+        let switch = self.keyswitches.get(&key).filter(|_| pressed);
+        for (name, latch) in self.slots.eligibility().key_latches() {
+            let edges = if pressed {
+                &latch.press
+            } else {
+                &latch.release
+            };
+            let action = edges
+                .iter()
+                .find(|edge| edge.key == key)
+                .map(|edge| edge.enabled)
+                .or_else(|| {
+                    let (switch, articulation) = (switch?, latch.articulation.as_ref()?);
+                    if switch.articulation.as_ref() == Some(articulation) {
+                        Some(true)
+                    } else if previous == Some(articulation) {
+                        Some(false)
+                    } else {
+                        None
+                    }
+                });
+            if let Some(enabled) = action {
+                self.state
+                    .key_latches
+                    .entry(part.clone())
+                    .or_default()
+                    .insert(name.clone(), enabled);
+            }
         }
     }
 
@@ -350,6 +406,12 @@ impl<'a> SelectionState<'a> {
                 .into_iter()
                 .flat_map(|keys| keys.values().copied())
                 .collect(),
+            key_latches: self
+                .state
+                .key_latches
+                .get(part)
+                .cloned()
+                .unwrap_or_default(),
             previous_key: self.state.previous_keys.get(part).copied(),
             controls: self.controls_at(event, part),
             control_event,

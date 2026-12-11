@@ -105,6 +105,9 @@ class SelectionState(Model):
         default_factory=dict, exclude_if=lambda v: not v
     )
     articulations: dict[Identifier, Identifier | None] = Field(default_factory=dict)
+    key_latches: dict[Identifier, dict[Identifier, StrictBool]] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
     controls: dict[Identifier, dict[Identifier, Bipolar]] = Field(default_factory=dict)
     held_keys: dict[Identifier, dict[Identifier, NoteKey]] = Field(default_factory=dict)
     previous_keys: dict[Identifier, NoteKey] = Field(default_factory=dict)
@@ -377,6 +380,26 @@ class KeyCondition(Model):
 
     key: NoteKey
     pressed: StrictBool
+
+
+class KeyLatchEdge(Model):
+    key: NoteKey
+    enabled: StrictBool
+
+
+class KeyLatch(Model):
+    """Set eligibility on articulation changes and physical key edges."""
+
+    initially_enabled: StrictBool = False
+    articulation: Identifier | None = None
+    press: list[KeyLatchEdge] = Field(default_factory=list)
+    release: list[KeyLatchEdge] = Field(default_factory=list)
+
+    @model_validator(mode='after')
+    def distinct_edges(self) -> Self:
+        unique((e.key for e in self.press), 'key latch press')
+        unique((e.key for e in self.release), 'key latch release')
+        return self
 
 
 class ControlTrigger(ControlCondition):

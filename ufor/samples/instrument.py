@@ -53,6 +53,7 @@ from .selection import (
     ControlCondition,
     ControlTrigger,
     KeyCondition,
+    KeyLatch,
     KeyPressureRange,
     NoteVoicePool,
     RandomRange,
@@ -222,6 +223,7 @@ class _Slot(_SamplerLayer):
     articulations: list[Identifier] = Field(default_factory=list)
     control_conditions: list[ControlCondition] = Field(default_factory=list)
     key_conditions: list[KeyCondition] = Field(default_factory=list)
+    key_latch: KeyLatch | None = Field(default=None, exclude_if=lambda v: v is None)
     previous_key: base.NoteKey | None = None
     control_trigger: ControlTrigger | None = None
     variation: Variation = Variation()
@@ -712,7 +714,10 @@ class SampleInstrument(Model):
                 raise ValueError('microphone and alignment_frames require take')
             elif selection is not None:
                 take_modes.setdefault((selection, slot.trigger), set()).add(False)
-            if missing := set(slot.articulations) - articulations:
+            required_articulations = set(slot.articulations)
+            if slot.key_latch is not None and slot.key_latch.articulation is not None:
+                required_articulations.add(slot.key_latch.articulation)
+            if missing := required_articulations - articulations:
                 raise ValueError(
                     f'Slot {slot.name}: unknown articulations {sorted(missing)}'
                 )

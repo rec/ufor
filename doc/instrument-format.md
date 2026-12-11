@@ -652,6 +652,15 @@ release by trigger identity remains a requirement for future support. Release-sl
 selection currently reads the part's articulation at release time; the trace does
 not retain an independent onset articulation for later release selection.
 
+A sample slot can also use `key_latch` to gate selection with a part-local
+boolean. It starts at `initially_enabled`. Selecting its optional
+`articulation` enables the latch, and replacing that articulation clears it.
+The `press` and `release` actions assign the latch on physical key edges, including
+consumed switches. A key assignment takes precedence over an articulation
+change on the same event. Selection observes the new state on that event.
+Snapshots preserve the latch and physical keys so a restored release updates
+the same part and slot.
+
 Layer crossfades remain separate from modulation routes. Key/velocity transitions
 must fit inside the slot's eligibility range; control fades use declared control
 domains. Clamp normalized transition position to [0,1]. Linear fade-in/out uses

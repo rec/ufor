@@ -95,6 +95,8 @@ pub struct Context {
     pub velocity: f64,
     pub active_articulation: Option<Identifier>,
     pub held_keys: Vec<i64>,
+    #[serde(default)]
+    pub key_latches: BTreeMap<Identifier, bool>,
     pub previous_key: Option<i64>,
     pub controls: BTreeMap<Identifier, f64>,
     pub control_event: Option<(Identifier, f64)>,
@@ -120,6 +122,8 @@ pub(super) struct Slot {
     #[serde(default)]
     key_conditions: Vec<KeyCondition>,
     #[serde(default)]
+    key_latch: Option<KeyLatch>,
+    #[serde(default)]
     previous_key: Option<i64>,
     #[serde(default)]
     control_conditions: Vec<ControlCondition>,
@@ -142,6 +146,26 @@ struct KeyPressureRange {
     maximum: f64,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct KeyLatch {
+    #[serde(default)]
+    pub(super) initially_enabled: bool,
+    #[serde(default)]
+    pub(super) articulation: Option<Identifier>,
+    #[serde(default)]
+    pub(super) press: Vec<KeyLatchEdge>,
+    #[serde(default)]
+    pub(super) release: Vec<KeyLatchEdge>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct KeyLatchEdge {
+    pub(super) key: i64,
+    pub(super) enabled: bool,
+}
+
 impl Slot {
     pub(super) fn validate_references(
         &self,
@@ -151,6 +175,11 @@ impl Slot {
         if self
             .articulations
             .iter()
+            .chain(
+                self.key_latch
+                    .iter()
+                    .filter_map(|latch| latch.articulation.as_ref()),
+            )
             .any(|name| !articulations.contains(name))
         {
             return Err(invalid(format!(
@@ -284,6 +313,7 @@ pub struct Eligibility(Vec<Slot>);
 #[derive(Clone, Default)]
 pub(super) struct History {
     pub(super) held_keys: bool,
+    pub(super) key_latches: bool,
     pub(super) previous_keys: bool,
     pub(super) note_on_counts: bool,
 }
@@ -303,10 +333,17 @@ impl Eligibility {
         let mut history = History::default();
         for slot in &self.0 {
             history.held_keys |= !slot.key_conditions.is_empty();
+            history.key_latches |= slot.key_latch.is_some();
             history.previous_keys |= slot.previous_key.is_some();
             history.note_on_counts |= slot.sequence.is_some() && slot.control_trigger.is_none();
         }
         history
+    }
+
+    pub(super) fn key_latches(&self) -> impl Iterator<Item = (&Identifier, &KeyLatch)> {
+        self.0
+            .iter()
+            .filter_map(|slot| Some((&slot.name, slot.key_latch.as_ref()?)))
     }
 
     pub(crate) fn requires_pitch(&self, key: i64, velocity: f64) -> bool {
@@ -327,6 +364,19 @@ impl Eligibility {
         for slot in &slots {
             if !names.insert(&slot.name) {
                 return Err(invalid("duplicate sample slot"));
+            }
+            if let Some(latch) = &slot.key_latch {
+                for edges in [&latch.press, &latch.release] {
+                    if edges
+                        .iter()
+                        .map(|edge| edge.key)
+                        .collect::<BTreeSet<_>>()
+                        .len()
+                        != edges.len()
+                    {
+                        return Err(invalid("duplicate key latch edge"));
+                    }
+                }
             }
             let valid_mapping = if slot.trigger.is_sustain() {
                 slot.mapping.has_sustain_mapping()
@@ -449,6 +499,13 @@ impl Eligibility {
                     .key_conditions
                     .iter()
                     .any(|c| held.contains(&c.key) != c.pressed)
+                || slot.key_latch.as_ref().is_some_and(|latch| {
+                    !context
+                        .key_latches
+                        .get(&slot.name)
+                        .copied()
+                        .unwrap_or(latch.initially_enabled)
+                })
                 || slot
                     .previous_key
                     .is_some_and(|key| Some(key) != context.previous_key)
