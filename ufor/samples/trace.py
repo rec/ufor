@@ -433,6 +433,10 @@ def prepare(
                     and _matches_control_range(
                         slot.control_trigger, context['control_event']
                     )
+                    and (
+                        slot.random_range is None
+                        or slot.random_range.contains(context['random_value'])
+                    )
                 ):
                     positions[slot.name] = (
                         positions.get(slot.name, 0) % slot.sequence.length + 1

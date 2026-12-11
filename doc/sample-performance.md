@@ -264,8 +264,9 @@ and velocity, with pitch expressed as numeric hertz. Existing chokes and voice
 limits apply, while same-key rules do not. Control voices do not update previous
 keys, physical presses, or note-on counters. Note releases, sustain, or leaving
 the controller range do not release them.
-Mixed starts can share a sequence position as described below. Random ranges,
-alternate selections, and slot crossfade declarations remain unsupported on
+Mixed starts can share a sequence position as described below. Seeded random
+ranges can select controller starts.
+Alternate selections and slot crossfade declarations remain unsupported on
 controller-enabled slots. The reference preparer has no audio-completion
 feedback. The consumer finishes finite playback naturally, while the trace
 retains its logical voices until a release, choke, or voice limit.
@@ -356,9 +357,10 @@ steps. Source-format conversion rules belong to safaz.
 
 With `control_trigger`, each part instead keeps a position for that slot in
 `SelectionState.slot_sequence_positions`. A mapped note-on advances a mixed
-slot's position before its velocity or ordinary conditions are checked. Every
-in-range part-scoped controller message advances the position before ordinary
-conditions and the repeated-value check. A slot can start only when the new
+slot's position before its velocity, random range, or ordinary conditions
+are checked. An in-range part-scoped controller message advances the position
+if it passes the random range. Ordinary conditions and the repeated-value
+check follow that advance. A slot can start only when the new
 position matches its declared step.
 
 ## Random Range Conditions

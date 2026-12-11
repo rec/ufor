@@ -271,6 +271,12 @@ struct RandomRange {
     maximum: f64,
 }
 
+impl RandomRange {
+    fn contains(&self, value: f64) -> bool {
+        (self.minimum..self.maximum).contains(&value)
+    }
+}
+
 /// Validated slot predicates in instrument declaration order.
 #[derive(Debug)]
 pub struct Eligibility(Vec<Slot>);
@@ -330,7 +336,6 @@ impl Eligibility {
             let starts = matches!(slot.trigger, Trigger::Start | Trigger::Control);
             if slot.trigger == Trigger::Control && slot.control_trigger.is_none()
                 || !starts && (slot.control_trigger.is_some() || slot.sequence.is_some())
-                || slot.control_trigger.is_some() && slot.random_range.is_some()
                 || !valid_mapping
             {
                 return Err(invalid(
@@ -383,6 +388,10 @@ impl Eligibility {
                         .key
                         .is_none_or(|key| slot.mapping.note_range().contains(&key))
                         && control.in_range(context)
+                        && slot
+                            .random_range
+                            .as_ref()
+                            .is_none_or(|r| r.contains(context.random_value))
                 }
                 _ => false,
             };
@@ -482,7 +491,7 @@ impl Eligibility {
                 || slot
                     .random_range
                     .as_ref()
-                    .is_some_and(|r| !(r.minimum..r.maximum).contains(&context.random_value))
+                    .is_some_and(|r| !r.contains(context.random_value))
             {
                 continue;
             }

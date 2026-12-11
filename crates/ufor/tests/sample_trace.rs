@@ -623,17 +623,27 @@ fn restored_controller_ranges_remember_values_seen_before_the_checkpoint() {
 
 #[test]
 fn restored_slot_sequence_is_shared_by_note_and_control_starts() {
-    for mode in ["one_shot", "while_held"] {
-        assert_mixed_starts_with_playback(mode);
+    for (mode, random_gate) in [
+        ("one_shot", false),
+        ("while_held", false),
+        ("one_shot", true),
+    ] {
+        assert_mixed_starts_with_playback(mode, random_gate);
     }
 }
 
-fn assert_mixed_starts_with_playback(mode: &str) {
+fn assert_mixed_starts_with_playback(mode: &str, random_gate: bool) {
     let mut case: Value = serde_json::from_str(include_str!(
         "../../../conformance/mixed-trigger-sequence.json"
     ))
     .unwrap();
     case["instrument"]["slots"][0]["playback"]["mode"] = json!(mode);
+    let prefix = if random_gate {
+        case["instrument"]["slots"][0]["random_range"] = case["random_range"].clone();
+        "random_"
+    } else {
+        ""
+    };
     let slots = PreparedSlots::from_json(
         &case["instrument"].to_string(),
         PreparationLimits::default(),
@@ -656,7 +666,7 @@ fn assert_mixed_starts_with_playback(mode: &str) {
             ])
         })
         .collect();
-    assert_eq!(json!(starts), case["starts"]);
+    assert_eq!(json!(starts), case[format!("{prefix}starts")]);
     let retirements: Vec<_> = expected["actions"]
         .as_array()
         .unwrap()
@@ -672,7 +682,7 @@ fn assert_mixed_starts_with_playback(mode: &str) {
     assert_eq!(json!(retirements), expected_retirements);
     assert_eq!(
         expected["snapshots"][0]["selection"]["slot_sequence_positions"],
-        case["slot_sequence_positions"]
+        case[format!("{prefix}slot_sequence_positions")]
     );
 
     let mut before = trace::TraceSession::new(&slots, 1, 0, None).unwrap();

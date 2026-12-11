@@ -45,5 +45,12 @@
     [14, "mixed", null, 220.0, 0.75]
   ],
   "slot_sequence_positions": {"main": {"mixed": 1}, "other": {"mixed": 1}},
-  "while_held_retirements": [[15, "voice-0"]]
+  "while_held_retirements": [[15, "voice-0"]],
+  "random_range": {"minimum": 0.25, "maximum": 0.75},
+  "random_starts": [
+    [0, "mixed", "note", 330.0, 0.5],
+    [5, "mixed", null, 220.0, 0.75],
+    [11, "mixed", null, 220.0, 0.75]
+  ],
+  "random_slot_sequence_positions": {"main": {"mixed": 3}, "other": {"mixed": 1}}
 }

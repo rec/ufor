@@ -36,12 +36,19 @@ def test_selection_matches_portable_event_vectors(name: str) -> None:
         assert len(result.snapshots[0].voices) == 3
 
 
-@pytest.mark.parametrize('mode', ['one_shot', 'while_held'])
+@pytest.mark.parametrize(
+    ('mode', 'random_gate'),
+    [('one_shot', False), ('while_held', False), ('one_shot', True)],
+)
 def test_note_and_control_starts_share_a_sequence_and_release_only_notes(
-    mode: str,
+    mode: str, random_gate: bool
 ) -> None:
     case = json.loads(Path('conformance/mixed-trigger-sequence.json').read_text())
-    case['instrument']['slots'][0]['playback']['mode'] = mode
+    slot = case['instrument']['slots'][0]
+    slot['playback']['mode'] = mode
+    if random_gate:
+        slot['random_range'] = case['random_range']
+    prefix = 'random_' if random_gate else ''
     instrument = SampleInstrument.model_validate(case['instrument'])
     events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
 
@@ -51,10 +58,10 @@ def test_note_and_control_starts_share_a_sequence_and_release_only_notes(
         [a.tick, a.template, a.trigger_id, a.pitch_hz, a.velocity]
         for a in result.actions
         if isinstance(a, trace.VoiceStart)
-    ] == case['starts']
+    ] == case[f'{prefix}starts']
     assert (
         result.snapshots[0].selection.slot_sequence_positions
-        == case['slot_sequence_positions']
+        == case[f'{prefix}slot_sequence_positions']
     )
     assert [
         [a.tick, a.voice_id] for a in result.actions if isinstance(a, VoiceRetirement)
