@@ -820,6 +820,12 @@ partitions and snapshot continuation.
 
 ## Processing and channels
 
+The sampler's `note_velocity` binding supplies normalized velocity from
+`0` to `1` for voices with a note key. It supplies `2` for a keyless start.
+Use a voice source with domain `[0,2]` to author separate values for these
+starts. The `velocity` binding includes the configured controller-trigger
+velocity and retains domain `[0,1]`.
+
 Instrument and slot processing both run per voice, before mixing. Instrument
 settings affect every voice; they are not a single post-mix effect. Their
 volume and tuning add in dB/cents, while polarity inversion composes by XOR.

@@ -143,6 +143,8 @@ control declarations. It checks:
 
 - Binding names are unique and match the source names exactly.
 - Key and velocity sources are voice scoped; velocity has domain `[0,1]`.
+- Sampler `note_velocity` is voice scoped with domain `[0,2]`. Note starts
+  supply normalized velocity in `[0,1]`. Keyless starts supply `2`.
   Key source bounds and mapping inputs are integer-valued.
 - Control references exist, their source domain exactly matches unipolar `[0,1]`
   or bipolar `[-1,1]`, and the source is not voice scoped.

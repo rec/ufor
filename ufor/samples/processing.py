@@ -418,8 +418,10 @@ def portable_smoothing(value: object, info: pydantic.ValidationInfo) -> object:
 
 
 class EventBinding(Model):
+    """Sampler note velocity is in [0, 1], with 2 for a keyless start."""
+
     name: modulation_contract.Identifier
-    kind: Literal['key', 'velocity']
+    kind: Literal['key', 'velocity', 'note_velocity']
 
     model_config = pydantic.ConfigDict(revalidate_instances='always')
 
@@ -1427,6 +1429,9 @@ def _validate_event_source(
             for p in r.points
         ):
             raise ValueError('NoteKey mapping inputs must be integers')
+    elif binding.kind == 'note_velocity':
+        if (source.minimum, source.maximum) != (0, 2):
+            raise ValueError('Note velocity source domain must be [0, 2]')
     elif (source.minimum, source.maximum) != (0, 1):
         raise ValueError('Velocity source domain must be [0, 1]')
 

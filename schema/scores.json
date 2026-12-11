@@ -5444,6 +5444,7 @@
                 "envelfo": "#/$defs/GeneratorBinding",
                 "follower": "#/$defs/FollowerBinding",
                 "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
                 "velocity": "#/$defs/EventBinding"
               },
               "propertyName": "kind"
@@ -6895,6 +6896,7 @@
     },
     "EventBinding": {
       "additionalProperties": false,
+      "description": "Sampler note velocity is in [0, 1], with 2 for a keyless start.",
       "properties": {
         "name": {
           "maxLength": 4096,
@@ -6904,7 +6906,8 @@
         "kind": {
           "enum": [
             "key",
-            "velocity"
+            "velocity",
+            "note_velocity"
           ],
           "title": "Kind",
           "type": "string"
@@ -7749,6 +7752,7 @@
                 "envelfo": "#/$defs/GeneratorBinding",
                 "follower": "#/$defs/FollowerBinding",
                 "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
                 "velocity": "#/$defs/EventBinding"
               },
               "propertyName": "kind"
@@ -9053,6 +9057,7 @@
                 "envelfo": "#/$defs/GeneratorBinding",
                 "follower": "#/$defs/FollowerBinding",
                 "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
                 "velocity": "#/$defs/EventBinding"
               },
               "propertyName": "kind"
@@ -13039,6 +13044,7 @@
                 "envelfo": "#/$defs/GeneratorBinding",
                 "follower": "#/$defs/FollowerBinding",
                 "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
                 "velocity": "#/$defs/EventBinding"
               },
               "propertyName": "kind"
@@ -18181,6 +18187,7 @@
                 "envelfo": "#/$defs/GeneratorBinding",
                 "follower": "#/$defs/FollowerBinding",
                 "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
                 "velocity": "#/$defs/EventBinding"
               },
               "propertyName": "kind"
@@ -18396,6 +18403,7 @@
                 "envelfo": "#/$defs/GeneratorBinding",
                 "follower": "#/$defs/FollowerBinding",
                 "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
                 "velocity": "#/$defs/EventBinding"
               },
               "propertyName": "kind"
@@ -19900,6 +19908,7 @@
                 "envelfo": "#/$defs/GeneratorBinding",
                 "follower": "#/$defs/FollowerBinding",
                 "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
                 "velocity": "#/$defs/EventBinding"
               },
               "propertyName": "kind"
@@ -21338,6 +21347,7 @@
                 "envelfo": "#/$defs/GeneratorBinding",
                 "follower": "#/$defs/FollowerBinding",
                 "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
                 "velocity": "#/$defs/EventBinding"
               },
               "propertyName": "kind"
@@ -23116,6 +23126,7 @@
                 "envelfo": "#/$defs/GeneratorBinding",
                 "follower": "#/$defs/FollowerBinding",
                 "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
                 "velocity": "#/$defs/EventBinding"
               },
               "propertyName": "kind"
@@ -23325,6 +23336,7 @@
                 "envelfo": "#/$defs/GeneratorBinding",
                 "follower": "#/$defs/FollowerBinding",
                 "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
                 "velocity": "#/$defs/EventBinding"
               },
               "propertyName": "kind"
@@ -23533,6 +23545,7 @@
                 "envelfo": "#/$defs/GeneratorBinding",
                 "follower": "#/$defs/FollowerBinding",
                 "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
                 "velocity": "#/$defs/EventBinding"
               },
               "propertyName": "kind"

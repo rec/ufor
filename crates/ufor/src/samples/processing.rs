@@ -21,6 +21,9 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum EventKind {
     Key,
     Velocity,
+    /// Normalized note-on velocity, or 2 for a keyless sampler start.
+    #[serde(rename = "note_velocity")]
+    NoteVelocity,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -233,6 +236,10 @@ impl<'de> Deserialize<'de> for Binding {
                 v.kind = Some(EventKind::Velocity);
                 EventBinding::try_from(v).map(Self::Event)
             }
+            BindingDefinition::NoteVelocity(mut v) => {
+                v.kind = Some(EventKind::NoteVelocity);
+                EventBinding::try_from(v).map(Self::Event)
+            }
             BindingDefinition::Control(v) => ControlBinding::try_from(v).map(Self::Control),
             BindingDefinition::Envelfo(v) => GeneratorBinding::try_from(v).map(Self::Generator),
             BindingDefinition::Follower(v) => FollowerBinding::try_from(v).map(Self::Follower),
@@ -386,6 +393,11 @@ pub(crate) fn validate_local_with_limit(
                 match binding.kind {
                     EventKind::Velocity if source.minimum() != 0.0 || source.maximum() != 1.0 => {
                         return Err(invalid("velocity source domain must be [0,1]"));
+                    }
+                    EventKind::NoteVelocity
+                        if source.minimum() != 0.0 || source.maximum() != 2.0 =>
+                    {
+                        return Err(invalid("note velocity source domain must be [0,2]"));
                     }
                     EventKind::Key
                         if source.minimum().fract() != 0.0
@@ -619,6 +631,8 @@ impl From<FollowerBinding> for FollowerDefinition {
 enum BindingDefinition {
     Key(EventDefinition),
     Velocity(EventDefinition),
+    #[serde(rename = "note_velocity")]
+    NoteVelocity(EventDefinition),
     Control(ControlDefinition),
     Envelfo(GeneratorDefinition),
     Follower(FollowerDefinition),

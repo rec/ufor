@@ -386,6 +386,11 @@ class SynthInstrument(Model):
         for voice in self.voices:
             voice.validate_controls(self.controls)
             for binding in voice.bindings:
+                if (
+                    isinstance(binding, EventBinding)
+                    and binding.kind == 'note_velocity'
+                ):
+                    raise ValueError('Note velocity bindings require a sampler')
                 if isinstance(binding, EventBinding) and binding.kind == 'key':
                     source = next(
                         s for s in voice.modulation.sources if s.name == binding.name

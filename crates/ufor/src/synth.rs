@@ -651,6 +651,9 @@ fn validate_instrument_voice(
     for binding in settings.bindings() {
         let binding = match binding {
             Binding::Event(binding) if binding.kind() == EventKind::Key => binding,
+            Binding::Event(binding) if binding.kind() == EventKind::NoteVelocity => {
+                return Err(invalid("Note velocity bindings require a sampler"));
+            }
             _ => continue,
         };
         let source = sources[binding.name()];
