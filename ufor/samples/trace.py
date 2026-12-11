@@ -308,7 +308,9 @@ def prepare(
     validate_event = validate_event or instrument.validate_event
     articulations = instrument.settings.articulations
     keyswitches: dict[int, tuple[Identifier | None, bool]] = {}
+    preserving_keys: set[int] = set()
     if articulations is not None:
+        preserving_keys = {k.key for k in articulations.keys if k.preserve_selection}
         if prepare_keyswitches is not None:
             keyswitches = prepare_keyswitches(articulations)
         elif articulations.controls:
@@ -389,7 +391,9 @@ def prepare(
         previous = state.articulations.get(
             part, articulations.default if articulations is not None else None
         )
-        switch = keyswitches.get(key) if pressed else None
+        switch = (
+            keyswitches.get(key) if pressed and key not in preserving_keys else None
+        )
         changed: dict[Identifier, bool] = {}
         for name, latch in key_latches.items():
             edges = latch.press if pressed else latch.release
@@ -1032,12 +1036,13 @@ def prepare(
             update_key_latches(event.part, event.key, pressed=True)
             if (switch := keyswitches.get(event.key)) is not None:
                 articulation, consume = switch
-                state = state.model_copy(
-                    update={
-                        'articulations': state.articulations
-                        | {event.part: articulation}
-                    }
-                )
+                if event.key not in preserving_keys:
+                    state = state.model_copy(
+                        update={
+                            'articulations': state.articulations
+                            | {event.part: articulation}
+                        }
+                    )
             previous = next(
                 (
                     t

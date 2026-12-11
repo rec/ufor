@@ -11016,6 +11016,11 @@
           "default": true,
           "title": "Consume",
           "type": "boolean"
+        },
+        "preserve_selection": {
+          "default": false,
+          "title": "Preserve Selection",
+          "type": "boolean"
         }
       },
       "required": [

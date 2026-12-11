@@ -6,7 +6,11 @@
       "articulations": {
         "ids": ["first", "second"],
         "default": "first",
-        "keys": [{"key": 24, "articulation": "first"}, {"key": 25, "articulation": "second"}]
+        "keys": [
+          {"key": 24, "articulation": "first"},
+          {"key": 25, "articulation": "second"},
+          {"key": 26, "preserve_selection": true}
+        ]
       }
     },
     "slices": [{"name": "sample", "asset": "sample", "end_frame": 48000}],
@@ -27,10 +31,12 @@
     {"kind": "control_change", "tick": 4, "ordinal": 4, "part": "main", "scope": "part", "control": "gate", "value": 1},
     {"kind": "trigger", "tick": 5, "ordinal": 5, "part": "other", "trigger_id": "enabled", "key": 60},
     {"kind": "trigger", "tick": 6, "ordinal": 6, "part": "main", "trigger_id": "again", "key": 24},
-    {"kind": "control_change", "tick": 7, "ordinal": 7, "part": "main", "scope": "part", "control": "gate", "value": 0.75}
+    {"kind": "control_change", "tick": 7, "ordinal": 7, "part": "main", "scope": "part", "control": "gate", "value": 0.75},
+    {"kind": "trigger", "tick": 8, "ordinal": 8, "part": "main", "trigger_id": "blank", "key": 26},
+    {"kind": "control_change", "tick": 9, "ordinal": 9, "part": "main", "scope": "part", "control": "gate", "value": 0.875}
   ],
-  "starts": [[5, "latched"], [7, "latched"]],
+  "starts": [[5, "latched"], [7, "latched"], [9, "latched"]],
   "previous_keys": {},
-  "held_keys": {"main": {"sticky": 24, "muted": 60, "again": 24}, "other": {"enabled": 60}},
+  "held_keys": {"main": {"sticky": 24, "muted": 60, "again": 24, "blank": 26}, "other": {"enabled": 60}},
   "key_latches": {"main": {"latched": true}}
 }

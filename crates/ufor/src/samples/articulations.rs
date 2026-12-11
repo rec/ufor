@@ -79,6 +79,8 @@ pub struct KeySwitch {
     pub behavior: KeyBehavior,
     #[serde(default = "yes")]
     pub consume: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preserve_selection: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -121,6 +123,11 @@ impl TryFrom<Definition> for Articulations {
         for switch in &value.keys {
             if !keys.insert(switch.key) {
                 return Err(invalid("duplicate keyswitch key"));
+            }
+            if switch.preserve_selection && switch.articulation.is_some() {
+                return Err(invalid(
+                    "a keyswitch cannot select an articulation and preserve selection",
+                ));
             }
         }
         let references = value

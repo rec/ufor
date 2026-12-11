@@ -346,6 +346,17 @@ class KeySwitch(Model):
     articulation: Identifier | None = None
     behavior: enums.KeyBehavior = enums.KeyBehavior.latched
     consume: StrictBool = True
+    preserve_selection: StrictBool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
+
+    @model_validator(mode='after')
+    def consistent_selection(self) -> Self:
+        if self.preserve_selection and self.articulation is not None:
+            raise ValueError(
+                'A keyswitch cannot select an articulation and preserve selection'
+            )
+        return self
 
 
 class ControlSwitch(Model):

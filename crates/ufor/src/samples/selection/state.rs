@@ -165,9 +165,11 @@ impl<'a> SelectionState<'a> {
         let Some(switch) = self.keyswitches.get(&key) else {
             return Ok(false);
         };
-        self.state
-            .articulations
-            .insert(part.clone(), switch.articulation.clone());
+        if !switch.preserve_selection {
+            self.state
+                .articulations
+                .insert(part.clone(), switch.articulation.clone());
+        }
         Ok(switch.consume)
     }
 
@@ -203,7 +205,10 @@ impl<'a> SelectionState<'a> {
             .articulations
             .get(part)
             .map_or_else(|| self.slots.default_articulation(), Option::as_ref);
-        let switch = self.keyswitches.get(&key).filter(|_| pressed);
+        let switch = self
+            .keyswitches
+            .get(&key)
+            .filter(|switch| pressed && !switch.preserve_selection);
         for (name, latch) in self.slots.eligibility().key_latches() {
             let edges = if pressed {
                 &latch.press

@@ -914,7 +914,9 @@ before release at one tick can change whether that release is deferred.
 Sample articulation keyswitches are part-local. A latched switch remains active
 after its key is released; a consumed switch produces no sample voice. With no
 declared default, articulation-gated slots remain silent until selected. A
-switch key with no assigned articulation clears the current selection. Slot
+switch key with no assigned articulation clears the current selection by
+default. Set `preserve_selection=true` to leave the selection and its
+articulation-driven latches in place. Physical latch edges still apply. Slot
 control conditions are inclusive and read the last part-scoped value, or the
 declared control default until a change arrives. Preparation snapshots retain
 both the selected articulation and the last part control values.

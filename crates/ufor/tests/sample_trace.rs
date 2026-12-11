@@ -617,7 +617,7 @@ fn restored_key_latch_keeps_physical_release_override() {
             trace::TraceCheckpoint::from_json(&before.checkpoint().to_json().unwrap()).unwrap(),
         )
         .unwrap();
-    actual.extend(restored.advance(8, &events[3..]).unwrap());
+    actual.extend(restored.advance(10, &events[3..]).unwrap());
     assert_eq!(json!(actual), json!(expected.actions));
 }
 

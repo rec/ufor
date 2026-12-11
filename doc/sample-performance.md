@@ -509,7 +509,9 @@ Declare articulation IDs, a default, and optional key/control bindings.
 The articulation table requires a duplicate-free `ids` list, which may be empty,
 and an optional `default` naming one of them. With no default, gated slots remain
 silent until an articulation is selected. A keyswitch without an articulation
-clears selection and may consume its note. Key and control binding arrays default to empty.
+clears selection by default. A binding with `preserve_selection=true` leaves
+the selection alone and may still consume its note. Key and control binding
+arrays default to empty.
 Slot articulation lists are duplicate-free references; an empty list means
 eligible in every articulation. Tags remain descriptive.
 
