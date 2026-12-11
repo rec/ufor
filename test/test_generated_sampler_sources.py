@@ -168,7 +168,12 @@ def test_oscillator_pair_parameters_require_the_matching_slot_source() -> None:
     slot.update(case['oscillator_pair'], processing={})
     raw['body']['settings']['controls'] = {'depth': {}}
     slot['bindings'] = [
-        {'kind': 'control', 'name': 'depth', 'control': 'depth', 'callback': {'points': [0, 1]}}
+        {
+            'kind': 'control',
+            'name': 'depth',
+            'control': 'depth',
+            'callback': {'points': [0, 1]},
+        }
     ]
     slot['modulation'] = {
         'sources': [{'name': 'depth', 'scope': 'part', 'minimum': 0, 'maximum': 1}],
