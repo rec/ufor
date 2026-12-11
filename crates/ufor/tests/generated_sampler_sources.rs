@@ -242,6 +242,39 @@ fn stereo_oscillators_preserve_source_and_shared_seeded_phase() {
     }
 }
 
+#[test]
+fn oscillator_pair_parameters_require_the_matching_slot_source() {
+    let case = case();
+    let mut raw = case["score"].clone();
+    raw["body"]["settings"]["controls"] = json!({"depth": {}});
+    let slot = &mut raw["body"]["slots"][0];
+    slot["source"] = case["oscillator_pair"]["source"].clone();
+    slot["channels"] = case["oscillator_pair"]["channels"].clone();
+    slot["processing"] = json!({});
+    slot["bindings"] = json!([{
+        "kind": "control", "name": "depth", "control": "depth", "callback": {"points": [0.0, 1.0]}
+    }]);
+    slot["modulation"] = json!({
+        "sources": [{"name": "depth", "scope": "part", "minimum": 0.0, "maximum": 1.0}],
+        "parameters": [{
+            "target": {"name": "oscillator-pair", "parameter": "depth_scale"},
+            "unit": "ratio", "scope": "voice",
+            "minimum": -0.5, "default": 1.0, "maximum": 1.0
+        }],
+        "routes": [{
+            "name": "depth", "source": "depth",
+            "target": {"name": "oscillator-pair", "parameter": "depth_scale"},
+            "unit": "ratio", "operation": "multiply",
+            "points": [{"input": 0.0, "amount": 0.0}, {"input": 1.0, "amount": -0.5}]
+        }]
+    });
+    let limits = PreparationLimits::default();
+    parse_score(&raw.to_string(), Format::Json, limits).unwrap();
+
+    raw["body"]["slots"][0]["source"] = case["unison"]["source"].clone();
+    assert!(parse_score(&raw.to_string(), Format::Json, limits).is_err());
+}
+
 fn case() -> Value {
     serde_json::from_str(include_str!(
         "../../../conformance/generated-sampler-sources.json"

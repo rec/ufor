@@ -606,10 +606,12 @@ impl SoundValidation {
 }
 
 impl SoundSettings {
-    fn uses_signed_amplitude(&self, target: &Target) -> bool {
+    fn uses_signed_multiplier(&self, target: &Target) -> bool {
         self.sampler
-            && target.name().as_str() == "processing"
-            && target.parameter().as_str() == "amplitude"
+            && matches!(
+                (target.name().as_str(), target.parameter().as_str()),
+                ("processing", "amplitude") | ("oscillator-pair", "depth_scale")
+            )
     }
 
     pub(crate) fn records(&self) -> usize {
@@ -685,6 +687,20 @@ impl SoundSettings {
     pub fn resolve_target(&self, target: &Target) -> Result<TargetResolution, Error> {
         let name = target.name().as_str();
         let field = target.parameter().as_str();
+        if self.sampler && name == "oscillator-pair" {
+            let (unit, default_value) = match field {
+                "detune_cents" => (Unit::Cents, 0.0),
+                "depth_scale" => (Unit::Ratio, 1.0),
+                _ => return Err(unknown(target)),
+            };
+            return Ok(TargetResolution::Resolved(ResolvedTarget {
+                unit,
+                default_value,
+                duration: None,
+                scope: Some(Scope::Voice),
+                minimum: TargetMinimum::Unrestricted,
+            }));
+        }
         if route_depth_name(target).is_some() {
             let parameter = self
                 .modulation()
@@ -740,7 +756,7 @@ impl SoundSettings {
                 default_value,
                 duration: None,
                 scope: None,
-                minimum: if self.uses_signed_amplitude(target) {
+                minimum: if self.uses_signed_multiplier(target) {
                     TargetMinimum::Unrestricted
                 } else {
                     TargetMinimum::for_field(field)
@@ -904,6 +920,14 @@ impl SoundSettings {
         let mut outstanding = Vec::new();
         for parameter in self.modulation().parameters() {
             let target = parameter.target();
+            if target.name().as_str() == "oscillator-pair"
+                && target.parameter().as_str() == "detune_cents"
+                && (parameter.minimum() < -120000.0 || parameter.maximum() > 120000.0)
+            {
+                return Err(invalid(
+                    "Oscillator pair detune adjustment exceeds 120000 cents",
+                ));
+            }
             match self.resolve_target_with(target, &engine)? {
                 TargetResolution::Resolved(value) => value.validate_parameter(parameter)?,
                 TargetResolution::UnresolvedGenerator { scope } => {
@@ -961,7 +985,7 @@ impl SoundSettings {
             .collect();
         for route in self.modulation().routes() {
             if route.operation() == Operation::Multiply
-                && !self.uses_signed_amplitude(route.target())
+                && !self.uses_signed_multiplier(route.target())
                 && route.points().iter().any(|p| p.amount() < 0.0)
             {
                 return Err(invalid("sound processing multipliers must be nonnegative"));

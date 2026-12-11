@@ -161,5 +161,45 @@ def test_stereo_oscillators_preserve_source_and_shared_seeded_phase(kind: str) -
         SampleInstrumentScore.model_validate(raw)
 
 
+def test_oscillator_pair_parameters_require_the_matching_slot_source() -> None:
+    case = _case()
+    raw = case['score']
+    slot = raw['body']['slots'][0]
+    slot.update(case['oscillator_pair'], processing={})
+    raw['body']['settings']['controls'] = {'depth': {}}
+    slot['bindings'] = [
+        {'kind': 'control', 'name': 'depth', 'control': 'depth', 'callback': {'points': [0, 1]}}
+    ]
+    slot['modulation'] = {
+        'sources': [{'name': 'depth', 'scope': 'part', 'minimum': 0, 'maximum': 1}],
+        'parameters': [
+            {
+                'target': {'name': 'oscillator-pair', 'parameter': 'depth_scale'},
+                'unit': 'ratio',
+                'scope': 'voice',
+                'minimum': -0.5,
+                'default': 1,
+                'maximum': 1,
+            }
+        ],
+        'routes': [
+            {
+                'name': 'depth',
+                'source': 'depth',
+                'target': {'name': 'oscillator-pair', 'parameter': 'depth_scale'},
+                'unit': 'ratio',
+                'operation': 'multiply',
+                'points': [{'input': 0, 'amount': 0}, {'input': 1, 'amount': -0.5}],
+            }
+        ],
+    }
+    score = SampleInstrumentScore.model_validate(raw)
+    assert parse_score(score_toml(score), 'toml') == score
+
+    slot.update(case['unison'], processing={})
+    with pytest.raises(ValidationError, match='requires an oscillator pair source'):
+        SampleInstrumentScore.model_validate(raw)
+
+
 def _case() -> dict:
     return json.loads(Path('conformance/generated-sampler-sources.json').read_text())

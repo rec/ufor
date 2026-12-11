@@ -10,7 +10,7 @@ use super::playback::{Mapping, Playback, PlaybackMode, ResolvedSlotPlayback, Sli
 use super::processing::{Processing, SoundSettings};
 use super::routing::{ChannelRoute, PanLaw, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
-use super::source::{PreparedSource, SlotSource};
+use super::source::{GeneratedSource, PreparedSource, SlotSource};
 use super::variation::Variation;
 use super::window::{PreparedSourceWindow, SourceWindowControls};
 use crate::envelfo::{Body, EnvelopeSegment, PreparationLimits};
@@ -317,6 +317,20 @@ impl PreparedSlots {
                 .transpose()?;
             let resolved = resolve_layers(decode(raw.get())?, group)?;
             let effective = sound::decode(&resolved, controls, limits)?;
+            if effective
+                .modulation()
+                .parameters()
+                .iter()
+                .any(|p| p.target().name().as_str() == "oscillator-pair")
+                && !matches!(
+                    &source,
+                    PreparedSource::Generated(GeneratedSource::OscillatorPair { .. })
+                )
+            {
+                return Err(invalid(
+                    "Oscillator pair modulation requires an oscillator pair source",
+                ));
+            }
             if end_hold
                 || slot
                     .choke_group

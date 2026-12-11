@@ -788,11 +788,10 @@ class SoundSettings(ModulationSettings):
     _count_sound_records: ClassVar[bool] = True
     _sampler: ClassVar[bool] = False
 
-    def _uses_signed_amplitude(self, target: Target) -> bool:
-        return (
-            self._sampler
-            and target.name == 'processing'
-            and target.parameter == 'amplitude'
+    def _uses_signed_multiplier(self, target: Target) -> bool:
+        return self._sampler and (target.name, target.parameter) in (
+            ('processing', 'amplitude'),
+            ('oscillator-pair', 'depth_scale'),
         )
 
     @pydantic.model_serializer(mode='wrap')
@@ -870,6 +869,15 @@ class SoundSettings(ModulationSettings):
             )
         for parameter in self.modulation.parameters:
             target = parameter.target
+            if target.name == 'oscillator-pair':
+                if parameter.scope != control.Scope.voice:
+                    raise ValueError('Oscillator pair parameters require voice scope')
+                if target.parameter == 'detune_cents' and not (
+                    -120000 <= parameter.minimum <= parameter.maximum <= 120000
+                ):
+                    raise ValueError(
+                        'Oscillator pair detune adjustment exceeds 120000 cents'
+                    )
             if target.is_lfo_parameter():
                 generator = self.envelfos.get(target.name.removeprefix('envelfo-'))
                 expected = Unit.hz if target.parameter == 'rate' else Unit.ratio
@@ -886,7 +894,7 @@ class SoundSettings(ModulationSettings):
                     if parameter.maximum > maximum:
                         raise ValueError('LFO depth exceeds the range about the center')
                 continue
-            if not self._uses_signed_amplitude(target):
+            if not self._uses_signed_multiplier(target):
                 TargetMinimum.for_field(target.parameter).validate(parameter.minimum)
             if target.name == 'envelope':
                 generator = self.envelope
@@ -904,7 +912,7 @@ class SoundSettings(ModulationSettings):
         for route in self.modulation.routes:
             if (
                 route.operation == modulation.Operation.multiply
-                and not self._uses_signed_amplitude(route.target)
+                and not self._uses_signed_multiplier(route.target)
                 and any(p.amount < 0 for p in route.points)
             ):
                 raise ValueError('Sample processing multipliers must be nonnegative')
@@ -990,9 +998,11 @@ class SoundSettings(ModulationSettings):
         return ResolvedTarget(
             unit=unit,
             default_value=default,
-            scope=control.Scope.voice if route_depth_name(target) else None,
+            scope=control.Scope.voice
+            if route_depth_name(target) or target.name == 'oscillator-pair'
+            else None,
             minimum=TargetMinimum.unrestricted
-            if self._uses_signed_amplitude(target)
+            if self._uses_signed_multiplier(target)
             else TargetMinimum.for_field(target.parameter),
         )
 
@@ -1073,6 +1083,11 @@ def parameter_definition(
         for parameter in settings.modulation.parameters:
             if parameter.target == target:
                 return Unit.ratio, parameter.default
+    if settings._sampler and target.name == 'oscillator-pair':
+        if target.parameter == 'detune_cents':
+            return Unit.cents, 0.0
+        if target.parameter == 'depth_scale':
+            return Unit.ratio, 1.0
     if target.name == 'processing':
         if target.parameter == 'amplitude':
             return modulation.Unit.ratio, 1.0
@@ -1329,7 +1344,13 @@ def _validate_callback_control(
         if source.scope not in ('part', 'trigger') or any(
             route_depth_name(r.target) is None
             and not r.target.is_lfo_parameter()
-            and not (source.scope == 'part' and _is_sampler_direct_target(r.target))
+            and not (
+                source.scope == 'part'
+                and (
+                    _is_sampler_direct_target(r.target)
+                    or r.target.name == 'oscillator-pair'
+                )
+            )
             for r in routes
             if r.source == source.name
         ):

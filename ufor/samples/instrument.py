@@ -64,6 +64,7 @@ from .selection import (
 )
 from .source import (
     GeneratedSource,
+    OscillatorPairSource,
     PitchedGeneratedSource,
     generated_input_channels,
 )
@@ -548,6 +549,11 @@ class SampleInstrument(Model):
         self.settings.validate_controls(
             self.settings.controls, allow_stage_controls=True
         )
+        if any(
+            p.target.name == 'oscillator-pair'
+            for p in self.settings.modulation.parameters
+        ):
+            raise ValueError('Oscillator pair modulation belongs to sampler slots')
         for group in self.groups:
             group.validate_controls(self.settings.controls, allow_stage_controls=True)
             if group.selection is not None and group.selection not in selections:
@@ -565,6 +571,16 @@ class SampleInstrument(Model):
                 )
             group = slot_groups.get(slot.group) if slot.group is not None else None
             effective = effective_settings(slot, group)
+            if any(
+                p.target.name == 'oscillator-pair'
+                for p in effective.modulation.parameters
+            ) and not (
+                isinstance(slot, GeneratedSampleSlot)
+                and isinstance(slot.source, OscillatorPairSource)
+            ):
+                raise ValueError(
+                    'Oscillator pair modulation requires an oscillator pair source'
+                )
             envelope = effective.envelope or self.settings.envelope
             if envelope.stage_controls and slot.trigger != enums.TriggerKind.start:
                 raise ValueError(

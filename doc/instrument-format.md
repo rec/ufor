@@ -297,6 +297,14 @@ frequency advances in reverse. Band limiting uses the absolute frequency
 of each oscillator. Setting `stereo=true` copies the result to ordered
 `left` and `right` inputs before the slot's per-voice processing.
 
+An oscillator-pair slot can bind voice-scoped modulation to
+`oscillator-pair.detune_cents` or `oscillator-pair.depth_scale`.
+The detune adjustment defaults to zero cents, is bounded to
+`[-120000, 120000]`, and adds to the modulator's authored detune.
+The signed depth scale defaults to one and multiplies the authored depth.
+These targets belong to the effective slot settings and can be inherited
+from its slot group. Both oscillators keep their phases when controls change.
+
 Generated slots use note-on triggers and their authored envelopes. Slot
 delay and variation in delay, pitch, or gain remain available. File
 direction, playback mode, repeat and sample-end overrides, alignment,

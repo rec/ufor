@@ -317,7 +317,8 @@ pub(crate) fn validate_local_with_limit(
                                 let lfo_parameter = target.name().as_str().starts_with("envelfo-")
                                     && matches!(target.parameter().as_str(), "rate" | "depth");
                                 let part_processing = source.scope() == SourceScope::Part
-                                    && is_sampler_direct_target(target);
+                                    && (is_sampler_direct_target(target)
+                                        || target.name().as_str() == "oscillator-pair");
                                 r.source() == source.name()
                                     && route_depth_name(target).is_none()
                                     && !lfo_parameter
