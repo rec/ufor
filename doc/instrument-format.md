@@ -829,6 +829,8 @@ velocity and retains domain `[0,1]`.
 A sample started by a controller has no matching note-off. Its loop follows
 the slot's traversal and retirement rules, including release by an admitted
 choking voice.
+Key and velocity crossfades on mixed note and controller slots apply at
+note onset. The `square_root` law takes the square root of the linear onset gain.
 
 Instrument and slot processing both run per voice, before mixing. Instrument
 settings affect every voice; they are not a single post-mix effect. Their

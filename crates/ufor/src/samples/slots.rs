@@ -278,8 +278,17 @@ impl PreparedSlots {
             }
             slot.predicate
                 .validate_references(controls, articulations)?;
-            if slot.predicate.control_trigger.is_some() && !slot.crossfades.is_empty() {
-                return Err(invalid("control triggers do not support crossfades"));
+            if slot.predicate.control_trigger.is_some()
+                && !slot.crossfades.is_empty()
+                && (slot.predicate.trigger == Trigger::Control
+                    || slot
+                        .crossfades
+                        .iter()
+                        .any(|fade| fade.control_route().is_some()))
+            {
+                return Err(invalid(
+                    "Controller-enabled slots support only note onset crossfades",
+                ));
             }
             Crossfade::validate_slot(&slot.crossfades, &slot.predicate.mapping, controls)?;
             if slot

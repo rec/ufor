@@ -293,8 +293,17 @@ class _Slot(_SamplerLayer):
             enums.TriggerKind.control,
         ):
             raise ValueError('control_trigger requires a note-on or control trigger')
-        if self.control_trigger is not None and self.crossfades:
-            raise ValueError('control triggers do not support crossfades')
+        if (
+            self.control_trigger is not None
+            and self.crossfades
+            and (
+                self.trigger == enums.TriggerKind.control
+                or any(isinstance(f, ControlCrossfade) for f in self.crossfades)
+            )
+        ):
+            raise ValueError(
+                'Controller-enabled slots support only note onset crossfades'
+            )
         unique((c.group for c in self.chokes), 'choke target')
         unique(((c.input, c.output) for c in self.channels), 'channel route')
         unique(

@@ -196,9 +196,15 @@ impl TryFrom<Definition> for Crossfade {
             Definition::Control {
                 start,
                 end,
+                shape,
                 smoothing_seconds,
                 ..
             } => {
+                if shape.curve == Curve::SquareRoot {
+                    return Err(invalid(
+                        "Square-root crossfades require key or velocity input",
+                    ));
+                }
                 if *smoothing_seconds < 0.0 {
                     return Err(invalid("crossfade smoothing must be nonnegative"));
                 }
@@ -237,7 +243,12 @@ impl Shape {
     }
 
     fn weight(&self, position: f64) -> f64 {
-        weight_at_position(position, self.inward(), self.equal_power())
+        let weight = weight_at_position(position, self.inward(), self.equal_power());
+        if self.curve == Curve::SquareRoot {
+            weight.sqrt()
+        } else {
+            weight
+        }
     }
 }
 
@@ -254,6 +265,7 @@ enum Curve {
     #[default]
     Linear,
     EqualPower,
+    SquareRoot,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]

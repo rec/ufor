@@ -80,3 +80,4 @@ class FadeDirection(StrEnum):
 class FadeCurve(StrEnum):
     linear = auto()
     equal_power = auto()
+    square_root = auto()

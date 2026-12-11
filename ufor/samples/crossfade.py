@@ -21,6 +21,11 @@ class Crossfade(Model):
         validate_input_value(self.input, self.end)
         if self.start >= self.end:
             raise ValueError('Crossfade start must precede end')
+        if (
+            self.input == enums.CrossfadeInput.control
+            and self.curve == enums.FadeCurve.square_root
+        ):
+            raise ValueError('Square-root crossfades require key or velocity input')
         return self
 
 

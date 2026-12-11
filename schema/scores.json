@@ -7932,7 +7932,8 @@
     "FadeCurve": {
       "enum": [
         "linear",
-        "equal_power"
+        "equal_power",
+        "square_root"
       ],
       "title": "FadeCurve",
       "type": "string"
