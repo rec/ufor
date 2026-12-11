@@ -826,6 +826,10 @@ Use a voice source with domain `[0,2]` to author separate values for these
 starts. The `velocity` binding includes the configured controller-trigger
 velocity and retains domain `[0,1]`.
 
+A sample started by a controller has no matching note-off. Its loop follows
+the slot's traversal and retirement rules, including release by an admitted
+choking voice.
+
 Instrument and slot processing both run per voice, before mixing. Instrument
 settings affect every voice; they are not a single post-mix effect. Their
 volume and tuning add in dB/cents, while polarity inversion composes by XOR.

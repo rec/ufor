@@ -789,9 +789,6 @@ impl SlotDeclaration {
         {
             return Err(invalid("release/sustain slots require one_shot playback"));
         }
-        if self.predicate.control_trigger.is_some() && slice.loop_settings().is_some() {
-            return Err(invalid("control starts cannot loop"));
-        }
         if let Some(span) = traversal.repeat_span_frames {
             slice.validate_repeat_span(traversal.playback, span)?;
             if self.alignment_frames != 0 || self.variation.offset_frames != 0 {

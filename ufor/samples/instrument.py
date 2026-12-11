@@ -735,8 +735,6 @@ class SampleInstrument(Model):
                     raise ValueError(
                         f'Slot {slot.name}: release/sustain triggers require one_shot'
                     )
-                if slot.control_trigger is not None and sample_slice.loop is not None:
-                    raise ValueError(f'Slot {slot.name}: control starts cannot loop')
                 if (
                     slot.playback.play_count is not None
                     and mode != enums.PlaybackMode.one_shot
