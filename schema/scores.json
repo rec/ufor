@@ -10864,17 +10864,12 @@
           "title": "Initially Enabled",
           "type": "boolean"
         },
-        "articulation": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Articulation"
+        "articulations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Articulations",
+          "type": "array"
         },
         "press": {
           "items": {

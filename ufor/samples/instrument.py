@@ -719,8 +719,8 @@ class SampleInstrument(Model):
             elif selection is not None:
                 take_modes.setdefault((selection, slot.trigger), set()).add(False)
             required_articulations = set(slot.articulations)
-            if slot.key_latch is not None and slot.key_latch.articulation is not None:
-                required_articulations.add(slot.key_latch.articulation)
+            if slot.key_latch is not None:
+                required_articulations.update(slot.key_latch.articulations)
             if missing := required_articulations - articulations:
                 raise ValueError(
                     f'Slot {slot.name}: unknown articulations {sorted(missing)}'

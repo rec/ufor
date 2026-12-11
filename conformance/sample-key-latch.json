@@ -4,12 +4,14 @@
     "settings": {
       "controls": {"gate": {}},
       "articulations": {
-        "ids": ["first", "second"],
+        "ids": ["first", "second", "third", "outside"],
         "default": "first",
         "keys": [
           {"key": 24, "articulation": "first"},
           {"key": 25, "articulation": "second"},
-          {"key": 26, "preserve_selection": true}
+          {"key": 26, "preserve_selection": true},
+          {"key": 27, "articulation": "third"},
+          {"key": 28, "articulation": "outside"}
         ]
       }
     },
@@ -20,6 +22,13 @@
       "channels": [{"input": "mono", "output": "mono", "gain": 1}],
       "control_trigger": {"control": "gate", "minimum_value": 0.5, "pitch_hz": 220, "velocity": 1},
       "key_latch": {"articulation": "first", "initially_enabled": true, "press": [{"key": 25, "enabled": true}], "release": [{"key": 25, "enabled": false}]},
+      "playback": {"mode": "one_shot"}
+    }, {
+      "name": "latched-range", "slice": "sample",
+      "mapping": {"lowest_key": 60, "highest_key": 60, "pitch_tracking": false},
+      "channels": [{"input": "mono", "output": "mono", "gain": 1}],
+      "control_trigger": {"control": "gate", "minimum_value": 0.5, "pitch_hz": 220, "velocity": 1},
+      "key_latch": {"articulations": ["first", "third"], "initially_enabled": true, "press": [{"key": 25, "enabled": true}], "release": [{"key": 25, "enabled": false}]},
       "playback": {"mode": "one_shot"}
     }]
   },
@@ -33,10 +42,14 @@
     {"kind": "trigger", "tick": 6, "ordinal": 6, "part": "main", "trigger_id": "again", "key": 24},
     {"kind": "control_change", "tick": 7, "ordinal": 7, "part": "main", "scope": "part", "control": "gate", "value": 0.75},
     {"kind": "trigger", "tick": 8, "ordinal": 8, "part": "main", "trigger_id": "blank", "key": 26},
-    {"kind": "control_change", "tick": 9, "ordinal": 9, "part": "main", "scope": "part", "control": "gate", "value": 0.875}
+    {"kind": "control_change", "tick": 9, "ordinal": 9, "part": "main", "scope": "part", "control": "gate", "value": 0.875},
+    {"kind": "trigger", "tick": 10, "ordinal": 10, "part": "main", "trigger_id": "third", "key": 27},
+    {"kind": "control_change", "tick": 11, "ordinal": 11, "part": "main", "scope": "part", "control": "gate", "value": 0.625},
+    {"kind": "trigger", "tick": 12, "ordinal": 12, "part": "main", "trigger_id": "outside", "key": 28},
+    {"kind": "control_change", "tick": 13, "ordinal": 13, "part": "main", "scope": "part", "control": "gate", "value": 1}
   ],
-  "starts": [[5, "latched"], [7, "latched"], [9, "latched"]],
+  "starts": [[5, "latched"], [5, "latched-range"], [7, "latched"], [7, "latched-range"], [9, "latched"], [9, "latched-range"], [11, "latched-range"]],
   "previous_keys": {},
-  "held_keys": {"main": {"sticky": 24, "muted": 60, "again": 24, "blank": 26}, "other": {"enabled": 60}},
-  "key_latches": {"main": {"latched": true}}
+  "held_keys": {"main": {"sticky": 24, "muted": 60, "again": 24, "blank": 26, "third": 27, "outside": 28}, "other": {"enabled": 60}},
+  "key_latches": {"main": {"latched": false, "latched-range": false}}
 }

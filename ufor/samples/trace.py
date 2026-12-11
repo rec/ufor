@@ -398,10 +398,10 @@ def prepare(
         for name, latch in key_latches.items():
             edges = latch.press if pressed else latch.release
             action = next((e.enabled for e in edges if e.key == key), None)
-            if action is None and switch is not None and latch.articulation is not None:
-                if switch[0] == latch.articulation:
+            if action is None and switch is not None:
+                if switch[0] in latch.articulations:
                     action = True
-                elif previous == latch.articulation:
+                elif previous in latch.articulations:
                     action = False
             if action is not None:
                 changed[name] = action

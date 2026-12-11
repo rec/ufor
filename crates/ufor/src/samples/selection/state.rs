@@ -220,10 +220,13 @@ impl<'a> SelectionState<'a> {
                 .find(|edge| edge.key == key)
                 .map(|edge| edge.enabled)
                 .or_else(|| {
-                    let (switch, articulation) = (switch?, latch.articulation.as_ref()?);
-                    if switch.articulation.as_ref() == Some(articulation) {
+                    if switch?
+                        .articulation
+                        .as_ref()
+                        .is_some_and(|name| latch.articulations.contains(name))
+                    {
                         Some(true)
-                    } else if previous == Some(articulation) {
+                    } else if previous.is_some_and(|name| latch.articulations.contains(name)) {
                         Some(false)
                     } else {
                         None

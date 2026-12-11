@@ -4,7 +4,14 @@ from collections.abc import Callable
 from hashlib import sha256
 from typing import Annotated, Self
 
-from pydantic import Field, StrictBool, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    Field,
+    StrictBool,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from reccy.configuration import units
 
 from .. import modulation_contract
@@ -402,12 +409,31 @@ class KeyLatch(Model):
     """Set eligibility on articulation changes and physical key edges."""
 
     initially_enabled: StrictBool = False
-    articulation: Identifier | None = None
+    articulations: list[Identifier] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices('articulations', 'articulation'),
+        exclude_if=lambda value: not value,
+    )
     press: list[KeyLatchEdge] = Field(default_factory=list)
     release: list[KeyLatchEdge] = Field(default_factory=list)
 
+    @property
+    def articulation(self) -> Identifier | None:
+        """Return the single target for consumers of the earlier latch API."""
+        return self.articulations[0] if len(self.articulations) == 1 else None
+
+    @field_validator('articulations', mode='before')
+    @classmethod
+    def read_single_articulation(cls, value: object) -> object:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [value]
+        return value
+
     @model_validator(mode='after')
-    def distinct_edges(self) -> Self:
+    def distinct_conditions(self) -> Self:
+        unique(self.articulations, 'key latch articulations')
         unique((e.key for e in self.press), 'key latch press')
         unique((e.key for e in self.release), 'key latch release')
         return self

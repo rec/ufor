@@ -653,8 +653,10 @@ selection currently reads the part's articulation at release time; the trace doe
 not retain an independent onset articulation for later release selection.
 
 A sample slot can also use `key_latch` to gate selection with a part-local
-boolean. It starts at `initially_enabled`. Selecting its optional
-`articulation` enables the latch, and replacing that articulation clears it.
+boolean. It starts at `initially_enabled`. Selecting any of its
+`articulations` enables the latch. Switching from a member of that list to
+another articulation outside the list clears it. Instruments with a legacy
+single `articulation` still load and serialize using the list.
 The `press` and `release` actions assign the latch on physical key edges, including
 consumed switches. A key assignment takes precedence over an articulation
 change on the same event. Selection observes the new state on that event.

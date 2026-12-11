@@ -1,7 +1,7 @@
 //! Ordered mapping and sampler predicates against an already-resolved event.
 use super::{controls::ControlDeclaration, playback::Mapping};
 use crate::{error::Error, identifier::Identifier, quantity};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
@@ -151,8 +151,12 @@ struct KeyPressureRange {
 pub(super) struct KeyLatch {
     #[serde(default)]
     pub(super) initially_enabled: bool,
-    #[serde(default)]
-    pub(super) articulation: Option<Identifier>,
+    #[serde(
+        default,
+        alias = "articulation",
+        deserialize_with = "read_latch_articulations"
+    )]
+    pub(super) articulations: Vec<Identifier>,
     #[serde(default)]
     pub(super) press: Vec<KeyLatchEdge>,
     #[serde(default)]
@@ -166,6 +170,24 @@ pub(super) struct KeyLatchEdge {
     pub(super) enabled: bool,
 }
 
+fn read_latch_articulations<'de, D>(deserializer: D) -> Result<Vec<Identifier>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Articulations {
+        Multiple(Vec<Identifier>),
+        Single(Identifier),
+    }
+
+    Ok(match Option::<Articulations>::deserialize(deserializer)? {
+        Some(Articulations::Multiple(names)) => names,
+        Some(Articulations::Single(name)) => vec![name],
+        None => Vec::new(),
+    })
+}
+
 impl Slot {
     pub(super) fn validate_references(
         &self,
@@ -175,11 +197,7 @@ impl Slot {
         if self
             .articulations
             .iter()
-            .chain(
-                self.key_latch
-                    .iter()
-                    .filter_map(|latch| latch.articulation.as_ref()),
-            )
+            .chain(self.key_latch.iter().flat_map(|latch| &latch.articulations))
             .any(|name| !articulations.contains(name))
         {
             return Err(invalid(format!(
@@ -366,6 +384,11 @@ impl Eligibility {
                 return Err(invalid("duplicate sample slot"));
             }
             if let Some(latch) = &slot.key_latch {
+                if latch.articulations.iter().collect::<BTreeSet<_>>().len()
+                    != latch.articulations.len()
+                {
+                    return Err(invalid("duplicate key latch articulation"));
+                }
                 for edges in [&latch.press, &latch.release] {
                     if edges
                         .iter()
