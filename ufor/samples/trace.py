@@ -207,6 +207,7 @@ def matching_slots(slots: list[Slot], context: EligibilityContext) -> list[Slot]
         and (key is None or s.mapping.lowest_key <= key <= s.mapping.highest_key)
         and (
             key is None
+            or kind == enums.TriggerKind.control
             or s.mapping.minimum_velocity <= velocity <= s.mapping.maximum_velocity
         )
         and (
@@ -396,6 +397,8 @@ def prepare(
             controls=controls_at(part, event),
             control_event=(event.control, event.value)
             if isinstance(event, ControlChange)
+            else (key_pressure_control, event.value)
+            if isinstance(event, KeyPressure) and key_pressure_control is not None
             else None,
             control_value_changed=control_value_changed,
             note_on_count=state.note_on_counts.get(part, 0),
@@ -423,6 +426,10 @@ def prepare(
                     and key is not None
                     and slot.mapping.lowest_key <= key <= slot.mapping.highest_key
                     or kind == enums.TriggerKind.control
+                    and (
+                        key is None
+                        or slot.mapping.lowest_key <= key <= slot.mapping.highest_key
+                    )
                     and _matches_control_range(
                         slot.control_trigger, context['control_event']
                     )
@@ -580,7 +587,7 @@ def prepare(
             voice_velocity = event.velocity if isinstance(event, Trigger) else velocity
             voice_pitch = event.pitch_hz if isinstance(event, Trigger) else pitch_hz
             if (
-                isinstance(event, ControlChange)
+                isinstance(event, (ControlChange, KeyPressure))
                 and trigger_id is None
                 and slot.control_trigger is not None
             ):
@@ -806,6 +813,20 @@ def prepare(
                         control=key_pressure_control,
                         value=event.value,
                     )
+                )
+                start_slots(
+                    selected_slots(
+                        event.part,
+                        enums.TriggerKind.control,
+                        event.key,
+                        1,
+                        event,
+                        control_value_changed=True,
+                    ),
+                    event,
+                    event.part,
+                    None,
+                    None,
                 )
         elif isinstance(event, ControlChange):
             control_value_changed = False

@@ -656,14 +656,14 @@ fn restored_slot_sequence_is_shared_by_note_and_control_starts() {
     );
 
     let mut before = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
-    let mut actual = before.advance(4, &events[..4]).unwrap();
+    let mut actual = before.advance(13, &events[..13]).unwrap();
     let mut restored = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
     restored
         .restore(
             trace::TraceCheckpoint::from_json(&before.checkpoint().to_json().unwrap()).unwrap(),
         )
         .unwrap();
-    actual.extend(restored.advance(9, &events[4..]).unwrap());
+    actual.extend(restored.advance(15, &events[13..]).unwrap());
     assert_eq!(json!(actual), expected["actions"]);
 }
 

@@ -892,6 +892,27 @@ impl<'a> State<'a, '_> {
                             value: *value,
                         },
                     );
+                    let selected = self.selection.select_with_control_change(
+                        event,
+                        part,
+                        Trigger::Control,
+                        Some(*key),
+                        1.0,
+                        true,
+                    )?;
+                    self.start_slots(
+                        event,
+                        Onset {
+                            part,
+                            trigger_id: None,
+                            key: None,
+                            velocity: 1.0,
+                            pitch_hz: None,
+                        },
+                        Trigger::Control,
+                        &selected,
+                        None,
+                    )?;
                 }
             }
             events::Action::ControlChange {

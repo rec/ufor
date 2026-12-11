@@ -378,7 +378,12 @@ impl Eligibility {
                             .key
                             .is_some_and(|key| slot.mapping.note_range().contains(&key))
                 }
-                Trigger::Control => control.in_range(context),
+                Trigger::Control => {
+                    context
+                        .key
+                        .is_none_or(|key| slot.mapping.note_range().contains(&key))
+                        && control.in_range(context)
+                }
                 _ => false,
             };
             if advance {
@@ -488,8 +493,13 @@ impl Eligibility {
 }
 
 fn matches_note(mapping: &Mapping, trigger: Trigger, key: Option<i64>, velocity: f64) -> bool {
-    key.is_none_or(|key| mapping.accepts_note(key, velocity))
-        && (!trigger.is_sustain() || mapping.event_key() == key)
+    key.is_none_or(|key| {
+        if trigger == Trigger::Control {
+            mapping.note_range().contains(&key)
+        } else {
+            mapping.accepts_note(key, velocity)
+        }
+    }) && (!trigger.is_sustain() || mapping.event_key() == key)
 }
 
 fn one() -> f64 {

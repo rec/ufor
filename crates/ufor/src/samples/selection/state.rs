@@ -317,7 +317,14 @@ impl<'a> SelectionState<'a> {
             Action::Release { trigger_id, .. } | Action::EnvelfoChange { trigger_id, .. } => {
                 (Some(trigger_id), None)
             }
-            Action::LfoChange { .. } | Action::KeyPressure { .. } => (None, None),
+            Action::KeyPressure { value, .. } => (
+                None,
+                self.slots
+                    .key_pressure_control
+                    .as_ref()
+                    .map(|control| (control.clone(), *value)),
+            ),
+            Action::LfoChange { .. } => (None, None),
         };
         let draw = DrawEvent {
             seed: self.state.seed,

@@ -1,17 +1,21 @@
 {
   "instrument": {
     "kind": "sample_instrument",
-    "settings": {"controls": {"pressure": {}}},
+    "settings": {
+      "controls": {"pressure": {}, "key-pressure": {}},
+      "key_pressure_control": "key-pressure"
+    },
     "slices": [{"name": "sample", "asset": "sample", "end_frame": 48000}],
     "slots": [{
       "name": "mixed", "slice": "sample",
-      "mapping": {"lowest_key": 60, "highest_key": 60, "reference_pitch_hz": 261.625565},
+      "mapping": {"lowest_key": 60, "highest_key": 60, "maximum_velocity": 0.9, "reference_pitch_hz": 261.625565},
       "channels": [{"input": "mono", "output": "mono", "gain": 1}],
       "playback": {"mode": "one_shot"},
       "sequence": {"length": 3, "position": 1},
       "control_trigger": {
         "control": "pressure", "minimum_value": 0.5, "maximum_value": 1,
-        "pitch_hz": 220, "velocity": 0.75, "value_change_only": true
+        "pitch_hz": 220, "velocity": 0.75, "value_change_only": true,
+        "additional_ranges": [{"control": "key-pressure", "minimum_value": 0.5}]
       }
     }]
   },
@@ -24,8 +28,20 @@
     {"kind": "control_change", "tick": 5, "ordinal": 5, "part": "other", "scope": "part", "control": "pressure", "value": 0.75},
     {"kind": "control_change", "tick": 6, "ordinal": 6, "part": "main", "scope": "part", "control": "pressure", "value": 0.25},
     {"kind": "trigger", "tick": 7, "ordinal": 7, "part": "main", "trigger_id": "second", "key": 60},
-    {"kind": "trigger", "tick": 8, "ordinal": 8, "part": "main", "trigger_id": "third", "key": 60}
+    {"kind": "trigger", "tick": 8, "ordinal": 8, "part": "main", "trigger_id": "third", "key": 60},
+    {"kind": "key_pressure", "tick": 9, "ordinal": 9, "part": "main", "key": 61, "value": 0.75},
+    {"kind": "key_pressure", "tick": 10, "ordinal": 10, "part": "main", "key": 60, "value": 0.25},
+    {"kind": "key_pressure", "tick": 11, "ordinal": 11, "part": "main", "key": 60, "value": 0.75},
+    {"kind": "key_pressure", "tick": 12, "ordinal": 12, "part": "main", "key": 60, "value": 0.75},
+    {"kind": "key_pressure", "tick": 13, "ordinal": 13, "part": "main", "key": 60, "value": 0.75},
+    {"kind": "key_pressure", "tick": 14, "ordinal": 14, "part": "main", "key": 60, "value": 0.75}
   ],
-  "starts": [[0, "mixed", "note", 330.0, 0.5], [4, "mixed", null, 220.0, 0.75], [5, "mixed", null, 220.0, 0.75]],
-  "slot_sequence_positions": {"main": {"mixed": 3}, "other": {"mixed": 1}}
+  "starts": [
+    [0, "mixed", "note", 330.0, 0.5],
+    [4, "mixed", null, 220.0, 0.75],
+    [5, "mixed", null, 220.0, 0.75],
+    [11, "mixed", null, 220.0, 0.75],
+    [14, "mixed", null, 220.0, 0.75]
+  ],
+  "slot_sequence_positions": {"main": {"mixed": 1}, "other": {"mixed": 1}}
 }

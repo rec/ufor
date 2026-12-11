@@ -18,6 +18,13 @@ key. Each subsequent pressure event updates the matching trigger
 contexts, including voices in release. Instruments using this control
 advertise `key_pressure` on their performance input.
 
+A sample slot can name this same control in its `control_trigger` ranges.
+A pressure message checks the slot's note key range and the selected control
+range. Repeated matching values count towards the slot's sequence and can
+start a voice even when ordinary control starts require changed values.
+Pressure starts use the control trigger's fixed pitch and velocity and have
+no note identity.
+
 These musical behavior requirements were retained from the Recsam specification
 when its types moved to Ufor. The [native instrument format](instrument-format.md)
 defines the implemented data. This appendix records the intended future player
