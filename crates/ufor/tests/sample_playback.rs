@@ -26,6 +26,9 @@ fn sample_crossfades_preserve_clipping_and_exact_endpoints() {
     assert_eq!(velocity.onset_weight(None, 1.0).unwrap(), Some(0.0));
     let square_root = parse("square_root");
     assert_eq!(square_root.onset_weight(None, 0.75).unwrap(), Some(0.5));
+    let step = parse("velocity_step");
+    assert_eq!(step.onset_weight(None, 0.49).unwrap(), Some(0.0));
+    assert_eq!(step.onset_weight(None, 0.5).unwrap(), Some(1.0));
     let control = parse("control");
     assert_eq!(control.onset_weight(None, 0.0).unwrap(), None);
     assert_eq!(control.control_route(), Some((-0.5, 0.5, true, true)));

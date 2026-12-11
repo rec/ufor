@@ -661,8 +661,11 @@ change on the same event. Selection observes the new state on that event.
 Snapshots preserve the latch and physical keys so a restored release updates
 the same part and slot.
 
-Layer crossfades remain separate from modulation routes. Key/velocity transitions
-must fit inside the slot's eligibility range; control fades use declared control
+Layer crossfades remain separate from modulation routes. Note-only slots keep
+key and velocity transitions inside their eligibility ranges. Mixed slots
+allow their note fades to extend beyond the accepted notes and can use coincident
+incoming velocity bounds for a step that enables gain at the threshold.
+Control fades use declared control
 domains. Clamp normalized transition position to [0,1]. Linear fade-in/out uses
 `t` / `1-t`; equal-power uses `sin(pi*t/2)` / `cos(pi*t/2)`. Multiply weights
 within a slot without normalizing across layers. Zero weight does not suppress

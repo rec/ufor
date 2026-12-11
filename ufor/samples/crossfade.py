@@ -19,7 +19,12 @@ class Crossfade(Model):
     def valid_interval(self) -> Self:
         validate_input_value(self.input, self.start)
         validate_input_value(self.input, self.end)
-        if self.start >= self.end:
+        step = (
+            self.input == enums.CrossfadeInput.velocity
+            and self.direction == enums.FadeDirection.fade_in
+            and self.start == self.end
+        )
+        if self.start >= self.end and not step:
             raise ValueError('Crossfade start must precede end')
         if (
             self.input == enums.CrossfadeInput.control

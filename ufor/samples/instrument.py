@@ -323,19 +323,23 @@ class _Slot(_SamplerLayer):
         for name, envelfo in self.envelfos.items():
             if envelfo.scope != control.Scope.voice:
                 raise ValueError(f'Slot envelfo {name} must have voice scope')
-        for fade in self.crossfades:
-            bounds = None
-            if fade.input == enums.CrossfadeInput.key:
-                bounds = self.mapping.lowest_key, self.mapping.highest_key
-            elif fade.input == enums.CrossfadeInput.velocity:
-                bounds = self.mapping.minimum_velocity, self.mapping.maximum_velocity
-            if (
-                bounds is not None
-                and not bounds[0] <= fade.start < fade.end <= bounds[1]
-            ):
-                raise ValueError(
-                    f'Mapping must cover the {fade.input} crossfade interval'
-                )
+        if self.control_trigger is None:
+            for fade in self.crossfades:
+                bounds = None
+                if fade.input == enums.CrossfadeInput.key:
+                    bounds = self.mapping.lowest_key, self.mapping.highest_key
+                elif fade.input == enums.CrossfadeInput.velocity:
+                    bounds = (
+                        self.mapping.minimum_velocity,
+                        self.mapping.maximum_velocity,
+                    )
+                if (
+                    bounds is not None
+                    and not bounds[0] <= fade.start < fade.end <= bounds[1]
+                ):
+                    raise ValueError(
+                        f'Mapping must cover the {fade.input} crossfade interval'
+                    )
         if self.trigger in (
             enums.TriggerKind.sustain_press,
             enums.TriggerKind.sustain_release,

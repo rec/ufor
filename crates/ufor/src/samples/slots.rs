@@ -290,7 +290,14 @@ impl PreparedSlots {
                     "Controller-enabled slots support only note onset crossfades",
                 ));
             }
-            Crossfade::validate_slot(&slot.crossfades, &slot.predicate.mapping, controls)?;
+            Crossfade::validate_slot(
+                &slot.crossfades,
+                slot.predicate
+                    .control_trigger
+                    .is_none()
+                    .then_some(&slot.predicate.mapping),
+                controls,
+            )?;
             if slot
                 .voice_pool
                 .as_ref()

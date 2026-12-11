@@ -16,23 +16,28 @@ pub struct Crossfade(Definition);
 impl Crossfade {
     pub(super) fn validate_slot(
         fades: &[Self],
-        mapping: &Mapping,
+        mapping: Option<&Mapping>,
         controls: &BTreeMap<Identifier, ControlDeclaration>,
     ) -> Result<(), Error> {
         let mut identities = BTreeSet::new();
-        let keys = mapping.note_range();
         for fade in fades {
             let identity = match &fade.0 {
                 Definition::Key { start, end, shape } => {
-                    if !keys.contains(start) || !keys.contains(end) {
+                    if mapping.is_some_and(|mapping| {
+                        let keys = mapping.note_range();
+                        !keys.contains(start) || !keys.contains(end)
+                    }) {
                         return Err(invalid("Mapping must cover the key crossfade interval"));
                     }
                     ("key", None, shape.direction)
                 }
                 Definition::Velocity { start, end, shape } => {
-                    if !mapping.accepts_note(*keys.start(), *start)
-                        || !mapping.accepts_note(*keys.start(), *end)
-                    {
+                    if mapping.is_some_and(|mapping| {
+                        let key = *mapping.note_range().start();
+                        start == end
+                            || !mapping.accepts_note(key, *start)
+                            || !mapping.accepts_note(key, *end)
+                    }) {
                         return Err(invalid(
                             "Mapping must cover the velocity crossfade interval",
                         ));
@@ -69,7 +74,11 @@ impl Crossfade {
                 (position, shape)
             }
             Definition::Velocity { start, end, shape } => {
-                ((quantity::finite(velocity)? - start) / (end - start), shape)
+                let velocity = quantity::finite(velocity)?;
+                if start == end {
+                    return Ok(Some(if velocity >= *start { 1.0 } else { 0.0 }));
+                }
+                ((velocity - start) / (end - start), shape)
             }
             Definition::Control { .. } => return Ok(None),
         };
@@ -192,7 +201,10 @@ impl TryFrom<Definition> for Crossfade {
     fn try_from(value: Definition) -> Result<Self, Error> {
         let valid = match &value {
             Definition::Key { start, end, .. } => start < end,
-            Definition::Velocity { start, end, .. } => bounded_interval(*start, *end, 0.0),
+            Definition::Velocity { start, end, shape } => {
+                bounded_interval(*start, *end, 0.0)
+                    || shape.inward() && start == end && (0.0..=1.0).contains(start)
+            }
             Definition::Control {
                 start,
                 end,

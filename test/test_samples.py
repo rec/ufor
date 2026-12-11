@@ -98,6 +98,7 @@ def test_sample_crossfade_declarations_match_shared_cases() -> None:
     for name in ('key', 'velocity', 'control'):
         assert adapter.validate_python(data[name]).input == name
     assert adapter.validate_python(data['square_root']).curve == 'square_root'
+    assert adapter.validate_python(data['velocity_step']).start == 0.5
     for rejected in data['rejected']:
         with pytest.raises(ValidationError):
             adapter.validate_python(rejected)
