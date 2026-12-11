@@ -101,6 +101,8 @@ pub struct Context {
     #[serde(default)]
     pub control_value_changed: bool,
     pub note_on_count: u64,
+    #[serde(default)]
+    pub slot_sequence_positions: BTreeMap<Identifier, u64>,
     pub random_value: f64,
     #[serde(default)]
     pub key_pressure: f64,
@@ -238,15 +240,18 @@ impl ControlTrigger {
     }
 
     fn accepts(&self, context: &Context) -> bool {
-        (!self.value_change_only || context.control_value_changed)
-            && context
-                .control_event
-                .as_ref()
-                .is_some_and(|(control, value)| {
-                    self.ranges().any(|(name, minimum, maximum)| {
-                        name == control && (minimum..=maximum).contains(value)
-                    })
+        (!self.value_change_only || context.control_value_changed) && self.in_range(context)
+    }
+
+    fn in_range(&self, context: &Context) -> bool {
+        context
+            .control_event
+            .as_ref()
+            .is_some_and(|(control, value)| {
+                self.ranges().any(|(name, minimum, maximum)| {
+                    name == control && (minimum..=maximum).contains(value)
                 })
+            })
     }
 }
 
@@ -293,7 +298,7 @@ impl Eligibility {
         for slot in &self.0 {
             history.held_keys |= !slot.key_conditions.is_empty();
             history.previous_keys |= slot.previous_key.is_some();
-            history.note_on_counts |= slot.sequence.is_some();
+            history.note_on_counts |= slot.sequence.is_some() && slot.control_trigger.is_none();
         }
         history
     }
@@ -322,9 +327,10 @@ impl Eligibility {
             } else {
                 slot.mapping.event_key().is_none()
             };
-            if (slot.trigger == Trigger::Control) != slot.control_trigger.is_some()
-                || slot.trigger != Trigger::Start && slot.sequence.is_some()
-                || slot.trigger == Trigger::Control && slot.random_range.is_some()
+            let starts = matches!(slot.trigger, Trigger::Start | Trigger::Control);
+            if slot.trigger == Trigger::Control && slot.control_trigger.is_none()
+                || !starts && (slot.control_trigger.is_some() || slot.sequence.is_some())
+                || slot.control_trigger.is_some() && slot.random_range.is_some()
                 || !valid_mapping
             {
                 return Err(invalid(
@@ -360,6 +366,42 @@ impl Eligibility {
         Ok(Self(slots))
     }
 
+    pub(super) fn advance_slot_sequences(&self, context: &mut Context) {
+        for slot in &self.0 {
+            let (Some(sequence), Some(control)) = (&slot.sequence, &slot.control_trigger) else {
+                continue;
+            };
+            let advance = match context.trigger {
+                Trigger::Start => {
+                    slot.trigger == Trigger::Start
+                        && context
+                            .key
+                            .is_some_and(|key| slot.mapping.note_range().contains(&key))
+                }
+                Trigger::Control => control.in_range(context),
+                _ => false,
+            };
+            if advance {
+                let position = context
+                    .slot_sequence_positions
+                    .entry(slot.name.clone())
+                    .or_default();
+                *position = *position % sequence.length + 1;
+            }
+        }
+    }
+
+    pub(super) fn valid_slot_sequence_position(&self, name: &Identifier, position: u64) -> bool {
+        self.0.iter().any(|slot| {
+            &slot.name == name
+                && slot.control_trigger.is_some()
+                && slot
+                    .sequence
+                    .as_ref()
+                    .is_some_and(|s| (1..=s.length).contains(&position))
+        })
+    }
+
     pub fn matching_slots<'a>(&'a self, context: &Context) -> Result<Vec<&'a Identifier>, Error> {
         if !context.velocity.is_finite()
             || !(0.0..=1.0).contains(&context.random_value)
@@ -372,17 +414,18 @@ impl Eligibility {
         let held: BTreeSet<_> = context.held_keys.iter().copied().collect();
         let mut matches = Vec::new();
         for slot in &self.0 {
-            if slot.trigger != context.trigger
+            if (slot.trigger != context.trigger && context.trigger != Trigger::Control)
                 || !matches_note(
                     &slot.mapping,
                     context.trigger,
                     context.key,
                     context.velocity,
                 )
-                || slot
-                    .control_trigger
-                    .as_ref()
-                    .is_some_and(|trigger| !trigger.accepts(context))
+                || context.trigger == Trigger::Control
+                    && slot
+                        .control_trigger
+                        .as_ref()
+                        .is_none_or(|trigger| !trigger.accepts(context))
                 || (!slot.articulations.is_empty()
                     && !context
                         .active_articulation
@@ -417,10 +460,18 @@ impl Eligibility {
             }
             if !controls_match
                 || slot.sequence.as_ref().is_some_and(|seq| {
-                    let position = context
-                        .note_on_count
-                        .checked_sub(1)
-                        .map_or(seq.length, |count| count % seq.length + 1);
+                    let position = if slot.control_trigger.is_some() {
+                        context
+                            .slot_sequence_positions
+                            .get(&slot.name)
+                            .copied()
+                            .unwrap_or_default()
+                    } else {
+                        context
+                            .note_on_count
+                            .checked_sub(1)
+                            .map_or(seq.length, |count| count % seq.length + 1)
+                    };
                     position != seq.position
                 })
                 || slot

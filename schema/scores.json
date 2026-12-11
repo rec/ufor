@@ -19269,7 +19269,7 @@
     },
     "SequencePosition": {
       "additionalProperties": false,
-      "description": "A position in a cycle advanced by every note-on in the part.",
+      "description": "A position in a part note-on cycle or a slot's shared start cycle.",
       "properties": {
         "length": {
           "minimum": 1,

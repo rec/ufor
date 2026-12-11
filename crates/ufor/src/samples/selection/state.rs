@@ -19,6 +19,8 @@ pub struct SelectionSnapshot {
     pub sequences: Vec<Sequence>,
     #[serde(default)]
     pub note_on_counts: BTreeMap<Identifier, u64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub slot_sequence_positions: BTreeMap<Identifier, BTreeMap<Identifier, u64>>,
     #[serde(default)]
     pub articulations: BTreeMap<Identifier, Option<Identifier>>,
     #[serde(default)]
@@ -64,6 +66,7 @@ impl<'a> SelectionState<'a> {
                 seed,
                 sequences: Vec::new(),
                 note_on_counts: BTreeMap::new(),
+                slot_sequence_positions: BTreeMap::new(),
                 articulations: BTreeMap::new(),
                 controls: BTreeMap::new(),
                 held_keys: BTreeMap::new(),
@@ -79,6 +82,16 @@ impl<'a> SelectionState<'a> {
         mut snapshot: SelectionSnapshot,
     ) -> Result<Self, Error> {
         let mut state = Self::new(slots, snapshot.seed)?;
+        for (name, position) in snapshot.slot_sequence_positions.values().flatten() {
+            if !slots
+                .eligibility()
+                .valid_slot_sequence_position(name, *position)
+            {
+                return Err(Error::Invalid(
+                    "Invalid snapshot slot sequence position".into(),
+                ));
+            }
+        }
         for controls in snapshot.controls.values() {
             for (name, value) in controls {
                 let declaration = slots.controls().get(name).ok_or_else(|| {
@@ -313,7 +326,7 @@ impl<'a> SelectionState<'a> {
             tick: event.tick,
             ordinal: event.ordinal,
         };
-        let context = Context {
+        let mut context = Context {
             trigger,
             key,
             velocity,
@@ -342,7 +355,16 @@ impl<'a> SelectionState<'a> {
                 .unwrap_or_default(),
             random_value: draw.random_range_value(),
             key_pressure: key.map_or(0.0, |key| self.key_pressure(part, key)),
+            slot_sequence_positions: self
+                .state
+                .slot_sequence_positions
+                .get(part)
+                .cloned()
+                .unwrap_or_default(),
         };
+        self.slots
+            .eligibility()
+            .advance_slot_sequences(&mut context);
         let eligible = self.slots.eligibility().matching_slots(&context)?;
         let names: Vec<_> = eligible
             .into_iter()
@@ -352,7 +374,13 @@ impl<'a> SelectionState<'a> {
             })
             .cloned()
             .collect();
-        self.selector.select(&names, part, trigger, key)
+        let selection = self.selector.select(&names, part, trigger, key)?;
+        if !context.slot_sequence_positions.is_empty() {
+            self.state
+                .slot_sequence_positions
+                .insert(part.clone(), context.slot_sequence_positions);
+        }
+        Ok(selection)
     }
 
     pub fn into_snapshot(mut self) -> SelectionSnapshot {

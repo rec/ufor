@@ -36,6 +36,25 @@ def test_selection_matches_portable_event_vectors(name: str) -> None:
         assert len(result.snapshots[0].voices) == 3
 
 
+def test_note_and_control_starts_share_one_slot_sequence_per_part() -> None:
+    case = json.loads(Path('conformance/mixed-trigger-sequence.json').read_text())
+    instrument = SampleInstrument.model_validate(case['instrument'])
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+
+    result = trace.prepare(instrument, events, seed=1)
+
+    assert [
+        [a.tick, a.template, a.trigger_id, a.pitch_hz, a.velocity]
+        for a in result.actions
+        if isinstance(a, trace.VoiceStart)
+    ] == case['starts']
+    assert (
+        result.snapshots[0].selection.slot_sequence_positions
+        == case['slot_sequence_positions']
+    )
+    assert trace.SampleTrace.model_validate_json(result.model_dump_json()) == result
+
+
 def test_held_key_is_updated_before_same_event_selection() -> None:
     case = json.loads(Path('conformance/note-conditions.json').read_text())
     raw = case['instrument']

@@ -61,6 +61,7 @@ from .processing import ChannelRoute, SamplerSoundSettings
 from .selection import (
     AdvanceSelection,
     Articulations,
+    ControlTrigger,
     SelectionState,
     Sustain,
     choose,
@@ -186,6 +187,7 @@ class EligibilityContext(TypedDict):
     random_value: float
     key_pressure: NotRequired[float]
     control_value_changed: NotRequired[bool]
+    slot_sequence_positions: NotRequired[dict[Identifier, int]]
 
 
 def matching_slots(slots: list[Slot], context: EligibilityContext) -> list[Slot]:
@@ -197,24 +199,24 @@ def matching_slots(slots: list[Slot], context: EligibilityContext) -> list[Slot]
     return [
         s
         for s in slots
-        if s.trigger == kind
+        if (
+            s.trigger == kind
+            or kind == enums.TriggerKind.control
+            and s.control_trigger is not None
+        )
         and (key is None or s.mapping.lowest_key <= key <= s.mapping.highest_key)
         and (
             key is None
             or s.mapping.minimum_velocity <= velocity <= s.mapping.maximum_velocity
         )
         and (
-            s.control_trigger is None
-            or control_event is not None
+            kind != enums.TriggerKind.control
+            or s.control_trigger is not None
             and (
                 not s.control_trigger.value_change_only
                 or context.get('control_value_changed', False)
             )
-            and any(
-                r.control == control_event[0]
-                and r.minimum_value <= control_event[1] <= r.maximum_value
-                for r in s.control_trigger.ranges
-            )
+            and _matches_control_range(s.control_trigger, control_event)
         )
         and (not s.articulations or context['active_articulation'] in s.articulations)
         and all((c.key in held_keys) == c.pressed for c in s.key_conditions)
@@ -230,8 +232,12 @@ def matching_slots(slots: list[Slot], context: EligibilityContext) -> list[Slot]
         )
         and (
             s.sequence is None
-            or (context['note_on_count'] - 1) % s.sequence.length + 1
-            == s.sequence.position
+            or s.sequence.position
+            == (
+                (context['note_on_count'] - 1) % s.sequence.length + 1
+                if s.control_trigger is None
+                else context.get('slot_sequence_positions', {}).get(s.name)
+            )
         )
         and (s.random_range is None or s.random_range.contains(context['random_value']))
         and (
@@ -240,6 +246,15 @@ def matching_slots(slots: list[Slot], context: EligibilityContext) -> list[Slot]
             or s.mapping.event_key == key
         )
     ]
+
+
+def _matches_control_range(
+    trigger: ControlTrigger, event: tuple[Identifier, float] | None
+) -> bool:
+    return event is not None and any(
+        r.control == event[0] and r.minimum_value <= event[1] <= r.maximum_value
+        for r in trigger.ranges
+    )
 
 
 def prepare(
@@ -349,6 +364,12 @@ def prepare(
         controls = control_defaults | state.controls.get(part, {})
         return controls | event.controls if isinstance(event, Trigger) else controls
 
+    sequenced_control_slots = [
+        s
+        for s in instrument.slots
+        if s.sequence is not None and s.control_trigger is not None
+    ]
+
     def selected_slots(
         part: Identifier,
         kind: enums.TriggerKind,
@@ -389,6 +410,34 @@ def prepare(
                 state.key_pressures.get(part, {}).get(key, 0) if key is not None else 0
             ),
         )
+        if sequenced_control_slots and kind in (
+            enums.TriggerKind.start,
+            enums.TriggerKind.control,
+        ):
+            positions = state.slot_sequence_positions.get(part, {}).copy()
+            for slot in sequenced_control_slots:
+                assert slot.sequence is not None and slot.control_trigger is not None
+                if (
+                    kind == enums.TriggerKind.start
+                    and slot.trigger == kind
+                    and key is not None
+                    and slot.mapping.lowest_key <= key <= slot.mapping.highest_key
+                    or kind == enums.TriggerKind.control
+                    and _matches_control_range(
+                        slot.control_trigger, context['control_event']
+                    )
+                ):
+                    positions[slot.name] = (
+                        positions.get(slot.name, 0) % slot.sequence.length + 1
+                    )
+            context['slot_sequence_positions'] = positions
+            if positions:
+                state = state.model_copy(
+                    update={
+                        'slot_sequence_positions': state.slot_sequence_positions
+                        | {part: positions}
+                    }
+                )
         eligible = (
             matching_slots(instrument.slots, context)
             if eligible_slots is None
@@ -530,7 +579,11 @@ def prepare(
         for slot, window in playable:
             voice_velocity = event.velocity if isinstance(event, Trigger) else velocity
             voice_pitch = event.pitch_hz if isinstance(event, Trigger) else pitch_hz
-            if slot.control_trigger is not None:
+            if (
+                isinstance(event, ControlChange)
+                and trigger_id is None
+                and slot.control_trigger is not None
+            ):
                 voice_velocity = slot.control_trigger.velocity
                 voice_pitch = slot.control_trigger.pitch_hz
             voice_id = f'voice-{next_voice}'
@@ -960,7 +1013,10 @@ def prepare(
                     key=event.key if key_pressure_control is not None else None,
                 )
             )
-            if any(s.sequence is not None for s in instrument.slots):
+            if any(
+                s.sequence is not None and s.control_trigger is None
+                for s in instrument.slots
+            ):
                 counts = state.note_on_counts | {
                     event.part: state.note_on_counts.get(event.part, 0) + 1
                 }

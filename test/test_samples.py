@@ -474,7 +474,7 @@ def test_sequence_position_rejects_invalid_cycles_and_release_triggers() -> None
             SampleInstrument.model_validate(
                 document(slot={'sequence': sequence_position})
             )
-    with pytest.raises(ValidationError, match='requires a start trigger'):
+    with pytest.raises(ValidationError, match='requires a note-on or control trigger'):
         SampleInstrument.model_validate(
             document(
                 slot={

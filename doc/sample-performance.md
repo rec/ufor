@@ -243,6 +243,12 @@ or from the declaration's default when the part has received no value.
 A message updates its held value even when an ordinary condition prevents
 a start. Repeated values remain eligible by default.
 
+A one-shot slot with `trigger="start"` can also declare `control_trigger`.
+It then starts on matching notes and on matching controller messages.
+Note starts retain the note key, pitch, and velocity. The controller range
+applies only to controller messages, and the note mapping and velocity bounds
+apply only to notes.
+
 Control voices require one-shot playback and have no note key or trigger ID;
 their `voice_start` records `key=null`, `trigger_id=null`, and the authored pitch
 and velocity, with pitch expressed as numeric hertz. Existing chokes and voice
@@ -322,8 +328,10 @@ refill boundaries, and invariance under audio block-size changes.
 
 ## Note-On Position Conditions
 
-`body.slots.sequence` is an optional `{length, position}` condition on a start
-slot. Both values are positive integers and `position` cannot exceed `length`.
+`body.slots.sequence` is an optional `{length, position}` condition on a
+note-on or control slot. Both values are positive integers and `position`
+cannot exceed `length`. For slots without a control trigger, the following
+part-wide rule applies.
 Each part has a note-on count, initially zero. Every accepted trigger event in
 that part increments the count once, before slot mapping and selection, even
 when its key or velocity matches no slot. A sequence slot is eligible when
@@ -335,6 +343,13 @@ between parts and appear in `SelectionState.note_on_counts` in snapshots.
 This is the explicit `all_note_ons` counter rule. It is distinct from the
 eligible-candidate counters of named selection sets and may produce silent
 steps. Source-format conversion rules belong to safaz.
+
+With `control_trigger`, each part instead keeps a position for that slot in
+`SelectionState.slot_sequence_positions`. A mapped note-on advances a mixed
+slot's position before its velocity or ordinary conditions are checked. Every
+in-range part-scoped controller message advances the position before ordinary
+conditions and the repeated-value check. A slot can start only when the new
+position matches its declared step.
 
 ## Random Range Conditions
 

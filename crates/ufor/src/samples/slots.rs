@@ -278,7 +278,7 @@ impl PreparedSlots {
             }
             slot.predicate
                 .validate_references(controls, articulations)?;
-            if slot.predicate.trigger == Trigger::Control && !slot.crossfades.is_empty() {
+            if slot.predicate.control_trigger.is_some() && !slot.crossfades.is_empty() {
                 return Err(invalid("control triggers do not support crossfades"));
             }
             Crossfade::validate_slot(&slot.crossfades, &slot.predicate.mapping, controls)?;
@@ -695,7 +695,8 @@ impl SlotDeclaration {
             if self.onset_grid.is_some() {
                 return Err(invalid("Onset grids require file-backed sampler slots"));
             }
-            if self.predicate.trigger != Trigger::Start {
+            if self.predicate.trigger != Trigger::Start || self.predicate.control_trigger.is_some()
+            {
                 return Err(invalid("Generated sources require a note-on slot"));
             }
             if self.loop_point_controls.is_some() {
@@ -755,6 +756,7 @@ impl SlotDeclaration {
                 ));
             }
             if self.predicate.trigger != Trigger::Start
+                || self.predicate.control_trigger.is_some()
                 || self.playback.start_delay != 0.into()
                 || self.variation.delay_seconds != 0.0
                 || self.source_window.is_some()
@@ -782,7 +784,7 @@ impl SlotDeclaration {
         } else {
             None
         };
-        if self.predicate.trigger != Trigger::Start
+        if (self.predicate.trigger != Trigger::Start || self.predicate.control_trigger.is_some())
             && traversal.playback.mode != PlaybackMode::OneShot
         {
             return Err(invalid(

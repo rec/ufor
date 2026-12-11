@@ -29,7 +29,7 @@ class Selection(Model):
 
 
 class SequencePosition(Model):
-    """A position in a cycle advanced by every note-on in the part."""
+    """A position in a part note-on cycle or a slot's shared start cycle."""
 
     length: int = Field(strict=True, ge=1)
     position: int = Field(strict=True, ge=1)
@@ -101,6 +101,9 @@ class SelectionState(Model):
     seed: int = Field(strict=True, ge=0, lt=2**64)
     sequences: list[SelectionSequence] = Field(default_factory=list)
     note_on_counts: dict[Identifier, int] = Field(default_factory=dict)
+    slot_sequence_positions: dict[Identifier, dict[Identifier, int]] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
     articulations: dict[Identifier, Identifier | None] = Field(default_factory=dict)
     controls: dict[Identifier, dict[Identifier, Bipolar]] = Field(default_factory=dict)
     held_keys: dict[Identifier, dict[Identifier, NoteKey]] = Field(default_factory=dict)
@@ -113,6 +116,10 @@ class SelectionState(Model):
     def unique_sequences(self) -> Self:
         if any(c < 0 for c in self.note_on_counts.values()):
             raise ValueError('note-on counts must not be negative')
+        if any(
+            p < 1 for v in self.slot_sequence_positions.values() for p in v.values()
+        ):
+            raise ValueError('slot sequence positions must be positive')
         unique(
             (
                 (s.part, s.selection, s.trigger, s.key, tuple(s.candidates))

@@ -622,6 +622,52 @@ fn restored_controller_ranges_remember_values_seen_before_the_checkpoint() {
 }
 
 #[test]
+fn restored_slot_sequence_is_shared_by_note_and_control_starts() {
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../conformance/mixed-trigger-sequence.json"
+    ))
+    .unwrap();
+    let slots = PreparedSlots::from_json(
+        &case["instrument"].to_string(),
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let expected = run(&case);
+    let starts: Vec<_> = expected["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|action| action["kind"] == "voice_start")
+        .map(|action| {
+            json!([
+                action["tick"],
+                action["template"],
+                action["trigger_id"],
+                action["pitch_hz"],
+                action["velocity"]
+            ])
+        })
+        .collect();
+    assert_eq!(json!(starts), case["starts"]);
+    assert_eq!(
+        expected["snapshots"][0]["selection"]["slot_sequence_positions"],
+        case["slot_sequence_positions"]
+    );
+
+    let mut before = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    let mut actual = before.advance(4, &events[..4]).unwrap();
+    let mut restored = trace::TraceSession::new(&slots, 1, 0, None).unwrap();
+    restored
+        .restore(
+            trace::TraceCheckpoint::from_json(&before.checkpoint().to_json().unwrap()).unwrap(),
+        )
+        .unwrap();
+    actual.extend(restored.advance(9, &events[4..]).unwrap());
+    assert_eq!(json!(actual), expected["actions"]);
+}
+
+#[test]
 fn sample_trace_starts_release_layers_after_key_up_and_leaves_one_shots_active() {
     let mut case: Value =
         serde_json::from_str(include_str!("../../../conformance/note-conditions.json")).unwrap();

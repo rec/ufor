@@ -1193,11 +1193,10 @@ impl<'a> State<'a, '_> {
         }
         for (name, window) in playable {
             let slot = &self.slots.trace_slots[name];
-            let (pitch, velocity) = slot
-                .control_start
-                .map_or((onset.pitch_hz, onset.velocity), |(pitch, velocity)| {
-                    (Some(pitch), velocity)
-                });
+            let (pitch, velocity) = match (kind, slot.control_start) {
+                (Trigger::Control, Some((pitch, velocity))) => (Some(pitch), velocity),
+                _ => (onset.pitch_hz, onset.velocity),
+            };
             let voice_id = Identifier::new(format!("voice-{}", self.next_voice))?;
             self.next_voice = self
                 .next_voice

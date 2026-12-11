@@ -277,23 +277,27 @@ class _Slot(_SamplerLayer):
             enums.TriggerKind.logical_release,
         ):
             raise ValueError('key pressure requires a note trigger')
-        if self.sequence is not None and self.trigger != enums.TriggerKind.start:
-            raise ValueError('sequence position requires a start trigger')
+        if self.sequence is not None and self.trigger not in (
+            enums.TriggerKind.start,
+            enums.TriggerKind.control,
+        ):
+            raise ValueError('sequence position requires a note-on or control trigger')
         unique(self.tags, 'tag')
         unique(self.articulations, 'articulation reference')
         unique((c.control for c in self.control_conditions), 'control condition')
         unique(((c.key, c.pressed) for c in self.key_conditions), 'key condition')
-        if (self.trigger == enums.TriggerKind.control) != (
-            self.control_trigger is not None
-        ):
+        if self.trigger == enums.TriggerKind.control and self.control_trigger is None:
             raise ValueError('control triggers require a control_trigger declaration')
+        if self.control_trigger is not None and self.trigger not in (
+            enums.TriggerKind.start,
+            enums.TriggerKind.control,
+        ):
+            raise ValueError('control_trigger requires a note-on or control trigger')
         if self.control_trigger is not None and (
-            self.sequence is not None
-            or self.random_range is not None
-            or self.crossfades
+            self.random_range is not None or self.crossfades
         ):
             raise ValueError(
-                'control triggers do not support sequence, random ranges, or crossfades'
+                'control triggers do not support random ranges or crossfades'
             )
         unique((c.group for c in self.chokes), 'choke target')
         unique(((c.input, c.output) for c in self.channels), 'channel route')
@@ -357,6 +361,7 @@ class SampleSlot(_Slot):
     def grid_compatibility(self) -> Self:
         if self.onset_grid is not None and (
             self.trigger != enums.TriggerKind.start
+            or self.control_trigger is not None
             or self.playback.start_delay_seconds
             or self.variation.delay_seconds
             or self.source_window is not None
@@ -374,7 +379,7 @@ class GeneratedSampleSlot(_Slot):
 
     @model_validator(mode='after')
     def generated_source(self) -> Self:
-        if self.trigger != enums.TriggerKind.start:
+        if self.trigger != enums.TriggerKind.start or self.control_trigger is not None:
             raise ValueError('Generated sources require a note-on slot')
         inputs = generated_input_channels(self.source)
         if any(c.input not in inputs for c in self.channels):
@@ -728,11 +733,11 @@ class SampleInstrument(Model):
                     else self.settings.playback.direction
                 )
                 if (
-                    slot.trigger != enums.TriggerKind.start
-                    and mode != enums.PlaybackMode.one_shot
-                ):
+                    slot.trigger != enums.TriggerKind.start or slot.control_trigger
+                ) and mode != enums.PlaybackMode.one_shot:
                     raise ValueError(
-                        f'Slot {slot.name}: release/sustain triggers require one_shot'
+                        f'Slot {slot.name}: release/sustain/control triggers '
+                        'require one_shot'
                     )
                 if (
                     slot.playback.play_count is not None
