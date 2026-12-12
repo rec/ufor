@@ -307,8 +307,11 @@ The portable rules in `ufor.journal` pair file records by stream ID and
 relative path in journal order. A discard closes the open start without
 producing a payload. Finalization requires a matching start. Modern journals
 (versions 4 and 5) require a stored quantity on finish. Frame positions can
-include gaps or a long interval before the file opened. Only older records
-can substitute a file length stored in the frame field. Audio IDs percent
+include gaps or a long interval before the file opened. Version 3 headers,
+unversioned imports and headerless compact records allow a file length
+in the frame field. Use `journal_format` before following events from a
+header or import. An unsupported format gives no evidence about which
+files are complete. Audio IDs percent
 encode source, track and optional capture separately, with a legacy
 single-track form.
 

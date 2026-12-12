@@ -46,16 +46,37 @@ def audio_stream_parts(stream_id: str) -> tuple[str, str]:
     return unquote(source), unquote(track_name)
 
 
+def journal_format(
+    kind: str, version: object
+) -> Literal['current', 'legacy', 'unsupported']:
+    """Identify a journal before interpreting its file events."""
+    if kind == 'import' and version is None:
+        return 'legacy'
+    if kind == 'header' and type(version) is int:
+        if version in (4, 5):
+            return 'current'
+        if version == 3:
+            return 'legacy'
+    return 'unsupported'
+
+
 def requires_quantity(version: object) -> bool:
-    return version in (4, 5)
+    """None denotes a headerless compact record or unversioned import."""
+    if version is None:
+        return False
+    format_name = journal_format('header', version)
+    if format_name == 'unsupported':
+        raise ValueError(f'Unsupported journal version: {version!r}')
+    return format_name == 'current'
 
 
 def stored_count(
     version: object, quantity_count: object, frame_count: object = None
 ) -> int:
     """Only legacy records may use a frame position as a stored length."""
+    required = requires_quantity(version)
     if quantity_count is None:
-        if requires_quantity(version):
+        if required:
             raise ValueError('Finished file has no quantity count')
         quantity_count = frame_count
     if type(quantity_count) is not int or quantity_count < 0:

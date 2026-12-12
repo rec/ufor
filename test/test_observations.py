@@ -46,3 +46,23 @@ def test_discard_and_finish_close_only_the_matching_stream() -> None:
     assert journal.apply_file_event(opened, 'file_finished', 'a', 'take', 4) is None
     assert journal.apply_file_event(opened, 'file_finished', 'b', 'take', 5) == 2
     assert not opened
+
+
+def test_only_known_journals_allow_legacy_lengths() -> None:
+    assert journal.journal_format('header', 3) == 'legacy'
+    assert journal.journal_format('import', None) == 'legacy'
+    assert journal.journal_format('header', None) == 'unsupported'
+    assert journal.stored_count(None, None, 123) == 123
+    for version in (4, 5):
+        assert journal.journal_format('header', version) == 'current'
+        with pytest.raises(ValueError, match='quantity'):
+            journal.stored_count(version, None, 123)
+
+
+@pytest.mark.parametrize('version', [1, 2, 6, True, 4.0, '5'])
+def test_unsupported_journals_do_not_inherit_length_rules(version: object) -> None:
+    for kind in ('header', 'import'):
+        assert journal.journal_format(kind, version) == 'unsupported'
+    for quantity in (None, 42):
+        with pytest.raises(ValueError, match='Unsupported journal version'):
+            journal.stored_count(version, quantity, 123)
