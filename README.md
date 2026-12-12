@@ -17,6 +17,7 @@ Today, Ufor covers:
 - Tunings, scales and oscillator definitions, with fractional ratios and Scala import.
 - Sample instruments and asset slices; [safaz](https://github.com/rec/safaz) owns SFZ conversion.
 - Segment envelopes, LFOs and typed modulation routes.
+- [Modular instruments](doc/modular.md) with one patch per note or continuous audio processing.
 
 - Scalar timeline automation for gain, frequency and logical gates, with explicit units.
 - Light animation descriptions, arbitrary component counts, layouts and wiring,

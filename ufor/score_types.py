@@ -13,6 +13,7 @@ from .envelfo import EnvelfoScore
 from .fixture import FixtureScore
 from .interface import Part
 from .light_animation import AnimationScore
+from .modular import ModularScore
 from .musical import OscillatorScore, ScaleScore, TuningScore
 from .performance_binding import PerformanceBindingScore
 from .preset import PresetScore
@@ -33,6 +34,7 @@ ScoreValue = Annotated[
     | RecordingScore
     | SequenceScore
     | SlideshowScore
+    | ModularScore
     | TuningScore
     | ScaleScore
     | OscillatorScore

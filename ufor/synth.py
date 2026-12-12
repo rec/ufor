@@ -12,7 +12,7 @@ from pydantic import (
 )
 from reccy.configuration import units
 
-from . import base, control, dx7, envelfo_contract, modulation, tx81z, wt11
+from . import base, control, dx7, envelfo_contract, modular, modulation, tx81z, wt11
 from .base import Identifier, Model, unique
 from .envelfo import Envelope
 from .events import ControlChange, PerformanceEvent, Trigger
@@ -26,6 +26,7 @@ from .samples.playback import Mapping
 from .samples.processing import (
     ChannelRoute,
     EventBinding,
+    GeneratorBinding,
     Processing,
     SoundSettings,
     route_depth_name,
@@ -75,21 +76,42 @@ class VoiceTemplate(SoundSettings):
         return self
 
 
-class SynthVoice(VoiceTemplate):
+class AmplitudeVoice(VoiceTemplate):
+    envelope: Envelope = Envelope(
+        segments=[Segment(duration=0, to=1)],
+        release=[Segment(duration=0, to=0)],
+    )
+
+
+class SynthVoice(AmplitudeVoice):
     oscillator: Oscillator
     synchronize_oscillator: bool = False
-    envelope: Envelope = Envelope(
-        segments=[Segment(duration=0, to=1)],
-        release=[Segment(duration=0, to=0)],
-    )
 
 
-class NoiseVoice(VoiceTemplate):
+class ModularVoice(AmplitudeVoice):
+    modular: modular.ModularPatch
+
+    @model_validator(mode='after')
+    def patch_sources(self) -> Self:
+        if self.trigger != enums.TriggerKind.start or set(self.modular.outputs) != {
+            'mono'
+        }:
+            raise ValueError('Modular voices require note-on and one mono output')
+        generators = {b.name for b in self.bindings if isinstance(b, GeneratorBinding)}
+        for module in self.modular.modules:
+            if isinstance(module, modular.AudioInput):
+                raise ValueError(f'{module.name}: audio inputs require a stream')
+            if (
+                isinstance(module, modular.Generator)
+                and module.binding not in generators
+            ):
+                raise ValueError(f'{module.name}: unknown generator binding')
+        self.modular.prepare()
+        return self
+
+
+class NoiseVoice(AmplitudeVoice):
     noise: Literal['white', 'pink', 'brown']
-    envelope: Envelope = Envelope(
-        segments=[Segment(duration=0, to=1)],
-        release=[Segment(duration=0, to=0)],
-    )
 
     @model_validator(mode='after')
     def noise_profile(self) -> Self:
@@ -281,6 +303,7 @@ class YamahaWT11Voice(YamahaVoiceTemplate):
 
 type SynthSource = (
     SynthVoice
+    | ModularVoice
     | FMVoice
     | NoiseVoice
     | YamahaDX7Voice
@@ -387,6 +410,10 @@ class SynthInstrument(Model):
         choke_groups = {v.choke_group for v in self.voices if v.choke_group}
         for voice in self.voices:
             voice.validate_controls(self.controls)
+            if isinstance(voice, ModularVoice):
+                for module in voice.modular.modules:
+                    if isinstance(module, modular.ModularControl):
+                        self.require_control(module.control)
             for binding in voice.bindings:
                 if (
                     isinstance(binding, EventBinding)
@@ -529,8 +556,10 @@ def _instrument_records(body: SynthInstrument, maximum: int) -> int:
         records += envelfo_contract.preparation_records(voice, maximum)
         records += len(voice.channels) + len(voice.chokes) + len(voice.articulations)
         match voice:
-            case SynthVoice() | NoiseVoice():
-                records += 1
+            case AmplitudeVoice():
+                records += (
+                    voice.modular.records() if isinstance(voice, ModularVoice) else 1
+                )
                 if envelfo_contract.omits_default_record(voice, 'envelope'):
                     records += envelfo_contract.preparation_records(
                         voice.envelope, maximum

@@ -7,6 +7,7 @@ use crate::broadcast::{BroadcastScore, ScoreWire as BroadcastScoreWire};
 use crate::envelfo::{self, EnvelfoScore, PreparationLimits};
 use crate::fixture::{FixtureScore, ScoreWire as FixtureScoreWire};
 use crate::light_animation::{AnimationScore, ScoreWire as AnimationScoreWire};
+use crate::modular::ModularScore;
 use crate::musical::{OscillatorScore, ScaleScore, TuningScore};
 use crate::performance_binding::PerformanceBindingScore;
 use crate::preset::{PresetScore, ScoreWire as PresetScoreWire};
@@ -33,6 +34,7 @@ pub enum Score {
     Arrangement(Box<ArrangementScore>),
     Fixture(Box<FixtureScore>),
     Slideshow(Box<SlideshowScore>),
+    Modular(Box<ModularScore>),
     Arpeggiator(Box<ArpeggiatorScore>),
     Broadcast(Box<BroadcastScore>),
     Binding(Box<BindingScore>),
@@ -55,6 +57,7 @@ impl Score {
             Self::Arrangement(v) => v.name(),
             Self::Fixture(v) => v.name(),
             Self::Slideshow(v) => v.name(),
+            Self::Modular(v) => &v.name,
             Self::Arpeggiator(v) => v.name(),
             Self::Broadcast(v) => v.name(),
             Self::Binding(v) => v.name(),
@@ -77,6 +80,7 @@ impl Score {
             Self::Arrangement(v) => v.title(),
             Self::Fixture(v) => v.title(),
             Self::Slideshow(v) => v.title(),
+            Self::Modular(v) => &v.title,
             Self::Arpeggiator(v) => v.title(),
             Self::Broadcast(v) => v.title(),
             Self::Binding(v) => v.title(),
@@ -99,6 +103,7 @@ impl Score {
             Self::Arrangement(v) => v.tags(),
             Self::Fixture(v) => v.tags(),
             Self::Slideshow(v) => v.tags(),
+            Self::Modular(v) => &v.tags,
             Self::Arpeggiator(v) => v.tags(),
             Self::Broadcast(v) => v.tags(),
             Self::Binding(v) => v.tags(),
@@ -161,6 +166,11 @@ impl Score {
                 .map(Box::new)
                 .map(Self::Fixture)
                 .map_err(serde::de::Error::custom),
+            ScoreDefinition::Modular(v) => v
+                .prepare(limits)
+                .map(Box::new)
+                .map(Self::Modular)
+                .map_err(serde::de::Error::custom),
             ScoreDefinition::Slideshow(v) => v
                 .prepare(limits)
                 .map(Box::new)
@@ -211,6 +221,7 @@ impl Serialize for Score {
             Self::Arrangement(v) => v.serialize(s),
             Self::Fixture(v) => v.serialize(s),
             Self::Slideshow(v) => v.serialize(s),
+            Self::Modular(v) => v.serialize(s),
             Self::Arpeggiator(v) => v.serialize(s),
             Self::Broadcast(v) => v.serialize(s),
             Self::Binding(v) => v.serialize(s),
@@ -235,6 +246,7 @@ enum ScoreDefinition {
     Arrangement(Box<ArrangementScoreWire<serde_json::Value>>),
     Fixture(Box<FixtureScoreWire>),
     Slideshow(Box<SlideshowScoreWire>),
+    Modular(Box<ModularScore>),
     Arpeggiator(Box<ArpeggiatorScoreWire>),
     Broadcast(Box<BroadcastScoreWire>),
     Binding(Box<BindingScoreWire>),

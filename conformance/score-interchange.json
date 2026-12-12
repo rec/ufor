@@ -8,6 +8,7 @@
   "envelfo": {"path": "conformance/envelfo-scores-bindings.json", "field": "parameterized_score", "records": 3},
   "fixture": {"path": "conformance/fixture.json", "records": 21},
   "instrument": {"path": "conformance/instrument.json", "records": 141},
+  "modular": {"path": "conformance/modular.json", "field": "stream", "records": 15},
   "oscillator": {"path": "conformance/oscillator.json", "field": "score"},
   "performance_binding": {"path": "conformance/performance-binding.json", "records": 8},
   "preset": {"path": "conformance/library/scores/half.toml", "records": 3},

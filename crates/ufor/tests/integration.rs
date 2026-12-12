@@ -29,6 +29,7 @@ mod library;
 mod library_files;
 mod light_animation;
 mod light_effects;
+mod modular;
 mod modulation;
 mod noise;
 mod numbers;

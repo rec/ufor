@@ -1556,6 +1556,31 @@
       "title": "AudioFragment",
       "type": "object"
     },
+    "AudioInput": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "audio_input",
+          "title": "Kind",
+          "type": "string"
+        },
+        "port": {
+          "title": "Port",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "port"
+      ],
+      "title": "AudioInput",
+      "type": "object"
+    },
     "AudioSpectrum": {
       "additionalProperties": false,
       "description": "Requires AudioFeatures.spectrum at each logical frame boundary.",
@@ -5112,6 +5137,38 @@
         }
       },
       "title": "DX7Performance",
+      "type": "object"
+    },
+    "Delay": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "delay",
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Input"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "input"
+      ],
+      "title": "Delay",
       "type": "object"
     },
     "Descending": {
@@ -9502,6 +9559,31 @@
       "title": "GeneratedSampleSlot",
       "type": "object"
     },
+    "Generator": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "generator",
+          "title": "Kind",
+          "type": "string"
+        },
+        "binding": {
+          "title": "Binding",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "binding"
+      ],
+      "title": "Generator",
+      "type": "object"
+    },
     "GeneratorBinding": {
       "additionalProperties": false,
       "properties": {
@@ -10755,6 +10837,38 @@
         "intervals"
       ],
       "title": "IntervalPattern",
+      "type": "object"
+    },
+    "Invert": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "not",
+          "title": "Kind",
+          "type": "string"
+        },
+        "gate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Gate"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "gate"
+      ],
+      "title": "Invert",
       "type": "object"
     },
     "JsonValue": {
@@ -12140,6 +12254,50 @@
       "title": "Looper",
       "type": "object"
     },
+    "Lowpass": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "lowpass",
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Input"
+        },
+        "cutoff_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Cutoff Hz"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "input",
+        "cutoff_hz"
+      ],
+      "title": "Lowpass",
+      "type": "object"
+    },
     "MainStream": {
       "additionalProperties": false,
       "properties": {
@@ -12946,6 +13104,898 @@
       "title": "ModalMode",
       "type": "object"
     },
+    "ModularAffine": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "affine",
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Input"
+        },
+        "scale": {
+          "default": 1,
+          "title": "Scale",
+          "type": "number"
+        },
+        "offset": {
+          "default": 0,
+          "title": "Offset",
+          "type": "number"
+        },
+        "unit": {
+          "default": "signal",
+          "enum": [
+            "signal",
+            "hz",
+            "cents",
+            "gain"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "input"
+      ],
+      "title": "ModularAffine",
+      "type": "object"
+    },
+    "ModularClock": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "clock",
+          "title": "Kind",
+          "type": "string"
+        },
+        "period_frames": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Period Frames",
+          "type": "integer"
+        },
+        "subdivisions": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Subdivisions",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "period_frames"
+      ],
+      "title": "ModularClock",
+      "type": "object"
+    },
+    "ModularControl": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "control",
+          "title": "Kind",
+          "type": "string"
+        },
+        "control": {
+          "title": "Control",
+          "type": "string"
+        },
+        "scope": {
+          "default": "part",
+          "enum": [
+            "part",
+            "trigger"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "control"
+      ],
+      "title": "ModularControl",
+      "type": "object"
+    },
+    "ModularGate": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "and",
+            "or"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "a": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "A"
+        },
+        "b": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "B"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "a",
+        "b"
+      ],
+      "title": "ModularGate",
+      "type": "object"
+    },
+    "ModularLatch": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "latch",
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Input"
+        },
+        "gate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Gate"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "input",
+        "gate"
+      ],
+      "title": "ModularLatch",
+      "type": "object"
+    },
+    "ModularOscillator": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "sine",
+            "saw"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "frequency_hz"
+      ],
+      "title": "ModularOscillator",
+      "type": "object"
+    },
+    "ModularPatch": {
+      "additionalProperties": false,
+      "properties": {
+        "modules": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "affine": "#/$defs/ModularAffine",
+                "and": "#/$defs/ModularGate",
+                "audio_input": "#/$defs/AudioInput",
+                "clock": "#/$defs/ModularClock",
+                "control": "#/$defs/ModularControl",
+                "delay": "#/$defs/Delay",
+                "generator": "#/$defs/Generator",
+                "latch": "#/$defs/ModularLatch",
+                "lowpass": "#/$defs/Lowpass",
+                "noise": "#/$defs/Noise",
+                "not": "#/$defs/Invert",
+                "note_gate": "#/$defs/Note",
+                "note_on": "#/$defs/Note",
+                "note_pitch": "#/$defs/Note",
+                "or": "#/$defs/ModularGate",
+                "pitch": "#/$defs/Pitch",
+                "product": "#/$defs/ModularProduct",
+                "pulse": "#/$defs/ModularPulse",
+                "quantize": "#/$defs/ModularQuantize",
+                "saw": "#/$defs/ModularOscillator",
+                "sine": "#/$defs/ModularOscillator",
+                "slew": "#/$defs/ModularSlew",
+                "sum": "#/$defs/ModularSum",
+                "threshold": "#/$defs/ModularThreshold"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Note"
+              },
+              {
+                "$ref": "#/$defs/Noise"
+              },
+              {
+                "$ref": "#/$defs/ModularControl"
+              },
+              {
+                "$ref": "#/$defs/Generator"
+              },
+              {
+                "$ref": "#/$defs/AudioInput"
+              },
+              {
+                "$ref": "#/$defs/ModularOscillator"
+              },
+              {
+                "$ref": "#/$defs/ModularAffine"
+              },
+              {
+                "$ref": "#/$defs/Lowpass"
+              },
+              {
+                "$ref": "#/$defs/Pitch"
+              },
+              {
+                "$ref": "#/$defs/ModularSum"
+              },
+              {
+                "$ref": "#/$defs/ModularProduct"
+              },
+              {
+                "$ref": "#/$defs/ModularThreshold"
+              },
+              {
+                "$ref": "#/$defs/ModularLatch"
+              },
+              {
+                "$ref": "#/$defs/ModularSlew"
+              },
+              {
+                "$ref": "#/$defs/ModularQuantize"
+              },
+              {
+                "$ref": "#/$defs/ModularGate"
+              },
+              {
+                "$ref": "#/$defs/Invert"
+              },
+              {
+                "$ref": "#/$defs/ModularPulse"
+              },
+              {
+                "$ref": "#/$defs/ModularClock"
+              },
+              {
+                "$ref": "#/$defs/Delay"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Modules",
+          "type": "array"
+        },
+        "outputs": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "minProperties": 1,
+          "title": "Outputs",
+          "type": "object"
+        }
+      },
+      "required": [
+        "modules",
+        "outputs"
+      ],
+      "title": "ModularPatch",
+      "type": "object"
+    },
+    "ModularProduct": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "product",
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Input"
+        },
+        "gain": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Gain"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "input",
+        "gain"
+      ],
+      "title": "ModularProduct",
+      "type": "object"
+    },
+    "ModularPulse": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "pulse",
+          "title": "Kind",
+          "type": "string"
+        },
+        "gate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Gate"
+        },
+        "frames": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Frames",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "gate",
+        "frames"
+      ],
+      "title": "ModularPulse",
+      "type": "object"
+    },
+    "ModularQuantize": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "quantize",
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Input"
+        },
+        "step": {
+          "exclusiveMinimum": 0,
+          "title": "Step",
+          "type": "number"
+        },
+        "origin": {
+          "default": 0,
+          "title": "Origin",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "input",
+        "step"
+      ],
+      "title": "ModularQuantize",
+      "type": "object"
+    },
+    "ModularScore": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "recs",
+          "default": "recs",
+          "title": "Format",
+          "type": "string"
+        },
+        "version": {
+          "const": 4,
+          "default": 4,
+          "title": "Version",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "kind": {
+          "const": "modular",
+          "default": "modular",
+          "title": "Kind",
+          "type": "string"
+        },
+        "body": {
+          "$ref": "#/$defs/Stream"
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "body"
+      ],
+      "title": "ModularScore",
+      "type": "object"
+    },
+    "ModularSlew": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "slew",
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Input"
+        },
+        "rise": {
+          "minimum": 0,
+          "title": "Rise",
+          "type": "number"
+        },
+        "fall": {
+          "minimum": 0,
+          "title": "Fall",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "input",
+        "rise",
+        "fall"
+      ],
+      "title": "ModularSlew",
+      "type": "object"
+    },
+    "ModularSum": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "sum",
+          "title": "Kind",
+          "type": "string"
+        },
+        "a": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "A"
+        },
+        "b": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "B"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "a",
+        "b"
+      ],
+      "title": "ModularSum",
+      "type": "object"
+    },
+    "ModularThreshold": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "threshold",
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Input"
+        },
+        "lower": {
+          "title": "Lower",
+          "type": "number"
+        },
+        "upper": {
+          "title": "Upper",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "input",
+        "lower",
+        "upper"
+      ],
+      "title": "ModularThreshold",
+      "type": "object"
+    },
+    "ModularVoice": {
+      "additionalProperties": false,
+      "properties": {
+        "envelfos": {
+          "additionalProperties": {
+            "discriminator": {
+              "mapping": {
+                "envelope": "#/$defs/Envelope",
+                "lfo": "#/$defs/LFO",
+                "patch": "#/$defs/Patch",
+                "reference": "#/$defs/EnveLFOReference",
+                "sample_hold": "#/$defs/SampleHold",
+                "stages": "#/$defs/Stages"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/LFO"
+              },
+              {
+                "$ref": "#/$defs/Envelope"
+              },
+              {
+                "$ref": "#/$defs/Stages"
+              },
+              {
+                "$ref": "#/$defs/SampleHold"
+              },
+              {
+                "$ref": "#/$defs/Patch"
+              },
+              {
+                "$ref": "#/$defs/EnveLFOReference"
+              }
+            ]
+          },
+          "title": "Envelfos",
+          "type": "object"
+        },
+        "modulation": {
+          "$ref": "#/$defs/Modulation",
+          "default": {
+            "parameters": [],
+            "sources": [],
+            "routes": []
+          }
+        },
+        "bindings": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "control": "#/$defs/ufor__samples__processing__ControlBinding",
+                "envelfo": "#/$defs/GeneratorBinding",
+                "follower": "#/$defs/FollowerBinding",
+                "key": "#/$defs/EventBinding",
+                "note_velocity": "#/$defs/EventBinding",
+                "velocity": "#/$defs/EventBinding"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/EventBinding"
+              },
+              {
+                "$ref": "#/$defs/ufor__samples__processing__ControlBinding"
+              },
+              {
+                "$ref": "#/$defs/GeneratorBinding"
+              },
+              {
+                "$ref": "#/$defs/FollowerBinding"
+              }
+            ]
+          },
+          "title": "Bindings",
+          "type": "array"
+        },
+        "event_connections": {
+          "items": {
+            "$ref": "#/$defs/EnvelfoEventConnection"
+          },
+          "title": "Event Connections",
+          "type": "array"
+        },
+        "processing": {
+          "$ref": "#/$defs/Processing",
+          "default": {
+            "volume_db": 0.0,
+            "invert_polarity": false,
+            "tuning_cents": 0.0,
+            "pan": 0.0,
+            "stereo_balance": 0.0,
+            "stereo_width": 1.0,
+            "stereo_position": 0.0,
+            "equalizer": [],
+            "filters": [],
+            "filter_order": "before_amplitude"
+          }
+        },
+        "envelope": {
+          "$ref": "#/$defs/Envelope",
+          "default": {
+            "kind": "envelope",
+            "scope": "voice",
+            "clock": "seconds",
+            "position_driver": "elapsed",
+            "origin": null,
+            "initial": 0.0,
+            "start": "activation",
+            "segments": [
+              {
+                "curve": 0.0,
+                "duration": "0 s",
+                "to": 1.0
+              }
+            ],
+            "release": [
+              {
+                "curve": 0.0,
+                "duration": "0 s",
+                "to": 0.0
+              }
+            ],
+            "polarity": "unipolar",
+            "hold": true,
+            "retrigger": "current",
+            "playback": "once",
+            "markers": [],
+            "loop_start": null,
+            "loop_end": null,
+            "repeat_count": null
+          }
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "mapping": {
+          "$ref": "#/$defs/Mapping"
+        },
+        "channels": {
+          "items": {
+            "$ref": "#/$defs/ChannelRoute"
+          },
+          "minItems": 1,
+          "title": "Channels",
+          "type": "array"
+        },
+        "frequency_offset_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Frequency Offset Hz"
+        },
+        "minimum_hold_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "0",
+          "title": "Minimum Hold Seconds"
+        },
+        "trigger": {
+          "$ref": "#/$defs/TriggerKind",
+          "default": "start"
+        },
+        "choke_group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Choke Group"
+        },
+        "chokes": {
+          "items": {
+            "$ref": "#/$defs/Choke"
+          },
+          "title": "Chokes",
+          "type": "array"
+        },
+        "articulations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Articulations",
+          "type": "array"
+        },
+        "modular": {
+          "$ref": "#/$defs/ModularPatch"
+        }
+      },
+      "required": [
+        "name",
+        "mapping",
+        "channels",
+        "modular"
+      ],
+      "title": "ModularVoice",
+      "type": "object"
+    },
     "ModulatedDelay": {
       "additionalProperties": false,
       "description": "One bounded, linearly interpolated moving read for chorus and flanger.",
@@ -13262,6 +14312,26 @@
       "title": "MusicianAssignmentObservation",
       "type": "object"
     },
+    "Noise": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "noise",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "title": "Noise",
+      "type": "object"
+    },
     "NoiseSource": {
       "additionalProperties": false,
       "description": "White noise with bounded samples and no pitch-dependent clock.",
@@ -13536,6 +14606,30 @@
       ],
       "title": "NormalizeMode",
       "type": "string"
+    },
+    "Note": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "note_pitch",
+            "note_gate",
+            "note_on"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "title": "Note",
+      "type": "object"
     },
     "NoteVoicePool": {
       "additionalProperties": false,
@@ -15069,6 +16163,7 @@
                   "envelfo": "#/$defs/EnvelfoScore",
                   "fixture": "#/$defs/FixtureScore",
                   "instrument": "#/$defs/SampleInstrumentScore",
+                  "modular": "#/$defs/ModularScore",
                   "oscillator": "#/$defs/OscillatorScore",
                   "performance_binding": "#/$defs/PerformanceBindingScore",
                   "preset": "#/$defs/PresetScore",
@@ -15111,6 +16206,9 @@
                 },
                 {
                   "$ref": "#/$defs/SlideshowScore"
+                },
+                {
+                  "$ref": "#/$defs/ModularScore"
                 },
                 {
                   "$ref": "#/$defs/TuningScore"
@@ -15819,6 +16917,50 @@
         }
       },
       "title": "PhraseBank",
+      "type": "object"
+    },
+    "Pitch": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "pitch",
+          "title": "Kind",
+          "type": "string"
+        },
+        "base_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Base Hz"
+        },
+        "cents": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Cents"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "base_hz"
+      ],
+      "title": "Pitch",
       "type": "object"
     },
     "PitchRegister": {
@@ -21301,6 +22443,151 @@
       "title": "StopBehavior",
       "type": "object"
     },
+    "Stream": {
+      "additionalProperties": false,
+      "properties": {
+        "modules": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "affine": "#/$defs/ModularAffine",
+                "and": "#/$defs/ModularGate",
+                "audio_input": "#/$defs/AudioInput",
+                "clock": "#/$defs/ModularClock",
+                "control": "#/$defs/ModularControl",
+                "delay": "#/$defs/Delay",
+                "generator": "#/$defs/Generator",
+                "latch": "#/$defs/ModularLatch",
+                "lowpass": "#/$defs/Lowpass",
+                "noise": "#/$defs/Noise",
+                "not": "#/$defs/Invert",
+                "note_gate": "#/$defs/Note",
+                "note_on": "#/$defs/Note",
+                "note_pitch": "#/$defs/Note",
+                "or": "#/$defs/ModularGate",
+                "pitch": "#/$defs/Pitch",
+                "product": "#/$defs/ModularProduct",
+                "pulse": "#/$defs/ModularPulse",
+                "quantize": "#/$defs/ModularQuantize",
+                "saw": "#/$defs/ModularOscillator",
+                "sine": "#/$defs/ModularOscillator",
+                "slew": "#/$defs/ModularSlew",
+                "sum": "#/$defs/ModularSum",
+                "threshold": "#/$defs/ModularThreshold"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Note"
+              },
+              {
+                "$ref": "#/$defs/Noise"
+              },
+              {
+                "$ref": "#/$defs/ModularControl"
+              },
+              {
+                "$ref": "#/$defs/Generator"
+              },
+              {
+                "$ref": "#/$defs/AudioInput"
+              },
+              {
+                "$ref": "#/$defs/ModularOscillator"
+              },
+              {
+                "$ref": "#/$defs/ModularAffine"
+              },
+              {
+                "$ref": "#/$defs/Lowpass"
+              },
+              {
+                "$ref": "#/$defs/Pitch"
+              },
+              {
+                "$ref": "#/$defs/ModularSum"
+              },
+              {
+                "$ref": "#/$defs/ModularProduct"
+              },
+              {
+                "$ref": "#/$defs/ModularThreshold"
+              },
+              {
+                "$ref": "#/$defs/ModularLatch"
+              },
+              {
+                "$ref": "#/$defs/ModularSlew"
+              },
+              {
+                "$ref": "#/$defs/ModularQuantize"
+              },
+              {
+                "$ref": "#/$defs/ModularGate"
+              },
+              {
+                "$ref": "#/$defs/Invert"
+              },
+              {
+                "$ref": "#/$defs/ModularPulse"
+              },
+              {
+                "$ref": "#/$defs/ModularClock"
+              },
+              {
+                "$ref": "#/$defs/Delay"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Modules",
+          "type": "array"
+        },
+        "outputs": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "minProperties": 1,
+          "title": "Outputs",
+          "type": "object"
+        },
+        "inputs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "controls": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ControlDeclaration"
+          },
+          "title": "Controls",
+          "type": "object"
+        },
+        "end_frame": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Frame"
+        }
+      },
+      "required": [
+        "modules",
+        "outputs"
+      ],
+      "title": "Stream",
+      "type": "object"
+    },
     "StreamBinding": {
       "additionalProperties": false,
       "properties": {
@@ -21755,6 +23042,9 @@
       "anyOf": [
         {
           "$ref": "#/$defs/SynthVoice"
+        },
+        {
+          "$ref": "#/$defs/ModularVoice"
         },
         {
           "$ref": "#/$defs/FMVoice"
@@ -24603,6 +25893,7 @@
       "envelfo": "#/$defs/EnvelfoScore",
       "fixture": "#/$defs/FixtureScore",
       "instrument": "#/$defs/SampleInstrumentScore",
+      "modular": "#/$defs/ModularScore",
       "oscillator": "#/$defs/OscillatorScore",
       "performance_binding": "#/$defs/PerformanceBindingScore",
       "preset": "#/$defs/PresetScore",
@@ -24645,6 +25936,9 @@
     },
     {
       "$ref": "#/$defs/SlideshowScore"
+    },
+    {
+      "$ref": "#/$defs/ModularScore"
     },
     {
       "$ref": "#/$defs/TuningScore"

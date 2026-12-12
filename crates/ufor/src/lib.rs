@@ -33,6 +33,7 @@ pub mod light_animation;
 pub mod light_effects;
 pub mod light_math;
 pub mod lights;
+pub mod modular;
 pub mod modulation;
 pub mod musical;
 pub mod noise;

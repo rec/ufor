@@ -5,6 +5,7 @@ use crate::envelfo::{Body, PreparationLimits};
 use crate::error::Error;
 use crate::fm::Fm;
 use crate::identifier::Identifier;
+use crate::modular::{Operation, Patch as ModularPatch};
 use crate::modulation::{Target, Unit};
 use crate::number::Rational;
 use crate::oscillator::Oscillator;
@@ -260,6 +261,9 @@ pub enum VoiceSource {
     Fm {
         fm: Fm,
     },
+    Modular {
+        modular: ModularPatch,
+    },
     Yamaha {
         #[serde(flatten)]
         patch: Patch,
@@ -339,6 +343,7 @@ impl SynthVoices {
                 synchronize_oscillator: sync,
                 noise,
                 fm,
+                modular,
                 envelope,
                 yamaha,
                 mut settings,
@@ -350,8 +355,8 @@ impl SynthVoices {
                 return Err(Error::Limit("synth voice template records"));
             }
             let remaining = PreparationLimits::new(limits.max_records() - records)?;
-            let (source, source_records) = match (oscillator, noise, fm, yamaha) {
-                (Some(oscillator), None, None, None) => {
+            let (source, source_records) = match (oscillator, noise, fm, yamaha, modular) {
+                (Some(oscillator), None, None, None, None) => {
                     let oscillator = serde_json::from_value(oscillator)
                         .map_err(|error| invalid(error.to_string()))?;
                     let synchronize_oscillator = sync
@@ -366,7 +371,7 @@ impl SynthVoices {
                         1,
                     )
                 }
-                (None, Some(noise), None, None) if sync.is_none() => {
+                (None, Some(noise), None, None, None) if sync.is_none() => {
                     let noise = serde_json::from_value(noise)
                         .map_err(|error| invalid(error.to_string()))?;
                     if template.mapping().pitch_tracking() || template.frequency_offset_hz() != 0.0
@@ -376,7 +381,24 @@ impl SynthVoices {
                     settings.envelope = Some(amplitude_envelope(envelope));
                     (VoiceSource::Noise { noise }, 1)
                 }
-                (None, None, Some(fm), None) if sync.is_none() => {
+                (None, None, None, None, Some(value)) if sync.is_none() => {
+                    let modular: ModularPatch =
+                        serde_json::from_value(value).map_err(|e| invalid(e.to_string()))?;
+                    let count = modular.records();
+                    remaining.check_records(count)?;
+                    if template.trigger() != Trigger::Start
+                        || modular.outputs.len() != 1
+                        || !modular.outputs.keys().any(|k| k.as_str() == "mono")
+                    {
+                        return Err(invalid(
+                            "Modular voices require note-on and one mono output",
+                        ));
+                    }
+                    modular.prepare(None)?;
+                    settings.envelope = Some(amplitude_envelope(envelope));
+                    (VoiceSource::Modular { modular }, count)
+                }
+                (None, None, Some(fm), None, None) if sync.is_none() => {
                     if envelope.is_some_and(|envelope| !envelope.is_null()) {
                         return Err(invalid(
                             "FM uses operator envelopes, not a second amplitude envelope",
@@ -387,7 +409,7 @@ impl SynthVoices {
                     let count = fm.records();
                     (VoiceSource::Fm { fm }, count)
                 }
-                (None, None, None, Some((patch, performance))) if sync.is_none() => {
+                (None, None, None, Some((patch, performance)), None) if sync.is_none() => {
                     if envelope.is_some_and(|envelope| !envelope.is_null()) {
                         return Err(invalid("Yamaha voices use patch operator envelopes"));
                     }
@@ -401,7 +423,7 @@ impl SynthVoices {
                 }
                 _ => {
                     return Err(invalid(
-                        "synth voice requires exactly one oscillator, noise, FM or Yamaha source",
+                        "synth voice requires exactly one oscillator, noise, FM, modular or Yamaha source",
                     ));
                 }
             };
@@ -412,6 +434,30 @@ impl SynthVoices {
             let settings = settings.prepare(remaining, controls, false, |target| {
                 source.resolve_target(target)
             })?;
+            if let VoiceSource::Modular { modular } = &source {
+                let generators: BTreeSet<_> = settings
+                    .bindings()
+                    .iter()
+                    .filter(|b| matches!(b, Binding::Generator(_)))
+                    .map(Binding::name)
+                    .collect();
+                for module in &modular.modules {
+                    let valid = match &module.operation {
+                        Operation::AudioInput { .. } => false,
+                        Operation::Control { control, .. } => {
+                            controls.is_none_or(|c| c.contains_key(control))
+                        }
+                        Operation::Generator { binding } => generators.contains(binding),
+                        _ => true,
+                    };
+                    if !valid {
+                        return Err(invalid(format!(
+                            "{}: invalid voice source",
+                            module.name.as_str()
+                        )));
+                    }
+                }
+            }
             if !settings.amplitude_stage_controls().is_empty() {
                 return Err(invalid("Envelope stage controls require a sampler"));
             }
@@ -737,6 +783,8 @@ struct SynthVoiceDefinition {
     noise: Option<Value>,
     #[serde(default, deserialize_with = "present_value")]
     fm: Option<Value>,
+    #[serde(default, deserialize_with = "present_value")]
+    modular: Option<Value>,
     #[serde(default, deserialize_with = "present_value")]
     envelope: Option<Value>,
 }
