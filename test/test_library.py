@@ -876,6 +876,10 @@ def test_self_reference_and_missing_dependency(
     result = library_files.read_library(config)
     assert result.entries['local:/self.toml'].state == State.rejected
     assert result.diagnostics[0].code == code
+    report = result.readiness(['local:/missing.toml'])
+    assert [r.key for r in report.warnings] == ['local:/self.toml']
+    assert [r.key for r in report.failures] == ['local:/missing.toml']
+    assert not result.readiness(['local:/self.toml']).ok
 
 
 def test_config_inside_root_is_not_a_score(tmp_path: Path) -> None:

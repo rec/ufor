@@ -5,6 +5,7 @@ from enum import StrEnum, auto
 from pathlib import PurePosixPath
 
 from pydantic import BaseModel, Field
+from reccy.checks import Outcome, Report, Result
 
 from .base import Model
 from .composition import Composition, ScoreRecord
@@ -87,6 +88,26 @@ class Library:
     def find(self, selector: str | ScoreSelector = '') -> list[Entry]:
         query = parse_selector(selector) if isinstance(selector, str) else selector
         return [e for e in self._matches(query) if e.state == State.ready]
+
+    def readiness(self, required: list[str]) -> Report:
+        """Check required library:address keys while retaining other entry problems."""
+        outcomes = {
+            State.ready: Outcome.passed,
+            State.pending: Outcome.unknown,
+            State.blocked: Outcome.failed,
+            State.rejected: Outcome.failed,
+        }
+        return Report(
+            required=required,
+            results=[
+                Result(
+                    key=e.key,
+                    outcome=outcomes[e.state],
+                    detail=f'{e.key}: score is {e.state}',
+                )
+                for e in self.entries.values()
+            ],
+        )
 
     def resolve(self, selector: str | ScoreSelector) -> Entry:
         entry = self._select(selector)
