@@ -20902,6 +20902,30 @@
           "title": "Octave Up",
           "type": "boolean"
         },
+        "transpose_cents": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "ge": -2400,
+              "le": 2400
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transpose Cents"
+        },
         "mix": {
           "default": 1.0,
           "maximum": 1,

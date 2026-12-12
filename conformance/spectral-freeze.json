@@ -7,8 +7,23 @@
     "output": {"kind": "processor", "processor": "spectrum"},
     "maximum_block_frames": 1024
   },
+  "intervals": [
+    [{}, 1.0],
+    [{"octave_up":true}, 2.0],
+    [{"transpose_cents":-2400}, 0.25],
+    [{"transpose_cents":"700 cents"}, 1.4983070768766815],
+    [{"transpose_cents":350.5}, 1.2244071148859343],
+    [{"transpose_cents":2400}, 4.0]
+  ],
+  "invalid_intervals": [
+    {"octave_up":true,"transpose_cents":0},
+    {"transpose_cents":2400.1},
+    {"transpose_cents":-2401},
+    {"transpose_cents":"1 Hz"}
+  ],
   "actions": [
     {"kind": "freeze", "tick": 100, "ordinal": 0, "processor": "spectrum", "frozen": true},
-    {"kind": "freeze", "tick": 2300, "ordinal": 1, "processor": "spectrum", "frozen": false}
+    {"kind": "capture", "tick": 256, "ordinal": 1, "processor": "spectrum"},
+    {"kind": "freeze", "tick": 2300, "ordinal": 2, "processor": "spectrum", "frozen": false}
   ]
 }

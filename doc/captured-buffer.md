@@ -109,6 +109,22 @@ preceding magnitude advance at their bin-center frequency. Release returns
 to live analysis at the next hop, with existing windows continuing through
 overlap-add.
 
+For rhythmic recapture, have the host send a `capture` action to each
+selected spectral processor at the onset frame. This enters a hold or
+replaces the held spectrum with the latest live analysis, including its
+phase history. The same hop rule applies. A cue at frame 255 selects
+the window ending at 256, while one at 256 selects the window ending
+at 512. Apply actions in tick and ordinal order. Captures in the same
+hop use the same analysis. Use `freeze` with `frozen = false` to release.
+`capture_release` is invalid for this processor.
+
+For a chord, connect parallel freezes to the same input and give each
+one a fixed `transpose_cents` between -2400 and 2400 inclusive. Multiply
+held frequencies by `2 ** (transpose_cents / 1200)`. Omission gives
+unison. The existing `octave_up = true` selects a ratio of two and
+requires omitting the interval. Leave live analysis and dry audio at
+their original pitch. Discard shifted frequencies above Nyquist.
+
 Mix and warm bypass retain the synthesis clock and the declared latency.
 Input end supplies zeros to flush windows that still include live input.
 A frozen output persists until release or graph stop. Once unfrozen, the

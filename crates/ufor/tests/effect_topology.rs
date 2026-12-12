@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 use ufor::codec::{self, Format};
+use ufor::effects::Processor;
 use ufor::effects::actions::{LooperCommand, PreparedAction};
 use ufor::effects::topology::Topology;
 use ufor::envelfo::PreparationLimits;
@@ -180,6 +181,20 @@ fn spectral_blur_declares_latency_and_rejects_unbounded_history() {
 fn spectral_freeze_declares_transform_latency_and_accepts_freeze() {
     let data: Value =
         serde_json::from_str(include_str!("../../../conformance/spectral-freeze.json")).unwrap();
+    let decode = |fields: &Value| {
+        let mut wire = data["graph"]["processors"][0].clone();
+        wire.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        serde_json::from_value::<Processor>(wire)
+    };
+    for interval in data["intervals"].as_array().unwrap() {
+        let ratio = decode(&interval[0]).unwrap().held_pitch_ratio().unwrap();
+        assert!((ratio - interval[1].as_f64().unwrap()).abs() < 1e-12);
+    }
+    for fields in data["invalid_intervals"].as_array().unwrap() {
+        assert!(decode(fields).is_err(), "{fields}");
+    }
     let topology = Topology::decode(
         projection(data["graph"].clone()),
         PreparationLimits::default(),
@@ -189,20 +204,27 @@ fn spectral_freeze_declares_transform_latency_and_accepts_freeze() {
         json!(topology.latencies(48000).unwrap()),
         json!({"spectrum": 1024})
     );
-    for (wire, expected) in data["actions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .zip([true, false])
-    {
+    for wire in data["actions"].as_array().unwrap() {
         let action = codec::parse_effect_action(&wire.to_string(), Format::Json).unwrap();
-        let PreparedAction::Freeze { processor, frozen } =
-            topology.prepare_action(&action).unwrap()
-        else {
-            panic!("expected freeze action");
-        };
-        assert_eq!((processor.as_str(), frozen), ("spectrum", expected));
+        match topology.prepare_action(&action).unwrap() {
+            PreparedAction::Freeze { processor, frozen } => {
+                assert_eq!(processor.as_str(), "spectrum");
+                assert_eq!(wire["frozen"], frozen);
+            }
+            PreparedAction::Capture {
+                processor,
+                release: false,
+            } => {
+                assert_eq!(processor.as_str(), "spectrum");
+                assert_eq!(wire["kind"], "capture");
+            }
+            _ => panic!("unexpected spectral action"),
+        }
     }
+    let mut release = data["actions"][1].clone();
+    release["kind"] = json!("capture_release");
+    let action = codec::parse_effect_action(&release.to_string(), Format::Json).unwrap();
+    assert!(topology.prepare_action(&action).is_err());
 }
 
 #[test]

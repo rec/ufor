@@ -15,11 +15,24 @@ def test_spectral_freeze_declares_transform_latency_and_accepts_freeze() -> None
     graph = audio_effects.EffectGraph.model_validate(recipe['graph'])
     assert graph.output_channels() == ['left', 'right']
     assert graph.latencies(48000) == {'spectrum': 1024}
+    for fields, ratio in recipe['intervals']:
+        processor = audio_effects.SpectralFreeze(name='spectrum', **fields)
+        assert processor.held_pitch_ratio() == pytest.approx(ratio, abs=1e-12)
+    for fields in recipe['invalid_intervals']:
+        with pytest.raises(ValidationError):
+            audio_effects.SpectralFreeze(name='spectrum', **fields)
     actions = TypeAdapter(list[audio_effects.EffectAction]).validate_python(
         recipe['actions']
     )
     for action in actions:
         audio_effects.validate_action(graph, action)
+    with pytest.raises(ValueError):
+        audio_effects.validate_action(
+            graph,
+            audio_effects.CaptureReleaseAction(
+                processor='spectrum', tick=512, ordinal=2
+            ),
+        )
 
 
 def test_looper_contract_preserves_layout_and_classifies_stop() -> None:

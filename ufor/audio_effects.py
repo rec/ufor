@@ -954,10 +954,25 @@ class SpectralFreeze(Model):
     kind: Literal['spectral_freeze'] = 'spectral_freeze'
     name: Identifier
     octave_up: StrictBool = False
+    transpose_cents: (
+        Annotated[
+            FiniteScalar, units.unit_validator('musical_cent'), Field(ge=-2400, le=2400)
+        ]
+        | None
+    ) = Field(default=None, exclude_if=lambda v: v is None)
     mix: UnitInterval = 1.0
     bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
         default=BYPASS_FADE_FRAMES, ge=1, strict=True
     )
+
+    @model_validator(mode='after')
+    def pitch_interval(self) -> Self:
+        if self.octave_up and self.transpose_cents is not None:
+            raise ValueError('Choose octave_up or transpose_cents')
+        return self
+
+    def held_pitch_ratio(self) -> float:
+        return 2.0 if self.octave_up else 2.0 ** ((self.transpose_cents or 0) / 1200)
 
 
 class SpectralBlur(Model):
@@ -1603,12 +1618,17 @@ def validate_action(graph: EffectGraph, action: EffectAction) -> None:
             raise ValueError(f'unknown processor {action.processor}')
         processor = processors[action.processor]
         if isinstance(action, (CaptureAction, CaptureReleaseAction)):
+            if isinstance(action, CaptureAction) and isinstance(
+                processor, SpectralFreeze
+            ):
+                return
             if not isinstance(processor, CapturedBuffer) and not (
                 isinstance(processor, (Follower, PitchTracker))
                 and processor.sample_and_hold
             ):
                 raise ValueError(
                     'capture requires a captured buffer or sample-and-hold follower'
+                    ' (spectral freeze accepts capture only)'
                 )
             return
         if isinstance(action, LooperAction):

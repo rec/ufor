@@ -47,6 +47,22 @@ pub struct TargetFacts {
 }
 
 impl Processor {
+    /// Frequency multiplier applied only to held spectral frames.
+    pub fn held_pitch_ratio(&self) -> Option<f64> {
+        match &self.0 {
+            Definition::SpectralFreeze {
+                octave_up,
+                transpose_cents,
+                ..
+            } => Some(if *octave_up {
+                2.0
+            } else {
+                (transpose_cents.unwrap_or_default() / 1200.0).exp2()
+            }),
+            _ => None,
+        }
+    }
+
     pub fn modal_bank(&self) -> Option<&modal::ModalBank> {
         match &self.0 {
             Definition::ModalBank { bank, .. } => Some(bank),
@@ -1111,8 +1127,14 @@ enum Definition {
     },
     SpectralFreeze {
         name: Identifier,
-        #[serde(default, rename = "octave_up")]
-        _octave_up: bool,
+        #[serde(default)]
+        octave_up: bool,
+        #[serde(
+            default,
+            deserialize_with = "optional_cents",
+            skip_serializing_if = "Option::is_none"
+        )]
+        transpose_cents: Option<f64>,
         #[serde(default = "one")]
         mix: f64,
         #[serde(default = "fade", deserialize_with = "deserialize_frame")]
@@ -1943,7 +1965,19 @@ impl TryFrom<Definition> for Processor {
                     &[]
                 }
             }
-            Definition::SpectralFreeze { .. } => &[],
+            Definition::SpectralFreeze {
+                octave_up,
+                transpose_cents,
+                ..
+            } => {
+                if let Some(interval) = transpose_cents {
+                    if *octave_up {
+                        return Err(Error::Invalid("Choose octave_up or transpose_cents".into()));
+                    }
+                    Domain::Closed(-2400.0, 2400.0).check(*interval)?;
+                }
+                &[]
+            }
             Definition::SpectralBlur {
                 time_hops,
                 frequency_radius_bins,
@@ -2114,6 +2148,11 @@ fn authored_seconds<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::E
 }
 fn cents<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
     quantity::deserialize_scalar(d, "cents")
+}
+fn optional_cents<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    #[derive(Deserialize)]
+    struct Cents(#[serde(deserialize_with = "cents")] f64);
+    Option::<Cents>::deserialize(d).map(|value| value.map(|c| c.0))
 }
 fn one_stage() -> u8 {
     1

@@ -230,6 +230,7 @@ impl Topology {
             Record::Stop { .. } => return Ok(()),
         };
         match (&action.0, &processor.0) {
+            (Record::Capture { .. }, Definition::SpectralFreeze { .. }) => Ok(()),
             (
                 Record::Capture { .. } | Record::CaptureRelease { .. },
                 Definition::CapturedBuffer { .. }
@@ -243,7 +244,7 @@ impl Topology {
                 },
             ) => Ok(()),
             (Record::Capture { .. } | Record::CaptureRelease { .. }, _) => Err(invalid(
-                "capture actions require a captured buffer or sample-and-hold follower",
+                "capture actions require a captured buffer or sample-and-hold follower (spectral freeze accepts capture only)",
             )),
             (Record::Looper { .. }, Definition::Looper { .. }) => Ok(()),
             (Record::Looper { .. }, _) => Err(invalid("looper actions require a looper")),
