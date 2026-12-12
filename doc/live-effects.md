@@ -1,5 +1,39 @@
 # Portable live-effect graphs
 
+## Move between scenes
+
+Use one pedal to brighten a noise instrument while reducing its insert
+gain. The [pedal example](../conformance/morphing.json) selects the
+trigger control `color` and the `gain_db` parameter of an insert named
+`trim`. Load it from the repository root.
+
+```python
+import json
+from pathlib import Path
+
+from ufor.morphing import Morph
+
+examples = json.loads(Path('conformance/morphing.json').read_text())
+pedal = Morph.model_validate(examples['pedal'])
+assert pedal.values(0.5) == {'brightness': 0.5, 'level': -6.0}
+```
+
+Scene keys are target names. Each scene must supply exactly one value
+for every selected target. Keep unselected settings under their usual
+controls. Apply the brightness to each active trigger and the gain once
+to the instrument, at the same audible frame. A new note starts at the
+current position. The host checks the owner, control scopes, processor
+parameters, units and competing assignments before playback.
+
+Use `linear` for cents, dB and normalized controls. A target in Hz needs
+positive values and the `log` rule. For mono pan, `equal_power` returns
+a position from -1 to 1 for the host's equal-power panner. Use `mute`
+on a separate gain ratio, with zero for silence and one for unity.
+
+For an XY pad, add `y_control` and supply four scenes in the order
+(0, 0), (1, 0), (0, 1), (1, 1). Call `values(x, y)` with both positions
+in [0, 1]. Save the positions to replay the same gesture with new scenes.
+
 ## Playable resonant bodies
 
 Use the [modal bank example](../conformance/modal-bank.json) to pass a live

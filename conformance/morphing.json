@@ -1,0 +1,34 @@
+{
+  "pedal": {
+    "owner": "noise",
+    "control": "pedal",
+    "targets": [
+      {"kind":"control","name":"brightness","scope":"trigger","control":"color"},
+      {"kind":"insert","name":"level","processor":"trim","parameter":"gain_db","unit":"db"}
+    ],
+    "scenes": [
+      {"brightness":0,"level":0},
+      {"brightness":1,"level":-12}
+    ]
+  },
+  "pad": {
+    "owner":"lead",
+    "control":"x",
+    "y_control":"y",
+    "targets":[
+      {"kind":"insert","name":"level","processor":"trim","parameter":"gain_db","unit":"db"},
+      {"kind":"insert","name":"pitch","processor":"body","parameter":"transpose_cents","unit":"cents"},
+      {"kind":"insert","name":"cutoff","processor":"filter","parameter":"band-cutoff_hz","unit":"hz","rule":"log"},
+      {"kind":"control","name":"pan","scope":"part","control":"position","rule":"equal_power"},
+      {"kind":"control","name":"color","scope":"trigger","control":"color"},
+      {"kind":"control","name":"fade","scope":"instrument","control":"level","rule":"mute"}
+    ],
+    "scenes":[
+      {"level":-12,"pitch":0,"cutoff":200,"pan":-1,"color":0,"fade":1},
+      {"level":0,"pitch":1200,"cutoff":3200,"pan":1,"color":1,"fade":0},
+      {"level":0,"pitch":-1200,"cutoff":800,"pan":0,"color":0.5,"fade":0},
+      {"level":-12,"pitch":0,"cutoff":3200,"pan":0,"color":0.5,"fade":1}
+    ]
+  },
+  "midpoint":{"level":-6,"pitch":600,"cutoff":800,"pan":0,"color":0.5,"fade":0.5}
+}
