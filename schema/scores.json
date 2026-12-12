@@ -19173,6 +19173,44 @@
           "title": "Slice",
           "type": "string"
         },
+        "stretch_beats": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "gt": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stretch Beats"
+        },
+        "preserve_attack_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Preserve Attack Frames"
+        },
         "onset_grid": {
           "anyOf": [
             {

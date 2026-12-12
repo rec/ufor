@@ -6,7 +6,9 @@ use super::crossfade::Crossfade;
 use super::eligibility::{Eligibility, Slot, Trigger};
 use super::inheritance::{Layer, ResolvedSlotSettings, resolve_layers};
 use super::loop_points::CallbackLoopControls;
-use super::playback::{Mapping, Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback};
+use super::playback::{
+    Direction, Mapping, Playback, PlaybackMode, ResolvedSlotPlayback, Slice, SlotPlayback,
+};
 use super::processing::{Processing, SoundSettings};
 use super::routing::{ChannelRoute, PanLaw, SpatialTarget};
 use super::selection::{self, Mode, Selection, SlotSelection, TakeSelector};
@@ -66,6 +68,7 @@ pub struct PreparedSlots {
 
 #[derive(Debug)]
 pub(super) struct TraceSlot {
+    stretch: Option<SliceStretch>,
     pub(super) source: PreparedSource,
     pub(super) random_phase: bool,
     pub(super) onset_grid: Option<OnsetGrid>,
@@ -85,7 +88,18 @@ pub(super) struct TraceSlot {
     pub(super) processing: Processing,
 }
 
+/// Offline target duration including the native-frame attack prefix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SliceStretch {
+    pub stretch_beats: Rational,
+    pub preserve_attack_frames: i64,
+}
+
 impl PreparedSlots {
+    pub fn stretch(&self, name: &Identifier) -> Option<SliceStretch> {
+        self.trace_slots.get(name)?.stretch
+    }
+
     /// Simultaneous grains across all notes and slots of this instrument.
     pub fn maximum_grains(&self) -> usize {
         self.maximum_grains
@@ -441,6 +455,10 @@ impl PreparedSlots {
             trace_slots.insert(
                 slot.predicate.name.clone(),
                 TraceSlot {
+                    stretch: slot.stretch_beats.map(|stretch_beats| SliceStretch {
+                        stretch_beats,
+                        preserve_attack_frames: slot.preserve_attack_frames,
+                    }),
                     source,
                     random_phase: slot.random_phase,
                     onset_grid: slot.onset_grid,
@@ -674,6 +692,10 @@ struct GroupIdentity {
 
 #[derive(Deserialize)]
 struct SlotDeclaration {
+    #[serde(default, deserialize_with = "crate::control::tempo::optional_beats")]
+    stretch_beats: Option<Rational>,
+    #[serde(default, deserialize_with = "crate::time::deserialize_frame")]
+    preserve_attack_frames: i64,
     #[serde(flatten)]
     source: SlotSource,
     #[serde(default)]
@@ -733,7 +755,13 @@ impl SlotDeclaration {
         ),
         Error,
     > {
+        if self.preserve_attack_frames != 0 && self.stretch_beats.is_none() {
+            return Err(invalid("Preserving an attack requires stretch_beats"));
+        }
         let Some(slice_name) = self.source.file_slice()? else {
+            if self.stretch_beats.is_some() {
+                return Err(invalid("Stretch requires a file slice"));
+            }
             let generated = self
                 .source
                 .generated
@@ -805,6 +833,26 @@ impl SlotDeclaration {
             .get(slice_name)
             .ok_or_else(|| invalid(format!("Unknown slice: {}", slice_name.as_str())))?;
         let traversal = self.playback.resolve(defaults)?;
+        if self.stretch_beats.is_some_and(|duration| {
+            duration <= 0.into()
+                || self.predicate.trigger != Trigger::Start
+                || self.predicate.control_trigger.is_some()
+                || traversal.playback.mode != PlaybackMode::OneShot
+                || traversal.playback.direction != Direction::Forward
+                || slice.loop_settings().is_some()
+                || traversal.additional_plays != 0
+                || traversal.repeat_span_frames.is_some()
+                || traversal.end_hold_release_time_constant_seconds.is_some()
+                || self.source_window.is_some()
+                || self.loop_point_controls.is_some()
+                || self.alignment_frames != 0
+                || self.variation.offset_frames != 0
+                || self.preserve_attack_frames >= slice.end_frame() - slice.start_frame()
+        }) {
+            return Err(invalid(
+                "Stretch requires a positive duration and forward one-shot note with a fixed slice and audio remaining after the attack",
+            ));
+        }
         if let Some(loop_points) = &self.loop_point_controls {
             if self.predicate.trigger != Trigger::Start
                 || self

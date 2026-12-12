@@ -35,7 +35,7 @@ from . import enums
 from .controls import ControlDeclaration
 from .crossfade import ControlCrossfade, LayerCrossfade
 from .loop_points import CallbackLoopControls
-from .onset import OnsetGrid
+from .onset import Beats, OnsetGrid
 from .playback import Mapping, Playback, Slice, SlotPlayback
 from .processing import (
     ChannelRoute,
@@ -366,6 +366,10 @@ class _Slot(_SamplerLayer):
 
 class SampleSlot(_Slot):
     slice: Identifier
+    stretch_beats: Annotated[Beats, Field(gt=0)] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    preserve_attack_frames: base.Frame = Field(default=0, exclude_if=lambda v: not v)
     onset_grid: OnsetGrid | None = Field(default=None, exclude_if=lambda v: v is None)
     source_window: SourceWindowControls | None = Field(
         default=None, exclude_if=lambda v: v is None
@@ -375,7 +379,9 @@ class SampleSlot(_Slot):
     )
 
     @model_validator(mode='after')
-    def grid_compatibility(self) -> Self:
+    def timing_compatibility(self) -> Self:
+        if self.preserve_attack_frames and self.stretch_beats is None:
+            raise ValueError('Preserving an attack requires stretch_beats')
         if self.onset_grid is not None and (
             self.trigger != enums.TriggerKind.start
             or self.control_trigger is not None
@@ -800,6 +806,26 @@ class SampleInstrument(Model):
                 ):
                     raise ValueError(f'Slot {slot.name}: play_count requires one_shot')
                 repeat_span = slot.playback.repeat_span_frames
+                if slot.stretch_beats is not None and (
+                    slot.trigger != enums.TriggerKind.start
+                    or slot.control_trigger is not None
+                    or mode != enums.PlaybackMode.one_shot
+                    or direction != enums.Direction.forward
+                    or sample_slice.loop is not None
+                    or slot.playback.play_count not in (None, 1)
+                    or repeat_span is not None
+                    or end_hold
+                    or slot.source_window is not None
+                    or slot.loop_point_controls is not None
+                    or slot.alignment_frames
+                    or slot.variation.offset_frames
+                    or slot.preserve_attack_frames
+                    >= sample_slice.end_frame - sample_slice.start_frame
+                ):
+                    raise ValueError(
+                        'Stretch requires a forward one-shot note with a fixed '
+                        'slice and audio remaining after the attack'
+                    )
                 if slot.source_window is not None:
                     if (
                         slot.trigger != enums.TriggerKind.start

@@ -66,6 +66,20 @@
     [4,"voice-3","logical_release","release"],
     [5,"voice-2","logical_release","release"]
   ],
+  "stretch": {
+    "playback":{"direction":"forward"},
+    "stretch_beats":"3/2 beats",
+    "preserve_attack_frames":240
+  },
+  "invalid_stretch": [
+    {"stretch_beats":0,"playback":{"direction":"forward"}},
+    {"stretch_beats":1},
+    {"preserve_attack_frames":1},
+    {"stretch_beats":1,"playback":{"direction":"forward"},"preserve_attack_frames":47994},
+    {"stretch_beats":1,"playback":{"direction":"forward","mode":"while_held"}},
+    {"stretch_beats":1,"playback":{"direction":"forward","play_count":2}},
+    {"stretch_beats":1,"playback":{"direction":"forward"},"source_window":{}}
+  ],
   "additional_sources": [
     {"kind":"band_limited","waveform":"triangle","phase_cycles":0.0},
     {"kind":"band_limited","waveform":"square","phase_cycles":0.25},

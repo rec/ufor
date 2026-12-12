@@ -4,6 +4,7 @@ use ufor::codec::{Format, parse_score, score_text};
 use ufor::envelfo::PreparationLimits;
 use ufor::events::PerformanceEvent;
 use ufor::identifier::Identifier;
+use ufor::number::Rational;
 use ufor::samples::{
     playback::PlaybackMode,
     source::{GeneratedSource, PreparedSource},
@@ -11,6 +12,35 @@ use ufor::samples::{
 };
 use ufor::score::Score;
 use ufor::voice_start::noise_stream_key;
+
+#[test]
+fn stretch_uses_effective_direction_and_exact_beats() {
+    let case = case();
+    let mut data = case["score"].clone();
+    let limits = PreparationLimits::default();
+    let mut read = |fields: &Value| {
+        let mut file = case["score"]["body"]["slots"][1].clone();
+        file.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        data["body"]["slots"][1] = file;
+        parse_score(&data.to_string(), Format::Json, limits)
+    };
+    let score = read(&case["stretch"]).unwrap();
+    let text = score_text(&score, Format::Toml).unwrap();
+    let Score::Instrument(score) = parse_score(&text, Format::Toml, limits).unwrap() else {
+        panic!("expected sampler")
+    };
+    let stretch = score
+        .slots()
+        .stretch(&Identifier::new("file".into()).unwrap())
+        .unwrap();
+    assert_eq!(stretch.stretch_beats, Rational::new(3, 2).unwrap());
+    assert_eq!(stretch.preserve_attack_frames, 240);
+    for fields in case["invalid_stretch"].as_array().unwrap() {
+        assert!(read(fields).is_err(), "{fields}");
+    }
+}
 
 #[test]
 fn recording_backed_sources_and_voice_controls() {

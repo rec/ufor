@@ -10,7 +10,7 @@ use crate::number::Rational;
 use crate::quantity;
 use crate::samples::controls::ControlDeclaration;
 use crate::time::deserialize_signed_tick;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 use std::collections::BTreeMap;
 
 use captured::{Capture, CapturedPayload};
@@ -192,7 +192,7 @@ pub enum Action {
         offset: Option<f64>,
         #[serde(
             default,
-            deserialize_with = "optional_beats",
+            deserialize_with = "tempo::optional_beats",
             serialize_with = "write_beats"
         )]
         quantize_beats: Option<Rational>,
@@ -348,13 +348,6 @@ fn validate_command(
         return Err(invalid("Invalid seek or shift payload"));
     }
     Ok(())
-}
-
-fn optional_beats<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Rational>, D::Error> {
-    #[derive(Deserialize)]
-    struct Beats(#[serde(deserialize_with = "tempo::beats")] Rational);
-
-    Option::<Beats>::deserialize(d).map(|value| value.map(|beats| beats.0))
 }
 
 fn write_beats<S: Serializer>(value: &Option<Rational>, serializer: S) -> Result<S::Ok, S::Error> {

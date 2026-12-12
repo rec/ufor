@@ -1,5 +1,6 @@
 import json
 from copy import deepcopy
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,25 @@ def test_mixed_and_generated_only_scores_round_trip_with_the_same_source_contrac
     raw['assets'] = []
     generated = parse_score(json.dumps(raw), 'json')
     assert parse_score(score_toml(generated), 'toml') == generated
+
+
+def test_stretch_uses_effective_direction_and_exact_beats() -> None:
+    case = _case()
+    data = case['score']
+    slots = data['body']['slots']
+    file = slots[1]
+    slots[1] = file | case['stretch']
+    score = parse_score(json.dumps(data), 'json')
+    assert isinstance(score, SampleInstrumentScore)
+    slot = score.body.slots[1]
+    assert isinstance(slot, SampleSlot)
+    assert slot.stretch_beats == Fraction(3, 2)
+    assert slot.preserve_attack_frames == 240
+    assert parse_score(score_toml(score)) == score
+    for fields in case['invalid_stretch']:
+        slots[1] = file | fields
+        with pytest.raises(ValueError):
+            parse_score(json.dumps(data), 'json')
 
 
 def test_recording_backed_sources_and_voice_controls() -> None:

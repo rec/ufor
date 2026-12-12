@@ -263,6 +263,15 @@ pub(crate) fn beats<'de, D: Deserializer<'de>>(d: D) -> Result<Rational, D::Erro
     read_ratio(d, "beats")
 }
 
+pub(crate) fn optional_beats<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Rational>, D::Error> {
+    #[derive(Deserialize)]
+    struct Beats(#[serde(deserialize_with = "beats")] Rational);
+
+    Option::<Beats>::deserialize(d).map(|value| value.map(|beats| beats.0))
+}
+
 fn bpm<'de, D: Deserializer<'de>>(d: D) -> Result<Rational, D::Error> {
     read_ratio(d, "bpm")
 }

@@ -437,6 +437,16 @@ quarter-note clock. It applies to ordinary note-on slots. This profile
 requires zero fixed and randomized start delay and excludes
 controller-dependent source windows.
 
+For offline playback, set `stretch_beats = "3/2 beats"` on a forward
+one-shot note slot to fit its slice into one and a half quarter notes
+from the actual onset, independently of pitch. Use the host tempo map.
+Optional `preserve_attack_frames` (default zero) counts native source
+frames to play at the normal pitched rate within that duration. Stretch
+only the remainder. Leave at least one source frame after the attack.
+The renderer must reject a target too short to fit the attack and remainder.
+Use a fixed slice without loops, repeats, held ends, source windows,
+alignment or randomized offsets. An onset grid can still set the start.
+
 This complete example uses synthetic asset metadata for illustration. Its zero
 hash is not a claim about an existing file. Real scores require measured
 asset facts, as supplied by Recs' importer.
