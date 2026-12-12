@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "host": "slides",
+  "run": "evening",
+  "files": [{"path": "show.toml", "role": "score"}],
+  "playback": [{
+    "timebase": {"name": "milliseconds", "rate": {"numerator": 1000}},
+    "session_timebase": {"name": "frames", "rate": {"numerator": 48000}},
+    "anchor": {
+      "source": {"timebase": "milliseconds", "tick": 0},
+      "session": {"timebase": "frames", "tick": 96000},
+      "timing_source": "measured",
+      "segment": 1
+    },
+    "events": [
+      {"tick": 1000, "ordinal": 0, "action": "pause", "playback_tick": 1000},
+      {"tick": 6000, "ordinal": 1, "action": "resume", "playback_tick": 1000}
+    ]
+  }]
+}
