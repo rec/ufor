@@ -67,6 +67,99 @@ host's sample rate for every jack.
   strictly between zero and Nyquist, with Q equal to the square root
   of 0.5. Filter history starts at zero.
 
+## Playing a resonator
+
+Replace the voice's patch with this plucked string. The first frame
+supplies the impulse. Moving the pick toward one end changes the balance
+of harmonics. Try `position` at 0.5 and 0.1.
+
+```json
+{
+  "modules": [
+    {"name":"key","kind":"note_pitch"},
+    {"name":"attack","kind":"note_on"},
+    {"name":"string","kind":"waveguide","model":"pluck","frequency_hz":"key","drive":"attack","position":0.5}
+  ],
+  "outputs":{"mono":"string"}
+}
+```
+
+All the following modules produce a signal. A `frequency_hz` jack
+expects Hz above zero and below Nyquist unless specified otherwise.
+Numbers in parentheses are defaults. Connect a signal to vary any
+dimensionless jack. A field described as fixed stays constant throughout
+playback. The [synthesis patch](../conformance/modular.json) shows how
+to connect these sources to a voice's tuned pitch.
+
+- `waveguide` sets the fixed `model` to `pluck`, `bow`, `reed`, `flute` or
+  `brass`. Supply `frequency_hz` between 20 and one eighth of the output
+  rate, inclusive. The output rate may be at most 768000 Hz. Use a gate
+  or signal from −1 to 1 for `drive`. It supplies the pluck, bow velocity
+  or breath. Set `pressure` (0.5), `position` (0.25), `damping` (0.5)
+  and `stiffness` (0) between 0 and 1. Set `decay_seconds` (3) between
+  0.01 and 60. For two coupled strings, pass their return through a
+  one-frame delay before adding it to each drive.
+- `modal_resonator` excites one damped mode with a gate or signal at
+  `input`. Its positive `decay_seconds` gives the time to fall by 60 dB
+  without further excitation. At or above Nyquist, clear the mode and
+  emit silence. Combine modes with sums and scale them independently.
+- `formant` passes the band of the `input` signal centred at
+  `frequency_hz`. Set positive `bandwidth_hz` in Hz. The filter's Q is
+  centre frequency divided by bandwidth.
+
+## Oscillators
+
+- `harmonic` reads `frequency_hz`, multiplies by a positive `ratio` (1)
+  and applies `detune_cents` (0, ±12700) and random `drift_cents`
+  (0, 0 to 12700). Both pitch offsets take cents. The fixed starting
+  `phase` (0) is in turns from 0 to 1. Interpolate successive white noise
+  values one second apart for drift. Fade the sine linearly from 90% of
+  Nyquist to silence at Nyquist and keep advancing phase.
+- `phase_distortion` maps the `breakpoint` (0.5, strictly between 0 and
+  1) to half a turn. Join that point to the ends of the cycle with
+  straight lines. Set `depth` (1) from 0 for unchanged phase to 1 for
+  the full mapping. The `resonance` jack (1, range 1 to 16) blends
+  adjacent integer harmonics of the resulting sine.
+- `stochastic` starts with a triangle sampled at 2 to 64 equally spaced
+  `points` (2). Set `amplitude_drift` and `time_drift` (both 0) between
+  0 and 1 to vary heights and intervals at cycle boundaries. Keep the
+  first height fixed. Limit heights to ±1 and intervals to 0.5 to 2
+  times their original length. Rescale intervals to one period unless
+  `free` is true. Set `gaussian` for Gaussian steps in place of uniform
+  steps. Both flags default to false and are fixed along with `points`.
+- `scanned` reads a vibrating ring at `frequency_hz`, allowing zero.
+  Supply a fixed `shape` of 3 to 256 initial displacements from −1 to 1.
+  A fixed `path` of 2 to 256 zero-based indices selects the circular
+  reading order, otherwise visit every mass in order. Interpolate between
+  positions. Update the ring at 200 Hz or the output rate if lower.
+  Set `mass` (1) from 0.25 to 4, and `tension` and `damping` (both 0.1)
+  from 0 to 1. Apply `input` (0, gate or signal) to the first mass.
+
+## Embedded sounds
+
+Store these fixed arrays in the patch. Each note has its own playback
+position. Supply `frequency_hz` for the played pitch. For granular and
+spectral playback also give the original pitch as a positive fixed
+`reference_hz`.
+
+- `wavetable` stores 1 to 256 equal-length `cycles` of 2 to 2048 samples
+  each. Sweep `position` (0) from 0 to 1 to interpolate from the first
+  cycle through the last.
+- `granular` stores nonempty mono `samples` at the output rate. Set
+  `position` and `freeze` (0) from 0 to 1. Set `duration_seconds` (0.1)
+  from 0.001 to 2 and `density_hz` (20) from 0.1 to 1000 Hz, up to the
+  output rate.
+- `spectral` stores a positive integer `source_rate` in Hz and one or
+  more `frames`. Use a 1024-sample sine window with a 256-sample hop.
+  Each frame is a flat list of 513 triples in bin order from DC to
+  Nyquist. Each triple contains nonnegative magnitude, nonnegative
+  frequency in Hz measured from adjacent phases, and phase in radians.
+  Sweep `position` (0) from 0 to 1 through the frames. A second nonempty
+  bank `morph_frames` can have a different length. Use `morph` (0)
+  from 0 to 1 to move from the first bank to the second. Set `tilt`
+  (0) from −1 to 1 to scale bin k by `1 + tilt * (2*k/512 - 1)`.
+  Set `phase_speed` (1) from 0 to 2 to scale the phase advance per hop.
+
 ## Timing
 
 Apply events first. Read all `delay` outputs from the previous frame

@@ -1,13 +1,22 @@
 """Mono, sample-synchronous modular instruments and independent stream patches."""
 
 from dataclasses import dataclass
+from enum import StrEnum, auto
 from heapq import heapify, heappop, heappush
 from math import isfinite
 from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import Field, ValidationInfo, model_validator
 
-from .base import FiniteScalar, Identifier, Model, unique
+from .base import (
+    Bipolar,
+    FiniteScalar,
+    Identifier,
+    Model,
+    Positive,
+    UnitInterval,
+    unique,
+)
 from .number import MAX_INTEGER
 from .samples.controls import ControlDeclaration
 from .score import Score
@@ -50,6 +59,178 @@ class ModularOscillator(Module):
     kind: Literal['sine', 'saw']
     frequency_hz: Jack
     jacks = {'frequency_hz': 'hz'}
+
+
+class WaveguideModel(StrEnum):
+    PLUCK = auto()
+    BOW = auto()
+    REED = auto()
+    FLUTE = auto()
+    BRASS = auto()
+
+
+class Waveguide(Module):
+    kind: Literal['waveguide']
+    model: WaveguideModel
+    frequency_hz: Jack
+    drive: Jack
+    pressure: Jack = 0.5
+    position: Jack = 0.25
+    damping: Jack = 0.5
+    stiffness: Jack = 0
+    decay_seconds: Jack = 3
+    jacks = dict(
+        frequency_hz='hz',
+        drive='dimensionless',
+        pressure='signal',
+        position='signal',
+        damping='signal',
+        stiffness='signal',
+        decay_seconds='signal',
+    )
+
+
+class Spectral(Module):
+    kind: Literal['spectral']
+    frames: list[list[FiniteScalar]] = Field(min_length=1)
+    morph_frames: list[list[FiniteScalar]] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    source_rate: Count
+    reference_hz: Positive
+    frequency_hz: Jack
+    position: Jack = 0
+    morph: Jack = 0
+    tilt: Jack = 0
+    phase_speed: Jack = 1
+    jacks = dict(
+        frequency_hz='hz',
+        position='signal',
+        morph='signal',
+        tilt='signal',
+        phase_speed='signal',
+    )
+
+    @model_validator(mode='after')
+    def spectra(self) -> Self:
+        if self.morph_frames == []:
+            raise ValueError(f'{self.name}: empty morph bank')
+        for frames in (self.frames, self.morph_frames or []):
+            for frame in frames:
+                if len(frame) != 1539 or min(frame[::3]) < 0 or min(frame[1::3]) < 0:
+                    raise ValueError(
+                        f'{self.name}: expected 513 magnitude, Hz and phase triples'
+                    )
+        return self
+
+
+class Scanned(Module):
+    kind: Literal['scanned']
+    shape: list[Bipolar] = Field(min_length=3, max_length=256)
+    path: list[Annotated[int, Field(strict=True, ge=0)]] | None = Field(
+        default=None, min_length=2, max_length=256, exclude_if=lambda v: v is None
+    )
+    frequency_hz: Jack
+    mass: Jack = 1
+    tension: Jack = 0.1
+    damping: Jack = 0.1
+    input: Jack = 0
+    jacks = dict(
+        frequency_hz='hz',
+        mass='signal',
+        tension='signal',
+        damping='signal',
+        input='dimensionless',
+    )
+
+    @model_validator(mode='after')
+    def indices(self) -> Self:
+        if self.path and max(self.path) >= len(self.shape):
+            raise ValueError(f'{self.name}: scan path outside ring')
+        return self
+
+
+class PhaseDistortion(Module):
+    kind: Literal['phase_distortion']
+    frequency_hz: Jack
+    breakpoint: Jack = 0.5
+    depth: Jack = 1
+    resonance: Jack = 1
+    jacks = dict(
+        frequency_hz='hz', breakpoint='signal', depth='signal', resonance='signal'
+    )
+
+
+class Stochastic(Module):
+    kind: Literal['stochastic']
+    frequency_hz: Jack
+    amplitude_drift: Jack = 0
+    time_drift: Jack = 0
+    free: bool = Field(False, strict=True)
+    gaussian: bool = Field(False, strict=True)
+    points: int = Field(2, strict=True, ge=2, le=64)
+    jacks = dict(frequency_hz='hz', amplitude_drift='signal', time_drift='signal')
+
+
+class ModalResonator(Module):
+    kind: Literal['modal_resonator']
+    input: Jack
+    frequency_hz: Jack
+    decay_seconds: Jack
+    jacks = dict(input='dimensionless', frequency_hz='hz', decay_seconds='signal')
+
+
+class Formant(Module):
+    kind: Literal['formant']
+    input: Jack
+    frequency_hz: Jack
+    bandwidth_hz: Jack
+    jacks = dict(input='signal', frequency_hz='hz', bandwidth_hz='hz')
+
+
+class Harmonic(Module):
+    kind: Literal['harmonic']
+    frequency_hz: Jack
+    ratio: Jack = 1
+    detune_cents: Jack = 0
+    drift_cents: Jack = 0
+    phase: UnitInterval = 0
+    jacks = dict(
+        frequency_hz='hz', ratio='signal', detune_cents='cents', drift_cents='cents'
+    )
+
+
+class Wavetable(Module):
+    kind: Literal['wavetable']
+    frequency_hz: Jack
+    position: Jack = 0
+    cycles: list[list[FiniteScalar]] = Field(min_length=1, max_length=256)
+    jacks = dict(frequency_hz='hz', position='signal')
+
+    @model_validator(mode='after')
+    def lengths(self) -> Self:
+        size = len(self.cycles[0])
+        if not 2 <= size <= 2048 or any(len(c) != size for c in self.cycles):
+            raise ValueError(f'{self.name}: expected equal cycles of 2 to 2048 samples')
+        return self
+
+
+class Granular(Module):
+    kind: Literal['granular']
+    samples: list[FiniteScalar] = Field(min_length=1)
+    reference_hz: Positive
+    frequency_hz: Jack
+    position: Jack
+    freeze: Jack = 0
+    duration_seconds: Jack = 0.1
+    density_hz: Jack = 20
+    jacks = dict(
+        frequency_hz='hz',
+        position='signal',
+        freeze='signal',
+        duration_seconds='signal',
+        density_hz='hz',
+    )
 
 
 class ModularAffine(Module):
@@ -184,6 +365,16 @@ Node = Annotated[
     | Generator
     | AudioInput
     | ModularOscillator
+    | Waveguide
+    | Spectral
+    | Scanned
+    | PhaseDistortion
+    | Stochastic
+    | ModalResonator
+    | Formant
+    | Harmonic
+    | Wavetable
+    | Granular
     | ModularAffine
     | Lowpass
     | Pitch
@@ -240,6 +431,12 @@ class ModularPatch(Model):
         pending = [0] * len(self.modules)
         readers: list[list[int]] = [[] for _ in self.modules]
         for i, module in enumerate(self.modules):
+            if (
+                isinstance(module, Waveguide)
+                and sample_rate is not None
+                and sample_rate > 768000
+            ):
+                raise ValueError(f'{module.name}: waveguide rate exceeds 768000 Hz')
             row: dict[str, int | float] = {}
             inputs.append(row)
             if isinstance(module, Delay):
@@ -254,6 +451,7 @@ class ModularPatch(Model):
                         if isinstance(source.input, float) or source.scale == 0:
                             x = source.input if isinstance(source.input, float) else 0
                             _domain(
+                                module,
                                 jack,
                                 source.offset + source.scale * x,
                                 sample_rate,
@@ -268,7 +466,7 @@ class ModularPatch(Model):
                 else:
                     if unit == 'gate' and value not in (0, 1):
                         raise ValueError(f'{path}: expected gate 0 or 1')
-                    _domain(jack, value, sample_rate, path)
+                    _domain(module, jack, value, sample_rate, path)
                     row[jack] = float(value)
         outputs = {
             k: resolve(v, 'signal', f'output {k}') for k, v in self.outputs.items()
@@ -356,12 +554,53 @@ def _unit(module: Node) -> str:
     return module.output_unit
 
 
-def _domain(jack: str, value: float, sample_rate: int | None, path: str) -> None:
+def _domain(
+    module: Node, jack: str, value: float, sample_rate: int | None, path: str
+) -> None:
     if not isfinite(value):
         raise ValueError(f'{path}: nonfinite value')
-    if jack in ('frequency_hz', 'base_hz', 'cutoff_hz') and (
-        value < 0
-        or (jack != 'frequency_hz' and value == 0)
-        or (sample_rate is not None and jack != 'base_hz' and value >= sample_rate / 2)
-    ):
-        raise ValueError(f'{path}: invalid frequency')
+    if jack == 'frequency_hz' and isinstance(module, ModalResonator):
+        valid = value > 0
+    elif jack == 'frequency_hz' and isinstance(module, Waveguide):
+        valid = value >= 20 and (sample_rate is None or value <= sample_rate / 8)
+    elif jack in ('frequency_hz', 'cutoff_hz'):
+        valid = (
+            value > 0 or value == 0 and isinstance(module, (ModularOscillator, Scanned))
+        ) and (sample_rate is None or value < sample_rate / 2)
+    elif jack == 'decay_seconds' and isinstance(module, Waveguide):
+        valid = 0.01 <= value <= 60
+    elif jack in ('base_hz', 'ratio', 'decay_seconds', 'bandwidth_hz'):
+        valid = value > 0
+    elif jack == 'breakpoint':
+        valid = 0 < value < 1
+    elif jack == 'density_hz':
+        valid = 0.1 <= value <= 1000 and (sample_rate is None or value <= sample_rate)
+    elif jack in _LIMITS:
+        low, high = _LIMITS[jack]
+        valid = low <= value <= high
+    else:
+        return
+    if not valid:
+        raise ValueError(f'{path}: invalid constant {value}')
+
+
+_LIMITS = {
+    'drive': (-1, 1),
+    'tilt': (-1, 1),
+    'pressure': (0, 1),
+    'position': (0, 1),
+    'damping': (0, 1),
+    'stiffness': (0, 1),
+    'depth': (0, 1),
+    'time_drift': (0, 1),
+    'amplitude_drift': (0, 1),
+    'morph': (0, 1),
+    'tension': (0, 1),
+    'freeze': (0, 1),
+    'phase_speed': (0, 2),
+    'mass': (0.25, 4),
+    'resonance': (1, 16),
+    'detune_cents': (-12700, 12700),
+    'drift_cents': (0, 12700),
+    'duration_seconds': (0.001, 2),
+}

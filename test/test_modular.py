@@ -24,6 +24,7 @@ def test_modular_voice_schedule_survives_start_and_interchange() -> None:
     for fields, expected in [
         ({}, data['voice_order']),
         ({'modular': data['feedback']}, data['feedback_order']),
+        ({'modular': data['synthesis']}, list(range(13))),
         (data['stepped'], list(range(20))),
     ]:
         score['body']['voices'][0].update(fields)
@@ -37,9 +38,34 @@ def test_modular_voice_schedule_survives_start_and_interchange() -> None:
         assert isinstance(start.settings, ModularVoice)
         schedule = start.settings.modular.prepare(48000)
         assert list(schedule.order) == expected
+        if fields.get('modular') == data['synthesis']:
+            assert schedule.inputs[2]['position'] == 0.25
+            assert schedule.inputs[11]['density_hz'] == 20
+            with pytest.raises(ValueError, match='waveguide'):
+                start.settings.modular.prepare(768001)
         if schedule.delays:
             assert schedule.delays == (2,)
             assert schedule.inputs[2]['input'] == schedule.outputs['mono'] == 4
+
+
+def test_spectral_morph_accepts_banks_of_different_lengths() -> None:
+    data = json.loads(Path('conformance/modular.json').read_text())
+    score = data['stream']
+    frame = [1.0, 220.0, -0.5] * 513
+    score['body']['modules'][1] = {
+        'name': 'carrier',
+        'kind': 'spectral',
+        'reference_hz': 220,
+        'frequency_hz': 440,
+        'source_rate': 48000,
+        'frames': [frame],
+        'morph_frames': [frame, frame],
+    }
+    instrument = parse_score(json.dumps(score), 'json')
+    assert parse_score(score_toml(instrument)) == instrument
+    frame[0] = -1
+    with pytest.raises(ValueError):
+        parse_score(json.dumps(score), 'json')
 
 
 def test_invalid_voice_cables_and_sources() -> None:

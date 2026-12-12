@@ -44,6 +44,10 @@ fn voice_schedule_survives_start_and_interchange() {
             data["feedback_order"].clone(),
         ),
         (data["stepped"].clone(), json!((0..20).collect::<Vec<_>>())),
+        (
+            json!({"modular":data["synthesis"]}),
+            json!((0..13).collect::<Vec<_>>()),
+        ),
     ] {
         score["body"]["voices"][0]
             .as_object_mut()
@@ -71,12 +75,37 @@ fn voice_schedule_survives_start_and_interchange() {
             .unwrap();
         let schedule = patch.prepare(Some(48000)).unwrap();
         assert_eq!(json!(schedule.order), order);
+        if fields["modular"] == data["synthesis"] {
+            assert_eq!(schedule.inputs[2]["position"], Input::Constant(0.25));
+            assert_eq!(schedule.inputs[11]["density_hz"], Input::Constant(20.0));
+            assert!(patch.prepare(Some(768001)).is_err());
+        }
         if !schedule.delays.is_empty() {
             assert_eq!(schedule.delays, [2]);
             assert_eq!(schedule.inputs[2]["input"], Input::Module(4));
             assert_eq!(json!(schedule.outputs), json!({"mono":4}));
         }
     }
+}
+
+#[test]
+fn spectral_morph_accepts_banks_of_different_lengths() {
+    let mut score = fixture()["stream"].take();
+    let frame = [1.0, 220.0, -0.5].repeat(513);
+    score["body"]["modules"][1] = json!({
+        "name":"carrier", "kind":"spectral", "reference_hz":220, "frequency_hz":440,
+        "source_rate":48000, "frames":[frame], "morph_frames":[frame,frame]
+    });
+    round_trip(&score);
+    score["body"]["modules"][1]["frames"][0][0] = json!(-1);
+    assert!(
+        parse_score(
+            &score.to_string(),
+            Format::Json,
+            PreparationLimits::default()
+        )
+        .is_err()
+    );
 }
 
 #[test]

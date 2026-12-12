@@ -38,6 +38,16 @@ pub struct Module {
     pub operation: Operation,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaveguideModel {
+    Pluck,
+    Bow,
+    Reed,
+    Flute,
+    Brass,
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
@@ -61,6 +71,112 @@ pub enum Operation {
     },
     Saw {
         frequency_hz: Jack,
+    },
+    Waveguide {
+        model: WaveguideModel,
+        frequency_hz: Jack,
+        drive: Jack,
+        #[serde(default = "half")]
+        pressure: Jack,
+        #[serde(default = "quarter")]
+        position: Jack,
+        #[serde(default = "half")]
+        damping: Jack,
+        #[serde(default = "zero")]
+        stiffness: Jack,
+        #[serde(default = "three")]
+        decay_seconds: Jack,
+    },
+    Spectral {
+        frames: Vec<Vec<f64>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        morph_frames: Option<Vec<Vec<f64>>>,
+        source_rate: i64,
+        reference_hz: f64,
+        frequency_hz: Jack,
+        #[serde(default = "zero")]
+        position: Jack,
+        #[serde(default = "zero")]
+        morph: Jack,
+        #[serde(default = "zero")]
+        tilt: Jack,
+        #[serde(default = "unity")]
+        phase_speed: Jack,
+    },
+    Scanned {
+        shape: Vec<f64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        path: Option<Vec<usize>>,
+        frequency_hz: Jack,
+        #[serde(default = "unity")]
+        mass: Jack,
+        #[serde(default = "tenth")]
+        tension: Jack,
+        #[serde(default = "tenth")]
+        damping: Jack,
+        #[serde(default = "zero")]
+        input: Jack,
+    },
+    PhaseDistortion {
+        frequency_hz: Jack,
+        #[serde(default = "half")]
+        breakpoint: Jack,
+        #[serde(default = "unity")]
+        depth: Jack,
+        #[serde(default = "unity")]
+        resonance: Jack,
+    },
+    Stochastic {
+        frequency_hz: Jack,
+        #[serde(default = "zero")]
+        amplitude_drift: Jack,
+        #[serde(default = "zero")]
+        time_drift: Jack,
+        #[serde(default)]
+        free: bool,
+        #[serde(default)]
+        gaussian: bool,
+        #[serde(default = "two")]
+        points: usize,
+    },
+    ModalResonator {
+        input: Jack,
+        frequency_hz: Jack,
+        decay_seconds: Jack,
+    },
+    Formant {
+        input: Jack,
+        frequency_hz: Jack,
+        bandwidth_hz: Jack,
+    },
+    Harmonic {
+        frequency_hz: Jack,
+        #[serde(default = "unity")]
+        ratio: Jack,
+        #[serde(default = "zero")]
+        detune_cents: Jack,
+        #[serde(default = "zero")]
+        drift_cents: Jack,
+        #[serde(default)]
+        phase: f64,
+    },
+    Wavetable {
+        frequency_hz: Jack,
+        #[serde(default = "zero")]
+        position: Jack,
+        cycles: Vec<Vec<f64>>,
+    },
+    Granular {
+        samples: Vec<f64>,
+        reference_hz: f64,
+        frequency_hz: Jack,
+        position: Jack,
+        #[serde(default = "zero")]
+        freeze: Jack,
+        #[serde(default = "tenth")]
+        duration_seconds: Jack,
+        #[serde(default = "twenty")]
+        density_hz: Jack,
     },
     Affine {
         input: Jack,
@@ -141,6 +257,27 @@ fn single() -> i64 {
 }
 fn zero() -> Jack {
     Jack::Value(0.0)
+}
+fn half() -> Jack {
+    Jack::Value(0.5)
+}
+fn quarter() -> Jack {
+    Jack::Value(0.25)
+}
+fn tenth() -> Jack {
+    Jack::Value(0.1)
+}
+fn unity() -> Jack {
+    Jack::Value(1.0)
+}
+fn three() -> Jack {
+    Jack::Value(3.0)
+}
+fn twenty() -> Jack {
+    Jack::Value(20.0)
+}
+fn two() -> usize {
+    2
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -229,6 +366,125 @@ impl Operation {
             Sine { frequency_hz } | Saw { frequency_hz } => {
                 vec![("frequency_hz", frequency_hz, hz)]
             }
+            Waveguide {
+                frequency_hz,
+                drive,
+                pressure,
+                position,
+                damping,
+                stiffness,
+                decay_seconds,
+                ..
+            } => vec![
+                ("frequency_hz", frequency_hz, hz),
+                ("drive", drive, Domain::Dimensionless),
+                ("pressure", pressure, signal),
+                ("position", position, signal),
+                ("damping", damping, signal),
+                ("stiffness", stiffness, signal),
+                ("decay_seconds", decay_seconds, signal),
+            ],
+            Spectral {
+                frequency_hz,
+                position,
+                morph,
+                tilt,
+                phase_speed,
+                ..
+            } => vec![
+                ("frequency_hz", frequency_hz, hz),
+                ("position", position, signal),
+                ("morph", morph, signal),
+                ("tilt", tilt, signal),
+                ("phase_speed", phase_speed, signal),
+            ],
+            Scanned {
+                frequency_hz,
+                mass,
+                tension,
+                damping,
+                input,
+                ..
+            } => vec![
+                ("frequency_hz", frequency_hz, hz),
+                ("mass", mass, signal),
+                ("tension", tension, signal),
+                ("damping", damping, signal),
+                ("input", input, Domain::Dimensionless),
+            ],
+            PhaseDistortion {
+                frequency_hz,
+                breakpoint,
+                depth,
+                resonance,
+            } => vec![
+                ("frequency_hz", frequency_hz, hz),
+                ("breakpoint", breakpoint, signal),
+                ("depth", depth, signal),
+                ("resonance", resonance, signal),
+            ],
+            Stochastic {
+                frequency_hz,
+                amplitude_drift,
+                time_drift,
+                ..
+            } => vec![
+                ("frequency_hz", frequency_hz, hz),
+                ("amplitude_drift", amplitude_drift, signal),
+                ("time_drift", time_drift, signal),
+            ],
+            ModalResonator {
+                input,
+                frequency_hz,
+                decay_seconds,
+            } => vec![
+                ("input", input, Domain::Dimensionless),
+                ("frequency_hz", frequency_hz, hz),
+                ("decay_seconds", decay_seconds, signal),
+            ],
+            Formant {
+                input,
+                frequency_hz,
+                bandwidth_hz,
+            } => vec![
+                ("input", input, signal),
+                ("frequency_hz", frequency_hz, hz),
+                ("bandwidth_hz", bandwidth_hz, hz),
+            ],
+            Harmonic {
+                frequency_hz,
+                ratio,
+                detune_cents,
+                drift_cents,
+                ..
+            } => vec![
+                ("frequency_hz", frequency_hz, hz),
+                ("ratio", ratio, signal),
+                ("detune_cents", detune_cents, Numeric(Unit::Cents)),
+                ("drift_cents", drift_cents, Numeric(Unit::Cents)),
+            ],
+            Wavetable {
+                frequency_hz,
+                position,
+                ..
+            } => vec![
+                ("frequency_hz", frequency_hz, hz),
+                ("position", position, signal),
+            ],
+            Granular {
+                frequency_hz,
+                position,
+                freeze,
+                duration_seconds,
+                density_hz,
+                ..
+            } => vec![
+                ("frequency_hz", frequency_hz, hz),
+                ("position", position, signal),
+                ("freeze", freeze, signal),
+                ("duration_seconds", duration_seconds, signal),
+                ("density_hz", density_hz, hz),
+            ],
             Affine { input, .. } => vec![("input", input, Domain::Dimensionless)],
             Lowpass { input, cutoff_hz } => {
                 vec![("input", input, signal), ("cutoff_hz", cutoff_hz, hz)]
@@ -256,6 +512,53 @@ impl Operation {
     fn valid(&self) -> bool {
         use Operation::*;
         match self {
+            Spectral {
+                frames,
+                morph_frames,
+                source_rate,
+                reference_hz,
+                ..
+            } => {
+                let valid = |bank: &Vec<Vec<f64>>| {
+                    !bank.is_empty()
+                        && bank.iter().all(|f| {
+                            f.len() == 1539
+                                && f.iter().all(|v| v.is_finite())
+                                && f.chunks_exact(3).all(|bin| bin[0] >= 0.0 && bin[1] >= 0.0)
+                        })
+                };
+                *source_rate > 0
+                    && reference_hz.is_finite()
+                    && *reference_hz > 0.0
+                    && valid(frames)
+                    && morph_frames.as_ref().is_none_or(valid)
+            }
+            Scanned { shape, path, .. } => {
+                (3..=256).contains(&shape.len())
+                    && shape.iter().all(|v| (-1.0..=1.0).contains(v))
+                    && path.as_ref().is_none_or(|p| {
+                        (2..=256).contains(&p.len()) && p.iter().all(|&i| i < shape.len())
+                    })
+            }
+            Stochastic { points, .. } => (2..=64).contains(points),
+            Harmonic { phase, .. } => (0.0..=1.0).contains(phase),
+            Wavetable { cycles, .. } => {
+                (1..=256).contains(&cycles.len())
+                    && (2..=2048).contains(&cycles[0].len())
+                    && cycles
+                        .iter()
+                        .all(|c| c.len() == cycles[0].len() && c.iter().all(|v| v.is_finite()))
+            }
+            Granular {
+                samples,
+                reference_hz,
+                ..
+            } => {
+                !samples.is_empty()
+                    && samples.iter().all(|v| v.is_finite())
+                    && reference_hz.is_finite()
+                    && *reference_hz > 0.0
+            }
             Affine { scale, offset, .. } => scale.is_finite() && offset.is_finite(),
             Threshold { lower, upper, .. } => {
                 lower.is_finite() && upper.is_finite() && lower < upper
@@ -269,6 +572,34 @@ impl Operation {
                 period_frames,
                 subdivisions,
             } => *subdivisions > 0 && *subdivisions <= period_frames / 2,
+            _ => true,
+        }
+    }
+
+    fn valid_constant(&self, jack: &str, v: f64, rate: Option<i64>) -> bool {
+        use Operation::*;
+        match jack {
+            "frequency_hz" if matches!(self, ModalResonator { .. }) => v > 0.0,
+            "frequency_hz" if matches!(self, Waveguide { .. }) => {
+                v >= 20.0 && rate.is_none_or(|r| v <= r as f64 / 8.0)
+            }
+            "frequency_hz" | "cutoff_hz" => {
+                (v > 0.0 || v == 0.0 && matches!(self, Sine { .. } | Saw { .. } | Scanned { .. }))
+                    && rate.is_none_or(|r| v < r as f64 / 2.0)
+            }
+            "decay_seconds" if matches!(self, Waveguide { .. }) => (0.01..=60.0).contains(&v),
+            "base_hz" | "ratio" | "decay_seconds" | "bandwidth_hz" => v > 0.0,
+            "drive" | "tilt" => (-1.0..=1.0).contains(&v),
+            "depth" | "time_drift" | "amplitude_drift" | "pressure" | "position" | "damping"
+            | "stiffness" | "morph" | "tension" | "freeze" => (0.0..=1.0).contains(&v),
+            "phase_speed" => (0.0..=2.0).contains(&v),
+            "mass" => (0.25..=4.0).contains(&v),
+            "breakpoint" => v > 0.0 && v < 1.0,
+            "resonance" => (1.0..=16.0).contains(&v),
+            "detune_cents" => v.abs() <= 12700.0,
+            "drift_cents" => (0.0..=12700.0).contains(&v),
+            "duration_seconds" => (0.001..=2.0).contains(&v),
+            "density_hz" => (0.1..=1000.0).contains(&v) && rate.is_none_or(|r| v <= r as f64),
             _ => true,
         }
     }
@@ -293,6 +624,14 @@ impl Patch {
         }
         let mut names = BTreeMap::new();
         for (i, m) in self.modules.iter().enumerate() {
+            if matches!(m.operation, Operation::Waveguide { .. })
+                && sample_rate.is_some_and(|r| r > 768000)
+            {
+                return Err(Error::Invalid(format!(
+                    "{}: waveguide rate exceeds 768000 Hz",
+                    m.name.as_str()
+                )));
+            }
             if names.insert(&m.name, i).is_some() || !m.operation.valid() {
                 return Err(Error::Invalid(format!(
                     "invalid or duplicate module {}",
@@ -328,11 +667,7 @@ impl Patch {
                 let check = |v: f64| {
                     if !v.is_finite()
                         || (unit == Domain::Gate && !matches!(v, 0.0 | 1.0))
-                        || (unit == Domain::Numeric(Unit::Hz)
-                            && (v < 0.0
-                                || (jack != "frequency_hz" && v == 0.0)
-                                || (jack != "base_hz"
-                                    && sample_rate.is_some_and(|r| v >= r as f64 / 2.0))))
+                        || !m.operation.valid_constant(jack, v, sample_rate)
                     {
                         return Err(Error::Invalid(format!("{path}: invalid constant")));
                     }

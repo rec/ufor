@@ -8904,6 +8904,62 @@
       "title": "FollowerBinding",
       "type": "object"
     },
+    "Formant": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "formant",
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Input"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "bandwidth_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Bandwidth Hz"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "input",
+        "frequency_hz",
+        "bandwidth_hz"
+      ],
+      "title": "Formant",
+      "type": "object"
+    },
     "Format": {
       "enum": [
         "flac",
@@ -9819,6 +9875,101 @@
       "title": "Grammar",
       "type": "object"
     },
+    "Granular": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "granular",
+          "title": "Kind",
+          "type": "string"
+        },
+        "samples": {
+          "items": {
+            "type": "number"
+          },
+          "minItems": 1,
+          "title": "Samples",
+          "type": "array"
+        },
+        "reference_hz": {
+          "exclusiveMinimum": 0,
+          "title": "Reference Hz",
+          "type": "number"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Position"
+        },
+        "freeze": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Freeze"
+        },
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.1,
+          "title": "Duration Seconds"
+        },
+        "density_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 20,
+          "title": "Density Hz"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "samples",
+        "reference_hz",
+        "frequency_hz",
+        "position"
+      ],
+      "title": "Granular",
+      "type": "object"
+    },
     "GranularSource": {
       "additionalProperties": false,
       "properties": {
@@ -10274,6 +10425,81 @@
         }
       },
       "title": "Hamiltonian",
+      "type": "object"
+    },
+    "Harmonic": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "harmonic",
+          "title": "Kind",
+          "type": "string"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1,
+          "title": "Ratio"
+        },
+        "detune_cents": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Detune Cents"
+        },
+        "drift_cents": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Drift Cents"
+        },
+        "phase": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Phase",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "frequency_hz"
+      ],
+      "title": "Harmonic",
       "type": "object"
     },
     "HeldBank": {
@@ -13251,6 +13477,62 @@
       "title": "ModalMode",
       "type": "object"
     },
+    "ModalResonator": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "modal_resonator",
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Input"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "decay_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Decay Seconds"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "input",
+        "frequency_hz",
+        "decay_seconds"
+      ],
+      "title": "ModalResonator",
+      "type": "object"
+    },
     "ModularAffine": {
       "additionalProperties": false,
       "properties": {
@@ -13511,24 +13793,34 @@
                 "clock": "#/$defs/ModularClock",
                 "control": "#/$defs/ModularControl",
                 "delay": "#/$defs/Delay",
+                "formant": "#/$defs/Formant",
                 "generator": "#/$defs/Generator",
+                "granular": "#/$defs/Granular",
+                "harmonic": "#/$defs/Harmonic",
                 "latch": "#/$defs/ModularLatch",
                 "lowpass": "#/$defs/Lowpass",
+                "modal_resonator": "#/$defs/ModalResonator",
                 "noise": "#/$defs/Noise",
                 "not": "#/$defs/Invert",
                 "note_gate": "#/$defs/Note",
                 "note_on": "#/$defs/Note",
                 "note_pitch": "#/$defs/Note",
                 "or": "#/$defs/ModularGate",
+                "phase_distortion": "#/$defs/PhaseDistortion",
                 "pitch": "#/$defs/Pitch",
                 "product": "#/$defs/ModularProduct",
                 "pulse": "#/$defs/ModularPulse",
                 "quantize": "#/$defs/ModularQuantize",
                 "saw": "#/$defs/ModularOscillator",
+                "scanned": "#/$defs/Scanned",
                 "sine": "#/$defs/ModularOscillator",
                 "slew": "#/$defs/ModularSlew",
+                "spectral": "#/$defs/Spectral",
+                "stochastic": "#/$defs/Stochastic",
                 "sum": "#/$defs/ModularSum",
-                "threshold": "#/$defs/ModularThreshold"
+                "threshold": "#/$defs/ModularThreshold",
+                "waveguide": "#/$defs/Waveguide",
+                "wavetable": "#/$defs/Wavetable"
               },
               "propertyName": "kind"
             },
@@ -13550,6 +13842,36 @@
               },
               {
                 "$ref": "#/$defs/ModularOscillator"
+              },
+              {
+                "$ref": "#/$defs/Waveguide"
+              },
+              {
+                "$ref": "#/$defs/Spectral"
+              },
+              {
+                "$ref": "#/$defs/Scanned"
+              },
+              {
+                "$ref": "#/$defs/PhaseDistortion"
+              },
+              {
+                "$ref": "#/$defs/Stochastic"
+              },
+              {
+                "$ref": "#/$defs/ModalResonator"
+              },
+              {
+                "$ref": "#/$defs/Formant"
+              },
+              {
+                "$ref": "#/$defs/Harmonic"
+              },
+              {
+                "$ref": "#/$defs/Wavetable"
+              },
+              {
+                "$ref": "#/$defs/Granular"
               },
               {
                 "$ref": "#/$defs/ModularAffine"
@@ -16995,6 +17317,74 @@
         "midi"
       ],
       "title": "PerformanceInputBinding",
+      "type": "object"
+    },
+    "PhaseDistortion": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "phase_distortion",
+          "title": "Kind",
+          "type": "string"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "breakpoint": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.5,
+          "title": "Breakpoint"
+        },
+        "depth": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1,
+          "title": "Depth"
+        },
+        "resonance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1,
+          "title": "Resonance"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "frequency_hz"
+      ],
+      "title": "PhaseDistortion",
       "type": "object"
     },
     "Phaser": {
@@ -20804,6 +21194,116 @@
       "title": "ScaleTransform",
       "type": "object"
     },
+    "Scanned": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "scanned",
+          "title": "Kind",
+          "type": "string"
+        },
+        "shape": {
+          "items": {
+            "maximum": 1,
+            "minimum": -1,
+            "type": "number"
+          },
+          "maxItems": 256,
+          "minItems": 3,
+          "title": "Shape",
+          "type": "array"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 256,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "mass": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1,
+          "title": "Mass"
+        },
+        "tension": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.1,
+          "title": "Tension"
+        },
+        "damping": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.1,
+          "title": "Damping"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Input"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "shape",
+        "frequency_hz"
+      ],
+      "title": "Scanned",
+      "type": "object"
+    },
     "Scope": {
       "enum": [
         "voice",
@@ -22088,6 +22588,129 @@
       "title": "SourceWindowControls",
       "type": "object"
     },
+    "Spectral": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "spectral",
+          "title": "Kind",
+          "type": "string"
+        },
+        "frames": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "minItems": 1,
+          "title": "Frames",
+          "type": "array"
+        },
+        "morph_frames": {
+          "anyOf": [
+            {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Morph Frames"
+        },
+        "source_rate": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Source Rate",
+          "type": "integer"
+        },
+        "reference_hz": {
+          "exclusiveMinimum": 0,
+          "title": "Reference Hz",
+          "type": "number"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Position"
+        },
+        "morph": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Morph"
+        },
+        "tilt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Tilt"
+        },
+        "phase_speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1,
+          "title": "Phase Speed"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "frames",
+        "source_rate",
+        "reference_hz",
+        "frequency_hz"
+      ],
+      "title": "Spectral",
+      "type": "object"
+    },
     "SpectralBlur": {
       "additionalProperties": false,
       "description": "Fixed-hop causal magnitude smoothing with bounded history and bandwidth.",
@@ -22668,6 +23291,79 @@
       "title": "StepPatterns",
       "type": "object"
     },
+    "Stochastic": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "stochastic",
+          "title": "Kind",
+          "type": "string"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "amplitude_drift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Amplitude Drift"
+        },
+        "time_drift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Time Drift"
+        },
+        "free": {
+          "default": false,
+          "title": "Free",
+          "type": "boolean"
+        },
+        "gaussian": {
+          "default": false,
+          "title": "Gaussian",
+          "type": "boolean"
+        },
+        "points": {
+          "default": 2,
+          "maximum": 64,
+          "minimum": 2,
+          "title": "Points",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "frequency_hz"
+      ],
+      "title": "Stochastic",
+      "type": "object"
+    },
     "StopBehavior": {
       "additionalProperties": false,
       "properties": {
@@ -22715,24 +23411,34 @@
                 "clock": "#/$defs/ModularClock",
                 "control": "#/$defs/ModularControl",
                 "delay": "#/$defs/Delay",
+                "formant": "#/$defs/Formant",
                 "generator": "#/$defs/Generator",
+                "granular": "#/$defs/Granular",
+                "harmonic": "#/$defs/Harmonic",
                 "latch": "#/$defs/ModularLatch",
                 "lowpass": "#/$defs/Lowpass",
+                "modal_resonator": "#/$defs/ModalResonator",
                 "noise": "#/$defs/Noise",
                 "not": "#/$defs/Invert",
                 "note_gate": "#/$defs/Note",
                 "note_on": "#/$defs/Note",
                 "note_pitch": "#/$defs/Note",
                 "or": "#/$defs/ModularGate",
+                "phase_distortion": "#/$defs/PhaseDistortion",
                 "pitch": "#/$defs/Pitch",
                 "product": "#/$defs/ModularProduct",
                 "pulse": "#/$defs/ModularPulse",
                 "quantize": "#/$defs/ModularQuantize",
                 "saw": "#/$defs/ModularOscillator",
+                "scanned": "#/$defs/Scanned",
                 "sine": "#/$defs/ModularOscillator",
                 "slew": "#/$defs/ModularSlew",
+                "spectral": "#/$defs/Spectral",
+                "stochastic": "#/$defs/Stochastic",
                 "sum": "#/$defs/ModularSum",
-                "threshold": "#/$defs/ModularThreshold"
+                "threshold": "#/$defs/ModularThreshold",
+                "waveguide": "#/$defs/Waveguide",
+                "wavetable": "#/$defs/Wavetable"
               },
               "propertyName": "kind"
             },
@@ -22754,6 +23460,36 @@
               },
               {
                 "$ref": "#/$defs/ModularOscillator"
+              },
+              {
+                "$ref": "#/$defs/Waveguide"
+              },
+              {
+                "$ref": "#/$defs/Spectral"
+              },
+              {
+                "$ref": "#/$defs/Scanned"
+              },
+              {
+                "$ref": "#/$defs/PhaseDistortion"
+              },
+              {
+                "$ref": "#/$defs/Stochastic"
+              },
+              {
+                "$ref": "#/$defs/ModalResonator"
+              },
+              {
+                "$ref": "#/$defs/Formant"
+              },
+              {
+                "$ref": "#/$defs/Harmonic"
+              },
+              {
+                "$ref": "#/$defs/Wavetable"
+              },
+              {
+                "$ref": "#/$defs/Granular"
               },
               {
                 "$ref": "#/$defs/ModularAffine"
@@ -24939,6 +25675,125 @@
       "title": "Waveform",
       "type": "string"
     },
+    "Waveguide": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "waveguide",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "$ref": "#/$defs/WaveguideModel"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "drive": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Drive"
+        },
+        "pressure": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.5,
+          "title": "Pressure"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.25,
+          "title": "Position"
+        },
+        "damping": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.5,
+          "title": "Damping"
+        },
+        "stiffness": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Stiffness"
+        },
+        "decay_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 3,
+          "title": "Decay Seconds"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "model",
+        "frequency_hz",
+        "drive"
+      ],
+      "title": "Waveguide",
+      "type": "object"
+    },
+    "WaveguideModel": {
+      "enum": [
+        "pluck",
+        "bow",
+        "reed",
+        "flute",
+        "brass"
+      ],
+      "title": "WaveguideModel",
+      "type": "string"
+    },
     "Waveshaper": {
       "additionalProperties": false,
       "description": "Four-times oversampled nonlinear curves with zero-preserving bias.",
@@ -25018,6 +25873,63 @@
         "name"
       ],
       "title": "Waveshaper",
+      "type": "object"
+    },
+    "Wavetable": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "const": "wavetable",
+          "title": "Kind",
+          "type": "string"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Position"
+        },
+        "cycles": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Cycles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "frequency_hz",
+        "cycles"
+      ],
+      "title": "Wavetable",
       "type": "object"
     },
     "WavetableSource": {
