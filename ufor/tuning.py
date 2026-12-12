@@ -100,15 +100,16 @@ class RatioTable(Model):
 
     def __call__(self, degree: int) -> PitchNumber:
         number.bounded_integer(degree)
-        ratios = table_values(self.ratios)
+        _check_table_length(self.ratios)
         if self.repeat_ratio is None:
             if not 0 <= degree < len(self.ratios):
                 raise ValueError('Degree is outside the finite ratio table')
-            return ratios[degree]
+            return number.positive_number(evaluate(self.ratios[degree]))
         cycle, offset = divmod(degree, len(self.ratios))
+        ratio = number.positive_number(evaluate(self.ratios[offset]))
         return number.positive_number(
             number.checked_multiply(
-                number.checked_power(evaluate(self.repeat_ratio), cycle), ratios[offset]
+                number.checked_power(evaluate(self.repeat_ratio), cycle), ratio
             )
         )
 
@@ -162,14 +163,14 @@ class FrequencyTable(Model):
     def __call__(self, note: int) -> PitchNumber:
         number.bounded_integer(note)
         number.bounded_integer(self.first_note)
-        frequencies = table_values(self.frequencies)
+        _check_table_length(self.frequencies)
         try:
             index = number.checked_difference(note, self.first_note)
         except ValueError as error:
             raise ValueError('Note is outside the finite frequency table') from error
         if not 0 <= index < len(self.frequencies):
             raise ValueError('Note is outside the finite frequency table')
-        return frequencies[index]
+        return number.positive_number(evaluate(self.frequencies[index]))
 
     model_config = ConfigDict(revalidate_instances='always')
 
@@ -211,6 +212,10 @@ class Tuning(Model):
 
 
 def table_values(values: list[str]) -> list[PitchNumber]:
+    _check_table_length(values)
+    return [number.positive_number(evaluate(i)) for i in values]
+
+
+def _check_table_length(values: list[str]) -> None:
     if not 1 <= len(values) <= MAX_TABLE_ENTRIES:
         raise ValueError('Table requires between 1 and 10000 entries')
-    return [number.positive_number(evaluate(i)) for i in values]

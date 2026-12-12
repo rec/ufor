@@ -81,9 +81,7 @@ def score_toml(value: ScoreValue, *, max_records: int = 10000) -> str:
 def score_json(value: ScoreValue, *, max_records: int = 10000) -> str:
     """Revalidate and write a portable score as JSON."""
     data = _score_data(value, max_records, exclude_none=False)
-    text = dumps(data, ensure_ascii=False, allow_nan=False)
-    _check_score_characters(text)
-    return text
+    return _json_text(data)
 
 
 def score_schema() -> dict[str, object]:
@@ -119,10 +117,15 @@ def sound_settings_text(
                 del encoded['tolerance']
     _check_document_budget(data)
     if format == 'json':
-        text = dumps(data, ensure_ascii=False, allow_nan=False)
-    else:
-        _check_toml_values(data)
-        text = tomlkit.dumps(data)
+        return _json_text(data)
+    _check_toml_values(data)
+    text = tomlkit.dumps(data)
+    _check_score_characters(text)
+    return text
+
+
+def _json_text(data: object) -> str:
+    text = dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
     _check_score_characters(text)
     return text
 

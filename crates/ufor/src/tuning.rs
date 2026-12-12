@@ -9,8 +9,8 @@ use crate::units;
 
 pub const MAX_TABLE_ENTRIES: usize = 10_000;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "ComputedDefinition", into = "ComputedDefinition")]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(try_from = "ComputedDefinition")]
 pub struct Computed {
     definition: ComputedDefinition,
     period: Number,
@@ -83,8 +83,8 @@ impl Default for Computed {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "RatioDefinition", into = "RatioDefinition")]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(try_from = "RatioDefinition")]
 pub struct RatioTable {
     definition: RatioDefinition,
     ratios: Vec<Number>,
@@ -144,8 +144,8 @@ impl RatioTable {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "IntervalDefinition", into = "IntervalDefinition")]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(try_from = "IntervalDefinition")]
 pub struct IntervalPattern {
     definition: IntervalDefinition,
     ratios: Vec<Number>,
@@ -184,21 +184,20 @@ impl IntervalPattern {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "FrequencyDefinition", into = "FrequencyDefinition")]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(try_from = "FrequencyDefinition")]
 pub struct FrequencyTable {
     definition: FrequencyDefinition,
     frequencies: Vec<Number>,
 }
 
 impl FrequencyTable {
-    pub fn new(values: Vec<String>, first_note: i64) -> Result<Self, Error> {
+    pub fn new(mut values: Vec<String>, first_note: i64) -> Result<Self, Error> {
         table_length(values.len())?;
-        let values = values
-            .iter()
-            .map(|v| units::frequency(v))
-            .collect::<Result<Vec<_>, _>>()?;
-        let frequencies = positive_values(&values)?;
+        let mut frequencies = Vec::with_capacity(values.len());
+        for text in &mut values {
+            frequencies.push(units::normalize_frequency(text)?);
+        }
         Ok(Self {
             definition: FrequencyDefinition {
                 frequencies: values,
@@ -274,11 +273,12 @@ impl<'de> Deserialize<'de> for Source {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "TuningDefinition", into = "TuningDefinition")]
+#[serde(try_from = "TuningDefinition")]
 pub struct Tuning {
     source: Source,
     root_note: i64,
     root_frequency: String,
+    #[serde(skip)]
     anchor: Number,
     detune_cents: f64,
 }
@@ -287,14 +287,13 @@ impl Tuning {
     pub fn new(
         source: Source,
         root_note: i64,
-        root_frequency: String,
+        mut root_frequency: String,
         detune_cents: f64,
     ) -> Result<Self, Error> {
         if !detune_cents.is_finite() {
             return Err(Error::ArithmeticRange);
         }
-        let root_frequency = units::frequency(&root_frequency)?;
-        let anchor = evaluate(&root_frequency)?.positive()?;
+        let anchor = units::normalize_frequency(&mut root_frequency)?;
         Ok(Self {
             source,
             root_note,
@@ -394,9 +393,9 @@ impl TryFrom<ComputedDefinition> for Computed {
         )
     }
 }
-impl From<Computed> for ComputedDefinition {
-    fn from(value: Computed) -> Self {
-        value.definition
+impl Serialize for Computed {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.definition.serialize(serializer)
     }
 }
 
@@ -422,9 +421,9 @@ impl TryFrom<RatioDefinition> for RatioTable {
         )
     }
 }
-impl From<RatioTable> for RatioDefinition {
-    fn from(value: RatioTable) -> Self {
-        value.definition
+impl Serialize for RatioTable {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.definition.serialize(serializer)
     }
 }
 
@@ -441,9 +440,9 @@ impl TryFrom<IntervalDefinition> for IntervalPattern {
         Self::new(value.intervals, value.repeat)
     }
 }
-impl From<IntervalPattern> for IntervalDefinition {
-    fn from(value: IntervalPattern) -> Self {
-        value.definition
+impl Serialize for IntervalPattern {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.definition.serialize(serializer)
     }
 }
 
@@ -460,9 +459,9 @@ impl TryFrom<FrequencyDefinition> for FrequencyTable {
         Self::new(value.frequencies, value.first_note)
     }
 }
-impl From<FrequencyTable> for FrequencyDefinition {
-    fn from(value: FrequencyTable) -> Self {
-        value.definition
+impl Serialize for FrequencyTable {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.definition.serialize(serializer)
     }
 }
 
@@ -475,7 +474,7 @@ enum SourceDefinition {
     Frequencies(FrequencyDefinition),
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 #[serde(untagged)]
 enum Detuning {
     Number(f64),
@@ -487,7 +486,7 @@ impl Default for Detuning {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TuningDefinition {
     source: Source,
@@ -506,15 +505,5 @@ impl TryFrom<TuningDefinition> for Tuning {
             Detuning::Text(v) => units::cents(&v)?,
         };
         Self::new(value.source, value.root_note, value.root_frequency, detune)
-    }
-}
-impl From<Tuning> for TuningDefinition {
-    fn from(value: Tuning) -> Self {
-        Self {
-            source: value.source,
-            root_note: value.root_note,
-            root_frequency: value.root_frequency,
-            detune_cents: Detuning::Number(value.detune_cents),
-        }
     }
 }

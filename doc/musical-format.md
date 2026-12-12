@@ -196,8 +196,9 @@ Definitions alone do not guarantee audio identity between implementations.
 Collection fields remain editable lists. Derived tuning ratios, frequencies and
 scale spellings are calculated from the current values rather than cached.
 `score_toml` validates the complete current definition before serialization;
-loading a score also validates it. Direct list edits are not themselves a
-validation boundary.
+loading a score also validates it. A Python frequency or ratio table lookup
+evaluates only the selected entry and any repeat multiplier. After editing a
+list, validate the table to catch errors in entries you haven't played.
 
 Scale intervals must be non-negative integers, integer text, or exact whole
 semitone quantities such as `100 cents`. Booleans and

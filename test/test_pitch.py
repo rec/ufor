@@ -248,6 +248,30 @@ def test_oscillator_gain_uses_decibels_per_twelve_note_steps() -> None:
         Oscillator(duty_cycle=1.1)
 
 
+@pytest.mark.parametrize('period', [[2, 0, 3], [3, 5, 1]])
+@pytest.mark.parametrize('selection', [None, 'C D# E'])
+def test_scalar_spelling_matches_the_edited_scale(
+    period: list[int], selection: str | None
+) -> None:
+    scale = Scale(begin='C', end='E', notes=selection, offset=3)
+    scale.intervals[:] = period
+    for sharp in (False, True):
+        for i, name in enumerate(scale.flats_sharps[sharp]):
+            note = i + scale.offset - scale.note_count
+            assert scale.to_name(note, sharp) == f'{name}-1'
+            assert (
+                scale.tuning_number(note)
+                == scale.note_numbers[i] + scale.offset - scale.octave_length
+            )
+
+
+def test_empty_interval_edit_does_not_expand_a_scale() -> None:
+    scale = Scale()
+    scale.intervals.clear()
+    with pytest.raises(ValueError, match='No valid intervals'):
+        scale.to_name(0)
+
+
 def test_scale_names_and_pitch_mapping_include_negative_notes() -> None:
     scale = Scale(offset=12)
     for note in range(-100, 100):
@@ -353,6 +377,19 @@ def test_scale_repeated_intervals_and_edits_keep_pitch_mapping_consistent() -> N
     scale.intervals[0] = 1
     assert scale.octave_length == 7
     assert scale.to_name(7) == 'C1'
+
+
+def test_scalar_table_lookup_checks_only_the_selected_expression() -> None:
+    absolute = FrequencyTable(frequencies=['440', '880'])
+    relative = RatioTable(ratios=['1', '3/2'], repeat_ratio='2')
+    absolute.frequencies[1] = relative.ratios[1] = '0'
+    assert absolute(0) == 440
+    assert relative(-2) == Fraction(1, 2)
+    for table in (absolute, relative):
+        with pytest.raises(ValueError):
+            table(1)
+        with pytest.raises(ValueError):
+            Tuning(source=table)
 
 
 def test_serializing_an_edited_definition_revalidates_it() -> None:

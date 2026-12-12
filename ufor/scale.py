@@ -4,7 +4,7 @@ import re
 import string
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import suppress
-from itertools import batched, chain
+from itertools import islice
 from typing import Annotated, Self
 
 from pydantic import BeforeValidator, Field, model_validator
@@ -82,9 +82,10 @@ class Scale(Model):
         self._check_expansion()
         return self
 
-    def _check_expansion(self) -> None:
-        positions = characters = 0
-        for _, interval, _ in self._note_interval_number():
+    def _check_expansion(self) -> int:
+        positions = characters = period = 0
+        for _, interval in self._steps(self.names):
+            period += interval
             positions += max(1, interval)
             if positions > MAX_TABLE_ENTRIES:
                 raise ValueError('scale exceeds 10000 positions')
@@ -96,22 +97,35 @@ class Scale(Model):
                 characters += 2 * (interval**2 // 4)
             if characters > MAX_SCORE_CHARACTERS:
                 raise ValueError('scale exceeds spelling character limit')
+        return period
 
     def to_name(self, note_number: NoteNumber, use_sharp: bool = True) -> str:
-        names = self.flats_sharps[use_sharp]
-        if not names:
+        numbers = self._positions()
+        if not numbers:
             raise ValueError('scale has no playable positions')
-        octave, offset = divmod(note_number - self.offset, len(names))
-        name = names[offset]
-        return f'{name}{octave}'
+        octave, offset = divmod(note_number - self.offset, len(numbers))
+        flat, sharp = self._spelling_at(numbers[offset])
+        return f'{sharp if use_sharp else flat}{octave}'
+
+    def _spelling_at(self, position: int) -> tuple[str, str]:
+        names = self.names
+        for i, (note, interval) in enumerate(self._steps(names)):
+            # A zero interval still has a spelling in the editable table.
+            if position == 0:
+                return note, note
+            if position < interval:
+                return self.accidental_names.flat_sharp_names(
+                    note, names[(i + 1) % len(names)], interval, position
+                )
+            position -= max(1, interval)
+        raise ValueError('scale position out of range')
 
     def to_number(self, s: str) -> NoteNumber:
         note, octave_text = self._split_note_octave(s)
-        spellings = self.all_flats_sharps
-        numbers = self._selected(spellings)
+        numbers = self._positions()
         if not numbers:
             raise ValueError('scale has no playable positions')
-        for index, pair in enumerate(zip(*spellings, strict=True)):
+        for index, pair in enumerate(self._spellings()):
             if note not in pair:
                 continue
             with suppress(ValueError):
@@ -130,30 +144,30 @@ class Scale(Model):
     def names(self) -> str:
         a = self.note_names
         begin, root, end = a.index(self.begin), a.index(self.root), a.index(self.end)
-        return ''.join(a[i] for i in chain(range(root, end + 1), range(begin, root)))
+        return a[root : end + 1] + a[begin:root]
 
     @property
     def octave_length(self) -> int:
-        return sum(i for _, i, _ in self._note_interval_number())
+        return sum(i for _, i in self._steps(self.names))
 
     @property
     def note_count(self) -> int:
-        return len(self.note_numbers)
+        return len(self._positions())
 
     def tuning_number(self, note_number: NoteNumber) -> NoteNumber:
-        numbers = self.note_numbers
+        numbers = self._positions()
         if not numbers:
             raise ValueError('scale has no playable positions')
+        if self.notes is None:
+            return note_number
         octave, offset = divmod(note_number - self.offset, len(numbers))
         return numbers[offset] + self.octave_length * octave + self.offset
 
-    def _note_interval_number(self) -> Iterator[tuple[str, int, int]]:
-        assert not self.names or self.intervals
-        semitone = 0
-        for i, note in enumerate(self.names):
-            interval = self.intervals[i % len(self.intervals)]
-            yield note, interval, semitone
-            semitone += interval
+    def _steps(self, names: str) -> Iterator[tuple[str, int]]:
+        if not self.intervals:
+            raise ValueError('No valid intervals')
+        for i, note in enumerate(names):
+            yield note, self.intervals[i % len(self.intervals)]
 
     @property
     def _note_re(self) -> re.Pattern:
@@ -162,58 +176,45 @@ class Scale(Model):
             pat += rf'[{re.escape(self.accidental_names.symbols)}]*'
         return re.compile(rf'({pat})')
 
-    def _to_notes(self, s: str) -> tuple[list[str], list[str]]:
-        split = self._note_re.split(self.accidental_names.canonical(s)) + ['']
-        errors, values = zip(*batched(split, 2, strict=False), strict=True)
-        if not (notes := [v for v in values[:-1] if v]):
-            notes = list(self.names)
-        return notes, [v for e in errors if (v := e.strip())]
+    def _positions(self) -> range | tuple[int, ...]:
+        period = self._check_expansion()
+        if self.notes is None:
+            return range(period)
+        return tuple(i for i, _ in self._playable(period))
+
+    def _playable(self, period: int) -> Iterator[tuple[int, tuple[str, str]]]:
+        if self.notes is None:
+            yield from enumerate(islice(self._spellings(), period))
+            return
+        text = self.accidental_names.canonical(self.notes)
+        allowed = {m.group() for m in self._note_re.finditer(text)} or set(self.names)
+        for i, pair in enumerate(self._spellings()):
+            if pair[0] in allowed or pair[1] in allowed:
+                yield i, pair
 
     @property
     def flats_sharps(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
-        spellings = self.all_flats_sharps
-        numbers = self._selected(spellings)
-        flats, sharps = spellings
-        return tuple(flats[i] for i in numbers), tuple(sharps[i] for i in numbers)
+        period = self._check_expansion()
+        return _columns(p for _, p in self._playable(period))
 
     @property
     def note_numbers(self) -> tuple[NoteNumber, ...]:
-        if self.notes is None:
-            self._check_expansion()
-            return tuple(range(self.octave_length))
-        return self._selected(self.all_flats_sharps)
-
-    def _selected(
-        self, spellings: tuple[tuple[str, ...], tuple[str, ...]]
-    ) -> tuple[int, ...]:
-        if self.notes is None:
-            return tuple(range(self.octave_length))
-        allowed_notes, _ = self._to_notes(self.notes)
-        allowed = set(allowed_notes)
-        return tuple(
-            i
-            for i, (f, s) in enumerate(zip(*spellings, strict=True))
-            if f in allowed or s in allowed
-        )
+        return tuple(self._positions())
 
     @property
     def all_flats_sharps(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         self._check_expansion()
-        flats, sharps = [], []
+        return _columns(self._spellings())
+
+    def _spellings(self) -> Iterator[tuple[str, str]]:
         names = self.names
-        for i, (note, interval, _) in enumerate(self._note_interval_number()):
-            flats.append(note)
-            sharps.append(note)
+        accidentals = self.accidental_names
+        for i, (note, interval) in enumerate(self._steps(names)):
+            yield note, note
             if interval > 1:
                 next_note = names[(i + 1) % len(names)]
                 for j in range(1, interval):
-                    flat, sharp = self.accidental_names.flat_sharp_names(
-                        note, next_note, interval, j
-                    )
-                    flats.append(flat)
-                    sharps.append(sharp)
-
-        return tuple(flats), tuple(sharps)
+                    yield accidentals.flat_sharp_names(note, next_note, interval, j)
 
     @property
     def accidental_names(self) -> AccidentalNames:
@@ -221,3 +222,13 @@ class Scale(Model):
 
     def _split_note_octave(self, s: str) -> tuple[str, str]:
         return self.accidental_names.split_note(s, self.names)
+
+
+def _columns(
+    pairs: Iterable[tuple[str, str]],
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    flats, sharps = [], []
+    for flat, sharp in pairs:
+        flats.append(flat)
+        sharps.append(sharp)
+    return tuple(flats), tuple(sharps)

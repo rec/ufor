@@ -1,17 +1,33 @@
 //! The shared tuning-specific unit subset; this is not a Pint replacement.
 
 use crate::error::Error;
-use crate::expression::evaluate_unit;
+use crate::expression::{evaluate, evaluate_unit};
+use crate::number::Number;
 
 /// Normalize unit-bearing expressions to hertz, retaining unitless spelling.
 pub fn frequency(text: &str) -> Result<String, Error> {
-    let (value, has_unit) = evaluate_unit(text, FREQUENCIES)?;
-    value.positive()?;
+    let (value, has_unit) = frequency_value(text)?;
     Ok(if has_unit {
         value.to_string()
     } else {
         text.to_owned()
     })
+}
+
+fn frequency_value(text: &str) -> Result<(Number, bool), Error> {
+    let (value, has_unit) = evaluate_unit(text, FREQUENCIES)?;
+    Ok((value.positive()?, has_unit))
+}
+
+pub(crate) fn normalize_frequency(text: &mut String) -> Result<Number, Error> {
+    let (value, has_unit) = frequency_value(text)?;
+    if has_unit {
+        // Use the canonical spelling's precision, just as on reloading.
+        *text = value.to_string();
+        evaluate(text)?.positive()
+    } else {
+        Ok(value)
+    }
 }
 
 /// Convert an authored detuning quantity to finite musical cents.

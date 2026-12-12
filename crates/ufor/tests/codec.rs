@@ -48,6 +48,10 @@ fn shared_python_document_roundtrips_json_and_toml() {
     assert_eq!(tuning.body().evaluate(69).unwrap().to_string(), "440");
     for format in [Format::Json, Format::Toml] {
         let text = codec::score_text(&score, format).unwrap();
+        if matches!(format, Format::Json) {
+            assert!(!text.contains('\n'));
+            assert!(text.contains(r#""kind":"tuning""#));
+        }
         assert_eq!(
             codec::parse_score(&text, format, PreparationLimits::default()).unwrap(),
             score

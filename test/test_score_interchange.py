@@ -21,6 +21,7 @@ def test_every_score_kind_round_trips_in_json_and_toml() -> None:
         score = parse_score(text, format, max_records=maximum)
         assert score.kind == kind
         encoded_json = score_json(score, max_records=maximum)
+        assert f'"kind":"{kind}"' in encoded_json
         encoded_toml = score_toml(score, max_records=maximum)
         assert parse_score(encoded_json, 'json', max_records=maximum) == score, kind
         assert parse_score(encoded_toml, 'toml', max_records=maximum) == score, kind

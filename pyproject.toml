@@ -34,7 +34,7 @@ quote-style = "single"
 
 [tool.pytest.ini_options]
 testpaths = ["test"]
-addopts = "-n auto --dist=worksteal"
+addopts = "-n 2 --dist=worksteal"
 
 [tool.uv.sources]
 reccy = { git = "https://github.com/rec/reccy.git", branch = "main" }

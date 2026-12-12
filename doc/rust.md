@@ -914,6 +914,11 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 ```
 
+For a focused run, use `cargo test --test integration codec::`, replacing
+`codec` with the test module name. Register new modules in
+`crates/ufor/tests/integration.rs`. Test builds keep source line numbers.
+Use `CARGO_PROFILE_TEST_DEBUG=2` in your environment for full variable information.
+
 The release workflow runs these checks on Linux, Windows, and macOS with the
 minimum compiler and current stable Rust. The manual qualification runs the
 full Rust workspace tests, formatting and strict Clippy with stable Rust, and

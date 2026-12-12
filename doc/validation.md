@@ -12,6 +12,9 @@ member names, including after decoding escapes. Both `score_toml` and
 preserves decoded OSC null arguments and unsigned ordinals wider than TOML's
 signed integer range. `score_toml` reports an error for those values.
 
+Python and Rust write compact JSON. Rewriting a previously formatted document
+can change its byte length and digest. Update references that pin those bytes.
+
 Library normalization validates resolved scores. Composition revalidates and
 copies supplied score records, including their nested collections, into its own
 registry. Resolving inline scores never adds entries to the caller's registry.
