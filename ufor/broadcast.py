@@ -8,6 +8,7 @@ from pydantic import Field, ValidationInfo, model_validator
 from reccy.configuration import units
 
 from .base import Identifier, Model, unique
+from .observations import Observation, validate_order
 from .score import Score
 from .time import Timebase
 
@@ -166,9 +167,7 @@ class Section(Model):
     capture: bool = False
 
 
-class AiredEvent(Model):
-    tick: Annotated[int, units.unit_validator('tick')] = Field(ge=0, strict=True)
-    ordinal: int = Field(ge=0, strict=True)
+class AiredEvent(Observation):
     section: Identifier
     action: Literal[
         'start',
@@ -189,11 +188,7 @@ class AiredRun(Model):
 
     @model_validator(mode='after')
     def ordered(self) -> Self:
-        if [(e.tick, e.ordinal) for e in self.events] != sorted(
-            (e.tick, e.ordinal) for e in self.events
-        ):
-            raise ValueError('as-aired events must be ordered')
-        unique((str(e.ordinal) for e in self.events), 'as-aired ordinal')
+        validate_order(self.events, 'as-aired')
         return self
 
 

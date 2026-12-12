@@ -9,6 +9,7 @@ from reccy.configuration import units
 
 from .assets import Asset
 from .base import Identifier, Model, unique
+from .observations import Observation, validate_order
 from .score import Score
 from .time import Timebase
 
@@ -161,9 +162,7 @@ class CaptionTrack(Model):
         return self
 
 
-class RunEvent(Model):
-    tick: Annotated[int, units.unit_validator('tick')] = Field(ge=0, strict=True)
-    ordinal: int = Field(ge=0, strict=True)
+class RunEvent(Observation):
     action: Literal[
         'enter', 'advance', 'back', 'hold', 'cue', 'transition', 'caption', 'failure'
     ]
@@ -176,11 +175,7 @@ class SlideshowRun(Model):
 
     @model_validator(mode='after')
     def ordered(self) -> Self:
-        if [(e.tick, e.ordinal) for e in self.events] != sorted(
-            (e.tick, e.ordinal) for e in self.events
-        ):
-            raise ValueError('run events must be ordered by tick and ordinal')
-        unique((str(e.ordinal) for e in self.events), 'run event ordinal')
+        validate_order(self.events, 'run')
         return self
 
 

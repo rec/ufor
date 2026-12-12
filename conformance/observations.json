@@ -1,0 +1,15 @@
+{
+  "timebase": {"name": "milliseconds", "rate": {"numerator": 1000}},
+  "observations": [
+    {"tick": 1000, "ordinal": 0, "action": "pause", "playback_tick": 1000},
+    {"tick": 6000, "ordinal": 1, "action": "resume", "playback_tick": 1000}
+  ],
+  "journal": {
+    "version": 5,
+    "source": "Mic:1",
+    "track": "L/R",
+    "stream_id": "audio:Mic%3A1:L%2FR",
+    "frame_count": 173280000,
+    "quantity_count": 480000
+  }
+}
