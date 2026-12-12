@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 
 from .arpeggiator import ArpeggiatorScore
 from .arrangement import ArrangementScore
@@ -45,3 +45,5 @@ ScoreValue = Annotated[
 ]
 
 Part.model_rebuild(_types_namespace={'ScoreValue': ScoreValue})
+
+SCORE_ADAPTER = TypeAdapter(ScoreValue)

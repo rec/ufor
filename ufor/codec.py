@@ -7,15 +7,13 @@ from math import isfinite
 from typing import Literal
 
 import tomlkit
-from pydantic import TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema
 
+from .base import MAX_SCORE_CHARACTERS
 from .envelfo_contract import omits_default_record, record_limit
 from .number import MAX_INTEGER, MIN_INTEGER
 from .samples.processing import SoundSettings
-from .score_types import ScoreValue
-
-MAX_SCORE_CHARACTERS = 16 * 1024 * 1024
+from .score_types import SCORE_ADAPTER, ScoreValue
 
 
 def migrate_score_v3(
@@ -76,7 +74,7 @@ def score_json(value: ScoreValue, *, max_records: int = 10000) -> str:
 
 
 def score_schema() -> dict[str, object]:
-    return TypeAdapter(ScoreValue).json_schema(schema_generator=_ScoreSchema)
+    return SCORE_ADAPTER.json_schema(schema_generator=_ScoreSchema)
 
 
 def parse_sound_settings(
@@ -142,7 +140,7 @@ def _finite_json_float(text: str) -> float:
 
 
 def _portable_score(value: object, max_records: int) -> ScoreValue:
-    return TypeAdapter(ScoreValue).validate_python(
+    return SCORE_ADAPTER.validate_python(
         value, context={'portable': True, 'max_records': record_limit(max_records)}
     )
 

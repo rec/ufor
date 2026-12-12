@@ -1,6 +1,11 @@
 {
   "valid": [
     {
+      "input": {"note_names":"Z-A","begin":"Z","root":"Z","end":"A","intervals":[1],"notes":"-"},
+      "names":"Z-A","octave_length":3,"note_count":1,
+      "lookups":[{"number":0,"sharp":"-0","flat":"-0","tuning":1}]
+    },
+    {
       "input": {},
       "names": "CDEFGAB", "octave_length": 12, "note_count": 12,
       "lookups": [
@@ -47,6 +52,10 @@
     }
   ],
   "invalid": [
+    {"intervals": 12},
+    {"intervals": {"2": false}},
+    {"intervals": [10001], "accidentals":"none"},
+    {"begin":"C","end":"C","intervals":[4096]},
     {"begin": "Z"},
     {"begin": "D"},
     {"intervals": []},

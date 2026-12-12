@@ -416,7 +416,9 @@ def test_cropped_nested_instances_replay_their_own_histories() -> None:
     values['outer'] = ScoreRecord(
         score=ArrangementScore.model_validate(raw), paths={'mix.toml': 'mix'}
     )
-    composition = Composition('outer', values)
+    with pytest.raises(ValueError, match='composition exceeds 6 records'):
+        Composition('outer', values, max_records=6)
+    composition = Composition('outer', values, max_records=7)
     assert composition.evaluation_windows(0, 48000)[('root/first/piano', 'audio')] == (
         48000,
         96000,

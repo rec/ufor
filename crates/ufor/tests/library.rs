@@ -203,6 +203,24 @@ fn cycle_depth_and_ambiguous_failed_entries_do_not_hide_independent_scores() {
     assert!(book.resolve(&"a".parse().unwrap()).is_ok());
     assert_eq!(book.diagnostics()[0].code, "depth");
     assert_eq!(book.entries()[2].state(), State::Rejected);
+
+    let reversed = Library::new(
+        vec![
+            alias("/b.toml", "b", "a.toml"),
+            alias("/a.toml", "a", "tuning.toml"),
+            alias("/other.toml", "other", "tuning.toml"),
+            entry("/tuning.toml", TUNING),
+        ],
+        2,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(reversed.entries()[0].state(), State::Rejected);
+    assert!(
+        reversed.entries()[1..]
+            .iter()
+            .all(|e| e.state() == State::Ready)
+    );
 }
 
 #[test]

@@ -29,7 +29,9 @@ an explicitly requested missing or malformed configuration raises an error.
 Reading never creates files. A leading `~/` expands to the home directory.
 Creation serializes concurrent writers with a sibling `.lock` file and atomically
 replaces the configuration, so interrupted writes leave the previous version
-readable. The lock file remains beside the configuration.
+readable. The lock file remains beside the configuration. By default creation
+waits for the writer. Pass `timeout=0` to fail immediately or a positive
+number of seconds to bound the wait. Contention raises `ResourceClaimConflict`.
 
 Files are visited in configuration order, then sorted relative address order.
 Only regular files ending in `.toml` or `.py` are score candidates. The reader
@@ -187,7 +189,11 @@ use distinct temporary module names so their executions cannot collide.
 directory entries per library. `max_files`, `max_file_bytes`, and
 `max_total_bytes` can lower or raise the first three limits. Exceeded score
 limits produce `limit` diagnostics and a partial index; an oversized
-configuration raises `ValueError`. File contents are read with a byte cap.
+configuration raises `ValueError`. Rejected files and their one-byte size
+probes count towards the total. The final probe can read one byte beyond
+the total. If directory enumeration exceeds its limit, the reader keeps
+earlier complete directories and discards the incomplete directory. Do not
+rely on a partial index to establish that a name is unique.
 Executing trusted Python scores has no in-process time limit. A host requiring
 one must run the read in an isolated process with its own deadline and resource
 limits.
@@ -211,7 +217,13 @@ Diagnostics include the referring field and the full cycle. An explicit reread
 rebuilds the index after edits; there is no watcher or automatic retry.
 Dependency chains are limited to 128 scores by default. A deeper chain receives
 a `depth` diagnostic and its dependents are blocked. Pass `max_depth` to
-`read_library` or `Library` to set a limit from 1 through 160.
+`read_library` or `Library` to set a limit from 1 through 160. The limit applies to each score's own dependency
+chain, regardless of which score was visited first.
+
+Composition counts the root and every instance, including repeated uses of
+the same definition. The default is 10,000 records. Pass `max_records` to
+`Composition` or `library.composition` to set the budget for that call.
+Arrangements and animations can nest up to 64 levels.
 
 An entry's `score` is its authored declaration. `resolved` is the native score
 prepared for composition. `library.records` supplies the existing `Composition`

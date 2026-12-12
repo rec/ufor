@@ -5,6 +5,24 @@ from ufor.arpeggiator import Arpeggiator, ScaleMapping, ScaleTransform
 from ufor.scale import Scale
 
 
+@pytest.mark.parametrize('scale', [Scale(intervals=[0]), Scale(notes='C###')])
+def test_empty_scale_lookup_reports_no_playable_positions(scale: Scale) -> None:
+    with pytest.raises(ValueError, match='no playable'):
+        scale.to_name(0)
+    with pytest.raises(ValueError, match='no playable'):
+        scale.tuning_number(0)
+    with pytest.raises(ValueError, match='no playable'):
+        scale.to_number('C0')
+
+
+def test_scale_bounds_are_checked_after_interval_edits() -> None:
+    scale = Scale(begin='C', end='C', intervals=[10000], accidentals='none')
+    assert scale.note_count == 10000
+    scale.intervals[0] += 1
+    with pytest.raises(ValueError, match='positions'):
+        scale.to_name(0)
+
+
 def test_scale_transform_reuses_generalized_scale() -> None:
     transform = ScaleTransform(definition=Scale(notes='CDEFGAB'))
     assert transform.definition.note_numbers == (0, 2, 4, 5, 7, 9, 11)

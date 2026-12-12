@@ -46,7 +46,9 @@ pub fn read(
     }
     let config = absolute(&expand_home(config)?)?;
     let cap = files.max_file_bytes.min(files.max_total_bytes);
-    let bytes = read_bounded(&config, cap).map_err(|error| io_error(&config, error))?;
+    let mut total_bytes = 0;
+    let bytes = read_bounded(File::open(&config), cap, &mut total_bytes)
+        .map_err(|error| io_error(&config, error))?;
     if bytes.len() as u64 > cap {
         return Err(Error::Limit("library configuration bytes"));
     }
@@ -66,7 +68,7 @@ pub fn read(
     let mut loader = Loader {
         files,
         limits,
-        total_bytes: bytes.len() as u64,
+        total_bytes,
         diagnostics: Vec::new(),
         entries: Vec::new(),
         found: 0,
@@ -157,7 +159,7 @@ impl Loader {
             };
             let remaining = self.files.max_total_bytes - self.total_bytes;
             let cap = self.files.max_file_bytes.min(remaining);
-            let bytes = match read_bounded(&file, cap) {
+            let bytes = match read_bounded(open_score(&file), cap, &mut self.total_bytes) {
                 Ok(bytes) => bytes,
                 Err(error) => {
                     self.reject(entry, "io", io_error(&file, error).to_string());
@@ -172,7 +174,6 @@ impl Loader {
                 self.reject(entry, "limit", "score file exceeds max_file_bytes");
                 continue;
             }
-            self.total_bytes += bytes.len() as u64;
             let digest = format!("{:x}", Sha256::digest(&bytes));
             entry.sha256 = Some(digest.clone());
             if address.ends_with(".py") {
@@ -258,7 +259,11 @@ impl Loader {
                     ),
                 }
             }
-            children.sort_unstable();
+            children.sort_unstable_by(|a, b| {
+                a.file_name()
+                    .and_then(|s| s.to_str())
+                    .cmp(&b.file_name().and_then(|s| s.to_str()))
+            });
             let mut subdirectories = Vec::new();
             for child in children {
                 let Some(address) = address(root, &child) else {
@@ -318,11 +323,31 @@ impl Loader {
     }
 }
 
-fn read_bounded(file: &Path, limit: u64) -> io::Result<Vec<u8>> {
+fn open_score(path: &Path) -> io::Result<File> {
+    let before = fs::symlink_metadata(path)?;
+    if is_link(&before) || !before.is_file() {
+        return Err(io::Error::other("score is no longer a regular file"));
+    }
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    let file = options.open(path)?;
+    let opened = file.metadata()?;
+    if is_link(&opened) || !opened.is_file() {
+        return Err(io::Error::other("score changed during open"));
+    }
+    Ok(file)
+}
+
+fn read_bounded(file: io::Result<File>, limit: u64, total: &mut u64) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    File::open(file)?
-        .take(limit.saturating_add(1))
-        .read_to_end(&mut bytes)?;
+    let result = file?.take(limit.saturating_add(1)).read_to_end(&mut bytes);
+    *total = total.saturating_add(bytes.len() as u64);
+    result?;
     Ok(bytes)
 }
 

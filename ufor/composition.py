@@ -13,6 +13,7 @@ from .automation import ArrangementGainTarget, AutomationScore
 from .automation import evaluate as evaluate_automation
 from .base import Model, UnitScalar
 from .control import Scope
+from .envelfo_contract import record_limit
 from .events import ControlChange, KeyPressure, Release, StoredEvent, Trigger
 from .interface import (
     ControlBinding,
@@ -85,13 +86,16 @@ class Composition:
         root: str,
         scores: dict[str, ScoreRecord],
         parameters: Mapping[str, float | str] | None = None,
+        *,
+        max_records: int = 10000,
     ) -> None:
+        maximum = record_limit(max_records)
         self.scores = {
             k: ScoreRecord.model_validate(v.model_dump()) for k, v in scores.items()
         }
         self.parts: dict[str, PreparedPart] = {}
         self.root = root
-        self._check_definitions(root, [], {})
+        self._check_definitions(root, [], {}, {}, maximum)
         self._instantiate(root, 'root', parameters or {})
         self._validate_instances()
 
@@ -500,17 +504,32 @@ class Composition:
                 result.append(EventDelivery(part=target, input=name, event=event))
 
     def _check_definitions(
-        self, identity: str, stack: list[str], pins: dict[str, str]
-    ) -> None:
+        self,
+        identity: str,
+        stack: list[str],
+        pins: dict[str, str],
+        sizes: dict[str, tuple[int, int]],
+        maximum: int,
+    ) -> tuple[int, int]:
+        """Count instances and nesting before allocating any instance graph."""
         if identity in stack:
             raise ValueError(f'ScoreReference cycle: {stack + [identity]}')
+        if identity in sizes:
+            return sizes[identity]
         if identity not in self.scores:
             raise ValueError(f'Missing score: {identity}')
         record = self.scores[identity]
         score = record.score
-        if not isinstance(score, (ArrangementScore, AnimationScore)):
-            return
-        for child_part in score.body.parts:
+        count, height = 1, 0
+        parts = []
+        if isinstance(score, (ArrangementScore, AnimationScore)):
+            if len(stack) >= 64:
+                raise ValueError('composition nesting depth exceeds 64')
+            parts = score.body.parts
+            height = 1
+        if 1 + len(parts) > maximum:
+            raise ValueError(f'composition exceeds {maximum} records')
+        for child_part in parts:
             child = self._child(identity, child_part)
             reference = child_part.score
             if isinstance(reference, ScoreReference) and reference.sha256 is not None:
@@ -519,7 +538,17 @@ class Composition:
                 pins[child] = reference.sha256
                 if self.scores[child].sha256 != reference.sha256:
                     raise ValueError(f'ScoreReference digest mismatch: {child}')
-            self._check_definitions(child, stack + [identity], pins)
+            size, depth = self._check_definitions(
+                child, stack + [identity], pins, sizes, maximum
+            )
+            count += size
+            height = max(height, depth + 1)
+            if height > 64:
+                raise ValueError('composition nesting depth exceeds 64')
+            if count > maximum:
+                raise ValueError(f'composition exceeds {maximum} records')
+        sizes[identity] = count, height
+        return count, height
 
     def _instantiate(
         self, identity: str, path: str, values: Mapping[str, float | str]

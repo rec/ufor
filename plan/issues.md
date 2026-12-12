@@ -20,7 +20,7 @@ Limit this variation field to the nonnegative signed 64-bit range used by
 direct calls. Test the maximum, maximum plus one and the impossible bound by
 testing rejection before entering the loop. Preserve existing seeded results.
 
-### 2. A deep dependency can disable an unrelated, valid preset
+### [x] 2. A deep dependency can disable an unrelated, valid preset
 
 `Library._visit` in `ufor/library.py` and `Library::visit` in
 `crates/ufor/src/library.rs` mark the current dependency rejected when the
@@ -36,7 +36,7 @@ Test all input orders, a second preset sharing C, and a cycle. Compare the
 state of every entry. The existing depth test in `test/test_library.py` checks
 the far end of a long chain but misses the valid suffix.
 
-### 3. Small composition graphs can exhaust memory
+### [x] 3. Small composition graphs can exhaust memory
 
 `Composition._check_definitions` and `_instantiate` in `ufor/composition.py`
 both traverse every occurrence. Two differently named parts referencing the
@@ -50,7 +50,7 @@ and part accounting in Rust's `arrangement/resolved.rs::children`. Test with
 a small budget, including a diamond whose two child instances must keep
 independent parameters. Reject before allocating the expanded graph.
 
-### 4. Python scale lookup can allocate far beyond the document size
+### [x] 4. Python scale lookup can allocate far beyond the document size
 
 `ufor/scale.py` expands each interval into positions with progressively longer
 accidentals. One large integer can require quadratic spelling storage.
@@ -62,7 +62,7 @@ before expansion. Compute spellings and selected membership once per operation,
 preserving visibility of edits. Test position and character limits separately,
 with and without a note filter. Avoid constructing huge tables in tests.
 
-### 5. One malformed scale can interrupt library loading
+### [x] 5. One malformed scale can interrupt library loading
 
 In `ufor/scale.py`, the before-validator iterates its input before checking
 the container. A TOML scale with `intervals = 12` raises `TypeError`, outside
@@ -71,7 +71,7 @@ a mapping such as `{"2": false}` supplies its keys as intervals and silently
 ignores the values. Reject invalid containers in the validator. Test that
 the bad entry gets a diagnostic and an adjacent valid score still loads.
 
-### 6. Portable library loading differs from direct score loading
+### [x] 6. Portable library loading differs from direct score loading
 
 Python `read_library` in `ufor/library_files.py` parses TOML, then calls
 `TypeAdapter(ScoreValue).validate_python(data)` without portable context.
@@ -138,7 +138,7 @@ Define which metadata is representable and reject lossy exports. Test line
 breaks, leading whitespace before `!`, blank descriptions and a normal Unicode
 description. Retain the existing empty-description default.
 
-### 11. Scale lookup has inconsistent failure modes
+### [x] 11. Scale lookup has inconsistent failure modes
 
 `conformance/scale.json` deliberately admits `intervals = [0]`. Python
 `Scale.to_name` and `tuning_number` divide by zero for that scale. Rust
@@ -187,7 +187,7 @@ without adding allocation to the callback.
 
 ## File handling and liveness
 
-### 15. Oversized files do not consume the total read allowance
+### [x] 15. Oversized files do not consume the total read allowance
 
 Python `read_library` and Rust `Loader::read_root` charge bytes only after
 the per-file size check succeeds. Each oversized file can cost 16 MiB plus
@@ -198,7 +198,7 @@ Account for bytes consumed by rejected files and define how the extra probe
 byte counts. Use tiny limits and several oversized files followed by a valid
 score in a second root. Check diagnostics and which files were actually read.
 
-### 16. Discovery can stall and can select different partial indexes
+### [x] 16. Discovery can stall and can select different partial indexes
 
 `ufor/library_files.py::score_files` uses `Path.walk`, then copies the two
 lists and repeatedly searches `names` for each entry. A wide directory incurs
@@ -228,7 +228,7 @@ reccy's existing timeout support. Keep the existing atomic configuration write.
 
 ## Cost, duplication and naming
 
-### 18. Library preparation repeatedly copies unrelated scores
+### [x] 18. Library preparation repeatedly copies unrelated scores
 
 `Library._visit` builds a new registry containing all previously ready records
 for each interface score. `Composition.__init__` dumps and revalidates every

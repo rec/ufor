@@ -1,21 +1,23 @@
 """Explicit filesystem and local Python loading for user score libraries."""
 
+import os
+import stat
 import sys
 from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 from os.path import abspath
 from pathlib import Path
+from typing import BinaryIO
 from uuid import uuid4
 
 import tomlkit
-from pydantic import TypeAdapter
 from reccy.runtime.claims import ResourceClaim
 from reccy.runtime.files import atomic_output
 
 from .codec import parse_toml_document
 from .library import Diagnostic, Entry, Library, State
 from .score import Score
-from .score_types import ScoreValue
+from .score_types import SCORE_ADAPTER
 from .selector import LibraryConfig, LibraryRegistration, address
 
 MAX_LIBRARY_FILES = 10000
@@ -40,7 +42,7 @@ def read_library(
     if config_path is None and not path.exists():
         return Library([], max_depth=max_depth)
     with path.open('rb') as stream:
-        config_bytes = stream.read(max_file_bytes + 1)
+        config_bytes = stream.read(min(max_file_bytes, max_total_bytes) + 1)
     if len(config_bytes) > max_file_bytes:
         raise ValueError('library configuration exceeds max_file_bytes')
     if len(config_bytes) > max_total_bytes:
@@ -99,8 +101,14 @@ def read_library(
                 entry = Entry(library=registration.name, address=location)
                 remaining = max_total_bytes - total_bytes
                 limit = min(max_file_bytes, remaining)
-                with file.open('rb') as stream:
-                    contents = stream.read(limit + 1)
+                with _open_score(file) as stream:
+                    try:
+                        contents = stream.read(limit + 1)
+                    except OSError:
+                        # A failed read does not report partial progress.
+                        total_bytes += min(remaining, limit + 1)
+                        raise
+                total_bytes += len(contents)
                 if len(contents) > limit:
                     budget = (
                         'max_file_bytes'
@@ -119,7 +127,6 @@ def read_library(
                     if budget == 'max_total_bytes':
                         return Library(entries, diagnostics, max_depth=max_depth)
                     continue
-                total_bytes += len(contents)
                 entry = entry.model_copy(
                     update={'sha256': sha256(contents).hexdigest()}
                 )
@@ -153,7 +160,9 @@ def read_library(
                     entries.append(entry.model_copy(update={'state': State.rejected}))
                 continue
             try:
-                score = TypeAdapter(ScoreValue).validate_python(data)
+                score = SCORE_ADAPTER.validate_python(
+                    data, context={'portable': True} if file.suffix == '.toml' else None
+                )
             except ValueError as error:
                 # Keep valid metadata in the index even when the body is invalid.
                 # Otherwise an ambiguous selector could silently fall back.
@@ -173,12 +182,16 @@ def read_library(
 
 
 def create_library(
-    name: str, root: Path | None = None, config_path: Path | None = None
+    name: str,
+    root: Path | None = None,
+    config_path: Path | None = None,
+    *,
+    timeout: float | None = None,
 ) -> LibraryConfig:
     path = configuration_path(config_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_name(f'{path.name}.lock')
-    with ResourceClaim(lock_path, timeout=None):
+    with ResourceClaim(lock_path, timeout=timeout):
         document = (
             tomlkit.parse(path.read_text(encoding='utf-8'))
             if path.exists()
@@ -221,69 +234,93 @@ def score_files(
             Diagnostic(library=library, address='/', code='io', message=str(error))
         )
 
-    for directory, folders, names in root.walk(
-        on_error=walk_error, follow_symlinks=False
-    ):
-        folders.sort()
-        names.sort()
-        for name in [*folders, *names]:
-            visited += 1
-            if visited > MAX_DISCOVERY_ENTRIES:
-                diagnostics.append(
-                    Diagnostic(
-                        library=library,
-                        address='/',
-                        code='limit',
-                        message='library discovery exceeds 100000 entries',
-                    )
-                )
-                return sorted(files, key=lambda p: p.relative_to(root).as_posix())
-            file = directory / name
+    pending = [root]
+    while pending:
+        directory = pending.pop()
+        children: list[Path] = []
+        try:
+            with os.scandir(directory) as entries:
+                for item in entries:
+                    visited += 1
+                    if visited > MAX_DISCOVERY_ENTRIES:
+                        diagnostics.append(
+                            Diagnostic(
+                                library=library,
+                                address='/',
+                                code='limit',
+                                message=(
+                                    'library discovery exceeds '
+                                    f'{MAX_DISCOVERY_ENTRIES} entries'
+                                ),
+                            )
+                        )
+                        return sorted(
+                            files, key=lambda p: p.relative_to(root).as_posix()
+                        )
+                    children.append(directory / item.name)
+        except OSError as error:
+            walk_error(error)
+            continue
+        folders = []
+        for file in sorted(children, key=lambda p: p.name):
+            location = '/' + file.relative_to(root).as_posix()
             try:
-                symlink = file.is_symlink() or file.is_junction()
-                score_file = (
-                    not symlink
-                    and name in names
-                    and file.suffix in ('.toml', '.py')
-                    and file.absolute() != config
-                    and file.is_file(follow_symlinks=False)
-                )
-            except OSError as error:
-                if name in folders:
-                    folders.remove(name)
-                diagnostics.append(
-                    Diagnostic(
-                        library=library,
-                        address='/' + file.relative_to(root).as_posix(),
-                        code='io',
-                        message=str(error),
-                    )
-                )
-                continue
-            if symlink:
-                if name in folders:
-                    folders.remove(name)
-                diagnostics.append(
-                    Diagnostic(
-                        library=library,
-                        address='/' + file.relative_to(root).as_posix(),
-                        code='symlink',
-                        message='symlink or junction skipped',
-                    )
-                )
-            elif score_file:
-                if len(files) >= max_files:
+                if file.is_symlink() or file.is_junction():
                     diagnostics.append(
                         Diagnostic(
                             library=library,
-                            address='/',
-                            code='limit',
-                            message='library exceeds max_files',
+                            address=location,
+                            code='symlink',
+                            message='symlink or junction skipped',
                         )
                     )
-                    return sorted(files, key=lambda p: p.relative_to(root).as_posix())
-                files.append(file)
+                elif stat.S_ISDIR(file.stat(follow_symlinks=False).st_mode):
+                    folders.append(file)
+                elif (
+                    file.suffix in ('.toml', '.py')
+                    and file != config
+                    and file.is_file(follow_symlinks=False)
+                ):
+                    if len(files) >= max_files:
+                        diagnostics.append(
+                            Diagnostic(
+                                library=library,
+                                address='/',
+                                code='limit',
+                                message='library exceeds max_files',
+                            )
+                        )
+                        return sorted(
+                            files, key=lambda p: p.relative_to(root).as_posix()
+                        )
+                    files.append(file)
+            except OSError as error:
+                diagnostics.append(
+                    Diagnostic(
+                        library=library, address=location, code='io', message=str(error)
+                    )
+                )
+        pending.extend(reversed(folders))
     return sorted(files, key=lambda p: p.relative_to(root).as_posix())
+
+
+def _open_score(file: Path) -> BinaryIO:
+    flags = os.O_RDONLY
+    if sys.platform == 'win32':
+        flags |= os.O_BINARY
+    else:
+        flags |= os.O_NOFOLLOW | os.O_NONBLOCK
+    before = file.stat(follow_symlinks=False)
+    if not stat.S_ISREG(before.st_mode):
+        raise OSError('score is no longer a regular file')
+    descriptor = os.open(file, flags)
+    try:
+        if not os.path.samestat(before, os.fstat(descriptor)):
+            raise OSError('score changed during open')
+        return os.fdopen(descriptor, 'rb', buffering=0)
+    except OSError:
+        os.close(descriptor)
+        raise
 
 
 def python_score(

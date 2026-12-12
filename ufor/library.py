@@ -4,7 +4,7 @@ from collections.abc import Iterator, Mapping
 from enum import StrEnum, auto
 from pathlib import PurePosixPath
 
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, Field
 
 from .base import Model
 from .composition import Composition, ScoreRecord
@@ -13,7 +13,7 @@ from .interface import InterfaceScore, ScoreReference
 from .modulation import unit_number
 from .preset import PresetScore
 from .score import Score
-from .score_types import ScoreValue
+from .score_types import SCORE_ADAPTER, ScoreValue
 from .selector import (
     Address,
     LibraryName,
@@ -82,7 +82,7 @@ class Library:
         self._depths: dict[str, int] = {}
         self._bind()
         for key in self.entries:
-            self._visit(key, [])
+            self._visit(key)
 
     def find(self, selector: str | ScoreSelector = '') -> list[Entry]:
         query = parse_selector(selector) if isinstance(selector, str) else selector
@@ -103,15 +103,33 @@ class Library:
         self,
         selector: str | ScoreSelector,
         parameters: Mapping[str, float | str] | None = None,
+        *,
+        max_records: int = 10000,
     ) -> Composition:
-        return Composition(self.resolve(selector).key, self.records, parameters)
+        key = self.resolve(selector).key
+        return Composition(
+            key,
+            self._reachable(key, self.records[key]),
+            parameters,
+            max_records=max_records,
+        )
+
+    def _reachable(self, key: str, record: ScoreRecord) -> dict[str, ScoreRecord]:
+        result = {key: record}
+        pending = list(record.paths.values())
+        while pending:
+            child = pending.pop()
+            if child not in result:
+                result[child] = self.records[child]
+                pending.extend(result[child].paths.values())
+        return result
 
     def materialize(self, selector: str | ScoreSelector) -> ScoreValue:
         """Resolve a library score's Envelfo uses before consumer preparation."""
         record = self.records[self.resolve(selector).key]
         value = self._materialize_envelfos(record.score, record.paths)
         assert isinstance(value, BaseModel)
-        return TypeAdapter(ScoreValue).validate_python(value.model_dump())
+        return SCORE_ADAPTER.validate_python(value.model_dump())
 
     def _materialize_envelfos(self, value: object, paths: dict[str, str]) -> object:
         if isinstance(value, EnveLFOReference):
@@ -195,32 +213,40 @@ class Library:
                     update={'dependencies': dependencies}
                 )
 
-    def _visit(self, key: str, stack: list[str]) -> None:
-        entry = self.entries[key]
-        if entry.state != State.pending:
-            return
-        active = [*stack, key]
-        if len(active) > self.max_depth:
-            self._fail(
-                key,
-                'depth',
-                f'score dependency depth exceeds {self.max_depth}',
-            )
-            return
-        assert entry.score is not None
+    def _visit(self, root: str) -> None:
+        # Keep traversal on the heap. Only a score's own dependency height
+        # decides whether it fits, regardless of which caller discovered it.
+        stack = [root]
+        active: dict[str, Iterator[tuple[str, ScoreReference]]] = {}
+        while stack:
+            key = stack[-1]
+            entry = self.entries[key]
+            if entry.state != State.pending:
+                stack.pop()
+                active.pop(key, None)
+                continue
+            if key not in active:
+                active[key] = references(entry.score)
+            for field, reference in active[key]:
+                target = entry.dependencies[reference.key]
+                if target in active:
+                    self._fail(
+                        key,
+                        'cycle',
+                        f'circular reference through {reference.key}',
+                        field=field,
+                        cycle=[*stack[stack.index(target) :], target],
+                    )
+                    break
+                if self.entries[target].state == State.pending:
+                    stack.append(target)
+                    break
+            else:
+                self._prepare(key, entry)
+
+    def _prepare(self, key: str, entry: Entry) -> None:
         for field, reference in references(entry.score):
             target = entry.dependencies[reference.key]
-            if target in active:
-                cycle = [*active[active.index(target) :], target]
-                self._fail(
-                    key,
-                    'cycle',
-                    f'circular reference through {reference.key}',
-                    field=field,
-                    cycle=cycle,
-                )
-                return
-            self._visit(target, active)
             if self.entries[target].state != State.ready:
                 self._fail(
                     key,
@@ -244,7 +270,7 @@ class Library:
         try:
             record, origin = self._normalize(entry)
             if isinstance(record.score, InterfaceScore):
-                Composition(key, self.records | {key: record})
+                Composition(key, self._reachable(key, record))
         except ValueError as error:
             self._fail(key, 'invalid', str(error))
             return
@@ -286,7 +312,9 @@ class Library:
                         for name, contract in record.score.parameters.items()
                     }
                 elif isinstance(record.score, InterfaceScore):
-                    composition = Composition(target.key, self.records)
+                    composition = Composition(
+                        target.key, self._reachable(target.key, record)
+                    )
                     for name, value in entry.score.parameters.items():
                         contract = composition.parameter_contract(target.key, name)
                         value = parameters[name] = unit_number(value, contract.unit)
@@ -306,7 +334,7 @@ class Library:
                 else:
                     raise ValueError('selected score has no public parameters')
             data.update(name=entry.name, title=entry.score.title, tags=entry.tags)
-            resolved = TypeAdapter(ScoreValue).validate_python(data)
+            resolved = SCORE_ADAPTER.validate_python(data)
             assert target.content_origin is not None
             return (
                 ScoreRecord(score=resolved, paths=record.paths, sha256=entry.sha256),
@@ -316,7 +344,7 @@ class Library:
             f'dependency_{i}.toml': v for i, v in enumerate(entry.dependencies.values())
         }
         names = {k: f'dependency_{i}.toml' for i, k in enumerate(entry.dependencies)}
-        resolved = TypeAdapter(ScoreValue).validate_python(
+        resolved = SCORE_ADAPTER.validate_python(
             normalize_references(entry.score, names)
         )
         return (

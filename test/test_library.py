@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+from reccy.runtime.claims import ResourceClaim, ResourceClaimConflict
 
 from ufor import library_files
 from ufor.codec import MAX_SCORE_CHARACTERS, parse_score, score_toml
@@ -274,6 +275,26 @@ def setup_library(tmp_path: Path, name: str = 'local') -> Path:
     return config
 
 
+def test_invalid_toml_bodies_do_not_interrupt_or_disambiguate_library(
+    tmp_path: Path,
+) -> None:
+    config = setup_library(tmp_path)
+    root = tmp_path / 'scores'
+    save(root / 'valid.toml', oscillator('shared'))
+    for kind, body in [
+        ('scale', 'intervals = 12'),
+        ('tuning', 'source.notes_per_octave = "12"'),
+    ]:
+        (root / f'{kind}.toml').write_text(
+            f'kind = "{kind}"\nname = "shared"\ntitle = "title"\n[body]\n{body}\n'
+        )
+    library = library_files.read_library(config)
+    assert [e.address for e in library.find()] == ['/valid.toml']
+    assert [d.code for d in library.diagnostics] == ['invalid', 'invalid']
+    with pytest.raises(ValueError, match='ambiguous'):
+        library.resolve('shared')
+
+
 def test_dependency_depth_is_diagnosed_and_configurable() -> None:
     entries = [
         Entry(
@@ -303,7 +324,11 @@ def test_dependency_depth_is_diagnosed_and_configurable() -> None:
     entries.reverse()
     limited = Library(entries, max_depth=8)
     assert any(d.code == 'depth' for d in limited.diagnostics)
-    assert limited.entries['local:/preset_129.toml'].state == State.blocked
+    assert {k: v.state for k, v in limited.entries.items()} == {
+        k: v.state for k, v in ordered.entries.items()
+    }
+    assert limited.entries['local:/preset_6.toml'].state == State.ready
+    assert limited.entries['local:/preset_7.toml'].state == State.rejected
     assert any(d.code == 'depth' for d in Library(entries).diagnostics)
     extended = Library(entries, max_depth=160)
     assert extended.entries['local:/preset_129.toml'].state == State.ready, (
@@ -344,6 +369,43 @@ def test_create_and_read_preserve_configuration_and_use_relative_roots(
         library_files.create_library('local', Path('unused'), config)
     assert config.read_bytes() == before
     assert not (config.parent / 'unused').exists()
+
+
+def test_rejected_files_and_probes_count_towards_total_bytes(tmp_path: Path) -> None:
+    config = setup_library(tmp_path)
+    library_files.create_library('second', Path('other'), config)
+    for name in ('a', 'b'):
+        (tmp_path / 'scores' / f'{name}.toml').write_bytes(b'x' * 257)
+    save(tmp_path / 'other/good.toml', oscillator())
+    library = library_files.read_library(
+        config, max_file_bytes=256, max_total_bytes=config.stat().st_size + 513
+    )
+    assert list(library.entries) == ['local:/a.toml', 'local:/b.toml']
+    assert 'max_file_bytes' in library.diagnostics[0].message
+    assert 'max_total_bytes' in library.diagnostics[1].message
+
+
+def test_partial_directory_is_discarded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = setup_library(tmp_path)
+    root = tmp_path / 'scores'
+    save(root / 'good.toml', oscillator())
+    (root / 'nested').mkdir()
+    for name in ('a', 'b'):
+        save(root / 'nested' / f'{name}.toml', oscillator())
+    monkeypatch.setattr(library_files, 'MAX_DISCOVERY_ENTRIES', 3)
+    library = library_files.read_library(config)
+    assert list(library.entries) == ['local:/good.toml']
+    assert library.diagnostics[0].code == 'limit'
+
+
+def test_library_writer_can_decline_to_wait(tmp_path: Path) -> None:
+    config = setup_library(tmp_path)
+    with ResourceClaim(config.with_name('library.toml.lock')):
+        with pytest.raises(ResourceClaimConflict):
+            library_files.create_library('other', Path('other'), config, timeout=0)
+    assert not (tmp_path / 'other').exists()
 
 
 def test_library_reader_enforces_file_and_byte_budgets(tmp_path: Path) -> None:

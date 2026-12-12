@@ -163,15 +163,74 @@ impl Library {
             .map(|index| library.bind(index))
             .collect::<Vec<_>>();
         let mut depths = vec![0; library.entries.len()];
-        for index in 0..library.entries.len() {
-            library.visit(
-                index,
-                &dependencies,
-                &mut depths,
-                &mut Vec::new(),
-                max_depth,
-                limits,
-            );
+        let mut active = vec![None; library.entries.len()];
+        for root in 0..library.entries.len() {
+            if library.entries[root].state != State::Pending {
+                continue;
+            }
+            // Traverse on the heap. Dependency height is computed bottom-up
+            // and cannot depend on which parent happened to be visited first.
+            let mut stack = vec![(root, 0)];
+            active[root] = Some(0);
+            while let Some(&(index, next)) = stack.last() {
+                if let Some(dependency) = dependencies[index].get(next) {
+                    let target = dependency.target;
+                    if let Some(position) = active[target] {
+                        let cycle = stack[position..]
+                            .iter()
+                            .map(|&(i, _)| library.entries[i].key.clone())
+                            .chain([library.entries[target].key.clone()])
+                            .collect();
+                        library.fail(
+                            index,
+                            "cycle",
+                            "circular score reference",
+                            Some(dependency.field.clone()),
+                            cycle,
+                        );
+                    } else if library.entries[target].state == State::Pending {
+                        active[target] = Some(stack.len());
+                        stack.push((target, 0));
+                        continue;
+                    } else if library.entries[target].state == State::Ready {
+                        stack.last_mut().expect("active entry").1 += 1;
+                        continue;
+                    } else {
+                        library.fail(
+                            index,
+                            "dependency",
+                            format!(
+                                "required score is unavailable: {}",
+                                library.entries[target].key
+                            ),
+                            Some(dependency.field.clone()),
+                            Vec::new(),
+                        );
+                    }
+                } else {
+                    let depth = 1 + dependencies[index]
+                        .iter()
+                        .map(|d| depths[d.target])
+                        .max()
+                        .unwrap_or(0);
+                    if depth > max_depth {
+                        library.fail(
+                            index,
+                            "depth",
+                            format!("score dependency depth exceeds {max_depth}"),
+                            None,
+                            Vec::new(),
+                        );
+                    } else if let Err(error) = library.prepare(index, &dependencies[index], limits)
+                    {
+                        library.fail(index, "invalid", error.to_string(), None, Vec::new());
+                    } else {
+                        depths[index] = depth;
+                    }
+                }
+                stack.pop();
+                active[index] = None;
+            }
         }
         Ok(library)
     }
@@ -335,97 +394,19 @@ impl Library {
         dependencies
     }
 
-    fn visit(
-        &mut self,
-        index: usize,
-        dependencies: &[Vec<Dependency>],
-        depths: &mut [usize],
-        stack: &mut Vec<usize>,
-        max_depth: usize,
-        limits: PreparationLimits,
-    ) {
-        if self.entries[index].state != State::Pending {
-            return;
-        }
-        if stack.len() >= max_depth {
-            self.fail(
-                index,
-                "depth",
-                format!("score dependency depth exceeds {max_depth}"),
-                None,
-                Vec::new(),
-            );
-            return;
-        }
-        stack.push(index);
-        let result = self.prepare(index, dependencies, depths, stack, max_depth, limits);
-        stack.pop();
-        if let Err(error) = result {
-            self.fail(index, "invalid", error.to_string(), None, Vec::new());
-        }
-    }
-
     fn prepare(
         &mut self,
         index: usize,
-        dependencies: &[Vec<Dependency>],
-        depths: &mut [usize],
-        stack: &mut Vec<usize>,
-        max_depth: usize,
+        dependencies: &[Dependency],
         limits: PreparationLimits,
     ) -> Result<(), Error> {
-        let mut depth = 1;
-        for dependency in &dependencies[index] {
-            let target = dependency.target;
-            if let Some(position) = stack.iter().position(|&entry| entry == target) {
-                let cycle = stack[position..]
-                    .iter()
-                    .copied()
-                    .chain([target])
-                    .map(|entry| self.entries[entry].key.clone())
-                    .collect();
-                self.fail(
-                    index,
-                    "cycle",
-                    "circular score reference",
-                    Some(dependency.field.clone()),
-                    cycle,
-                );
-                return Ok(());
-            }
-            self.visit(target, dependencies, depths, stack, max_depth, limits);
-            if self.entries[target].state != State::Ready {
-                self.fail(
-                    index,
-                    "dependency",
-                    format!(
-                        "required score is unavailable: {}",
-                        self.entries[target].key
-                    ),
-                    Some(dependency.field.clone()),
-                    Vec::new(),
-                );
-                return Ok(());
-            }
-            depth = depth.max(1 + depths[target]);
-        }
-        if depth > max_depth {
-            self.fail(
-                index,
-                "depth",
-                format!("score dependency depth exceeds {max_depth}"),
-                None,
-                Vec::new(),
-            );
-            return Ok(());
-        }
         let entry = &self.entries[index];
         let resolve = |containing: &str, reference: &ScoreReference| {
             self.resolve_reference(containing, reference)
         };
         let authored = entry.authored().expect("bound entry has authored score");
         let (applied, origin) = if let Score::Preset(preset) = authored {
-            let target = &self.entries[dependencies[index][0].target];
+            let target = &self.entries[dependencies[0].target];
             let resolved = target.resolved().expect("dependency is ready");
             let origin = target.content_origin().expect("ready entry has origin");
             (
@@ -455,7 +436,6 @@ impl Library {
         entry.applied = applied;
         entry.content_origin = Some(origin);
         entry.state = State::Ready;
-        depths[index] = depth;
         Ok(())
     }
 

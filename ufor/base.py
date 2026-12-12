@@ -6,6 +6,8 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema
 from reccy.configuration import units
 
+MAX_SCORE_CHARACTERS = 16 * 1024 * 1024
+
 
 class Model(BaseModel, frozen=True):
     model_config = ConfigDict(
