@@ -3,7 +3,7 @@ revision = 3
 requires-python = ">=3.13"
 
 [options]
-exclude-newer = "2026-12-05T21:09:25.099311Z"
+exclude-newer = "2026-12-05T23:15:33.743679Z"
 exclude-newer-span = "P1W"
 
 [[package]]
@@ -354,12 +354,13 @@ wheels = [
 
 [[package]]
 name = "reccy"
-version = "0.2.2"
-source = { git = "https://github.com/rec/reccy.git?branch=main#4e5bf7117c5014c84d0f594bec2e97dbd3cd534d" }
+version = "0.3.0"
+source = { git = "https://github.com/rec/reccy.git?tag=v0.3.0#013495b571fb55da626583a2a0b980cac847340f" }
 dependencies = [
     { name = "pint" },
     { name = "pydantic" },
     { name = "tomlkit" },
+    { name = "typing-extensions" },
     { name = "tyro" },
 ]
 
@@ -501,7 +502,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "pydantic", specifier = ">=2.13.4" },
-    { name = "reccy", git = "https://github.com/rec/reccy.git?branch=main" },
+    { name = "reccy", git = "https://github.com/rec/reccy.git?tag=v0.3.0" },
     { name = "tomlkit", specifier = ">=0.15.1" },
 ]
 

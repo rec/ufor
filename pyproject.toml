@@ -8,7 +8,7 @@ authors = [{name = "Tom Ritchford", email = "tom@swirly.com"}]
 requires-python = ">=3.13"
 dependencies = [
     "pydantic>=2.13.4",
-    "reccy>=0.2.2",
+    "reccy>=0.3.0",
     "tomlkit>=0.15.1",
 ]
 
@@ -37,4 +37,4 @@ testpaths = ["test"]
 addopts = "-n 2 --dist=worksteal"
 
 [tool.uv.sources]
-reccy = { git = "https://github.com/rec/reccy.git", branch = "main" }
+reccy = { git = "https://github.com/rec/reccy.git",  tag = "v0.3.0"}
