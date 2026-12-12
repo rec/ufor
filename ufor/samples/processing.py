@@ -19,6 +19,7 @@ from ..base import (
     Identifier,
     Model,
     Positive,
+    PositiveSeconds,
     UnitInterval,
     unique,
 )
@@ -280,7 +281,48 @@ class BiquadCoefficients(Model):
     a2: FiniteScalar
 
 
+class ModalMode(_ProcessingDeclaration):
+    frequency_hz: Frequency
+    gain: FiniteScalar
+    decay_seconds: PositiveSeconds
+    _quantity_fields = {'frequency_hz': 'hz', 'decay_seconds': 'seconds'}
+    _numeric_fields = ('gain',)
+
+
+class ModalBankSettings(_ProcessingDeclaration):
+    modes: list[ModalMode] = Field(min_length=1, max_length=64)
+    transpose_cents: Annotated[FiniteScalar, units.unit_validator('musical_cent')] = (
+        Field(0, ge=-12700, le=12700)
+    )
+    damping: UnitInterval = 0
+    mix: UnitInterval = 1
+    tail_threshold: Positive = 1e-12
+    state_floor: Positive = 1e-30
+    _quantity_fields = {'transpose_cents': 'cents'}
+    _numeric_fields = ('damping', 'mix', 'tail_threshold', 'state_floor')
+
+    @model_validator(mode='after')
+    def bounded_state_floor(self) -> Self:
+        if self.state_floor >= self.tail_threshold:
+            raise ValueError('modal state_floor must be below tail_threshold')
+        return self
+
+    def parameter(self, field: str, *values: float) -> tuple[Unit, float]:
+        if field == 'transpose_cents':
+            unit, low, high = Unit.cents, -12700, 12700
+        elif field in ('damping', 'mix'):
+            unit, low, high = Unit.ratio, 0, 1
+        else:
+            raise ValueError(f'Unknown modal parameter {field}')
+        if any(not low <= v <= high for v in values):
+            raise ValueError(f'modal {field} outside [{low}, {high}]')
+        return unit, getattr(self, field)
+
+
 class Processing(_ProcessingDeclaration):
+    modal_bank: ModalBankSettings | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     volume_db: Annotated[FiniteScalar, units.unit_validator('decibel')] = 0.0
     invert_polarity: StrictBool = False
     tuning_cents: Annotated[FiniteScalar, units.unit_validator('musical_cent')] = 0.0
@@ -871,6 +913,15 @@ class SoundSettings(ModulationSettings):
             )
         for parameter in self.modulation.parameters:
             target = parameter.target
+            if target.name == 'modal_bank':
+                if (
+                    parameter.scope != control.Scope.voice
+                    or self.processing.modal_bank is None
+                ):
+                    raise ValueError('Modal parameters require a voice bank')
+                self.processing.modal_bank.parameter(
+                    target.parameter, parameter.minimum, parameter.maximum
+                )
             if target.name == 'oscillator-pair':
                 if parameter.scope != control.Scope.voice:
                     raise ValueError('Oscillator pair parameters require voice scope')
@@ -1001,7 +1052,8 @@ class SoundSettings(ModulationSettings):
             unit=unit,
             default_value=default,
             scope=control.Scope.voice
-            if route_depth_name(target) or target.name == 'oscillator-pair'
+            if route_depth_name(target)
+            or target.name in ('oscillator-pair', 'modal_bank')
             else None,
             minimum=TargetMinimum.unrestricted
             if self._uses_signed_multiplier(target)
@@ -1081,6 +1133,8 @@ def parameter_definition(
     settings: SoundSettings, target: modulation.Target
 ) -> tuple[modulation.Unit, float]:
     """Resolve native parameter addresses without a second route vocabulary."""
+    if target.name == 'modal_bank' and settings.processing.modal_bank is not None:
+        return settings.processing.modal_bank.parameter(target.parameter)
     if route_depth_name(target) is not None:
         for parameter in settings.modulation.parameters:
             if parameter.target == target:

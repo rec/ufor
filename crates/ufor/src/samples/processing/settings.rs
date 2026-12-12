@@ -425,6 +425,8 @@ pub fn biquad_coefficients(
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Processing {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    modal_bank: Option<crate::effects::modal::ModalBank>,
     #[serde(deserialize_with = "decibels")]
     volume_db: f64,
     invert_polarity: bool,
@@ -456,6 +458,7 @@ fn zero(value: &f64) -> bool {
 impl Default for Processing {
     fn default() -> Self {
         Self {
+            modal_bank: None,
             volume_db: 0.0,
             invert_polarity: false,
             tuning_cents: 0.0,
@@ -471,6 +474,9 @@ impl Default for Processing {
 }
 
 impl Processing {
+    pub fn modal_bank(&self) -> Option<&crate::effects::modal::ModalBank> {
+        self.modal_bank.as_ref()
+    }
     pub fn volume_db(&self) -> f64 {
         self.volume_db
     }
@@ -687,6 +693,20 @@ impl SoundSettings {
     pub fn resolve_target(&self, target: &Target) -> Result<TargetResolution, Error> {
         let name = target.name().as_str();
         let field = target.parameter().as_str();
+        if name == "modal_bank" {
+            let facts = self
+                .processing()
+                .modal_bank()
+                .and_then(|b| b.resolve_target(field))
+                .ok_or_else(|| unknown(target))?;
+            return Ok(TargetResolution::Resolved(ResolvedTarget {
+                unit: facts.unit,
+                default_value: facts.default_value,
+                duration: None,
+                scope: Some(Scope::Voice),
+                minimum: TargetMinimum::Unrestricted,
+            }));
+        }
         if self.sampler && name == "oscillator-pair" {
             let (unit, default_value) = match field {
                 "detune_cents" => (Unit::Cents, 0.0),
@@ -920,6 +940,15 @@ impl SoundSettings {
         let mut outstanding = Vec::new();
         for parameter in self.modulation().parameters() {
             let target = parameter.target();
+            if target.name().as_str() == "modal_bank" {
+                let bank = self
+                    .processing()
+                    .modal_bank()
+                    .ok_or_else(|| unknown(target))?;
+                for value in [parameter.minimum(), parameter.maximum()] {
+                    bank.check(target.parameter().as_str(), value)?;
+                }
+            }
             if target.name().as_str() == "oscillator-pair"
                 && target.parameter().as_str() == "detune_cents"
                 && (parameter.minimum() < -120000.0 || parameter.maximum() > 120000.0)

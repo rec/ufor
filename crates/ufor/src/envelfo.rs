@@ -1156,7 +1156,7 @@ pub fn preparation_records(value: &Value, limits: PreparationLimits) -> Result<u
                 "segments" | "release" | "markers" | "stages" | "transitions" | "events"
                 | "event_connections" | "bindings" | "sources" | "routes" | "points"
                 | "progress_table" | "stage_controls" | "parameters" | "equalizer" | "filters"
-                | "operators" | "edges" | "processors" | "kernels" | "connections"
+                | "modes" | "operators" | "edges" | "processors" | "kernels" | "connections"
                     if child.is_array() =>
                 {
                     count = count
@@ -1178,7 +1178,7 @@ pub fn preparation_records(value: &Value, limits: PreparationLimits) -> Result<u
                         .ok_or(Error::ArithmeticRange)?;
                 }
                 "body" | "envelfo" | "modulation" | "processing" | "envelope" | "tolerance"
-                | "callback"
+                | "modal_bank" | "bank" | "callback"
                     if child.is_object() =>
                 {
                     count = count.checked_add(1).ok_or(Error::ArithmeticRange)?;

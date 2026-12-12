@@ -1,0 +1,41 @@
+{
+  "graph": {
+    "scope":"host", "owner":"microphone", "maximum_block_frames":256,
+    "inputs":[{"name":"main","channels":["mono"],"source":{"kind":"main"}}],
+    "processors":[{"name":"body","kind":"modal_bank","bank":{
+      "modes":[
+        {"frequency_hz":"440 Hz","gain":1,"decay_seconds":"2 s"},
+        {"frequency_hz":731,"gain":-0.25,"decay_seconds":0.8}
+      ],
+      "transpose_cents":0, "damping":0, "mix":1
+    }}],
+    "connections":[{"processor":"body","port":"input","source":{"kind":"input","input":"main"}}],
+    "output":{"kind":"processor","processor":"body"}
+  },
+  "actions": [
+    {"kind":"parameter","processor":"body","parameter":"transpose_cents","tick":0,"ordinal":0,"value":"12 semitone","duration_frames":128},
+    {"kind":"parameter","processor":"body","parameter":"damping","tick":128,"ordinal":1,"value":1}
+  ],
+  "voice": {
+    "name":"plate","noise":"white",
+    "mapping":{"lowest_key":0,"highest_key":127,"pitch_tracking":false},
+    "channels":[{"input":"mono","output":"mono","gain":1}],
+    "bindings":[{"name":"note","kind":"key"},{"name":"force","kind":"control","control":"pressure"}],
+    "modulation":{
+      "parameters":[
+        {"target":{"name":"modal_bank","parameter":"transpose_cents"},"unit":"cents","scope":"voice","minimum":-6900,"maximum":5800,"default":0},
+        {"target":{"name":"modal_bank","parameter":"damping"},"unit":"ratio","scope":"voice","minimum":0,"maximum":1,"default":0}
+      ],
+      "sources":[{"name":"note","scope":"voice","minimum":0,"maximum":127},{"name":"force","scope":"trigger","minimum":0,"maximum":1}],
+      "routes":[
+        {"name":"track","source":"note","target":{"name":"modal_bank","parameter":"transpose_cents"},"operation":"add","unit":"cents","points":[{"input":0,"amount":-6900},{"input":127,"amount":5800}]},
+        {"name":"damp","source":"force","target":{"name":"modal_bank","parameter":"damping"},"operation":"add","unit":"ratio","points":[{"input":0,"amount":0},{"input":1,"amount":1}]}
+      ]
+    }
+  },
+  "invalid":[
+    {"modes":[]},{"modes":[{"frequency_hz":0,"gain":1,"decay_seconds":1}]},
+    {"modes":[{"frequency_hz":440,"gain":1,"decay_seconds":0}]},
+    {"damping":-0.001},{"mix":1.1},{"transpose_cents":12701},{"state_floor":1e-12}
+  ]
+}

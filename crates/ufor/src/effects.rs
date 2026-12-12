@@ -8,6 +8,7 @@ pub mod frequency_shifter;
 pub mod granular;
 pub mod highpass;
 pub mod mix;
+pub mod modal;
 pub mod peak;
 pub mod phaser;
 pub mod resonant_delay;
@@ -46,6 +47,13 @@ pub struct TargetFacts {
 }
 
 impl Processor {
+    pub fn modal_bank(&self) -> Option<&modal::ModalBank> {
+        match &self.0 {
+            Definition::ModalBank { bank, .. } => Some(bank),
+            _ => None,
+        }
+    }
+
     pub fn name(&self) -> &Identifier {
         match &self.0 {
             Definition::Gain { name, .. }
@@ -67,6 +75,7 @@ impl Processor {
             | Definition::TapDelay { name, .. }
             | Definition::MatrixDelay { name, .. }
             | Definition::ResonantDelay { name, .. }
+            | Definition::ModalBank { name, .. }
             | Definition::ModulatedDelay { name, .. }
             | Definition::Waveshaper { name, .. }
             | Definition::Rectifier { name, .. }
@@ -99,6 +108,7 @@ impl Processor {
 
     pub fn resolve_target(&self, field: &str) -> Option<TargetFacts> {
         let (unit, default_value, domain) = match &self.0 {
+            Definition::ModalBank { bank, .. } => return bank.resolve_target(field),
             Definition::Gain { gain_db, .. } if field == "gain_db" => {
                 (Unit::Db, *gain_db, Domain::Finite)
             }
@@ -828,6 +838,12 @@ enum Definition {
         state_floor: f64,
         feedback_matrix: Vec<Vec<f64>>,
     },
+    ModalBank {
+        name: Identifier,
+        bank: modal::ModalBank,
+        #[serde(default = "fade", deserialize_with = "deserialize_frame")]
+        bypass_fade_frames: i64,
+    },
     ResonantDelay {
         name: Identifier,
         #[serde(deserialize_with = "hertz")]
@@ -1269,6 +1285,11 @@ impl CompressorBand {
 impl Definition {
     fn bypass(&self) -> Option<(f64, i64)> {
         match self {
+            Definition::ModalBank {
+                bank,
+                bypass_fade_frames,
+                ..
+            } => Some((bank.mix(), *bypass_fade_frames)),
             Definition::Gain {
                 mix,
                 bypass_fade_frames,
@@ -1503,6 +1524,7 @@ impl TryFrom<Definition> for Processor {
             check_feedback_matrix(feedback_matrix)?;
         }
         let fields: &[&str] = match &value {
+            Definition::ModalBank { .. } => &[],
             Definition::Gain { .. } => &["gain_db"],
             Definition::FrequencyShifter { .. } => &["shift_hz"],
             Definition::Filter {

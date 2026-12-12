@@ -1,5 +1,36 @@
 # Portable live-effect graphs
 
+## Playable resonant bodies
+
+Use the [modal bank example](../conformance/modal-bank.json) to pass a live
+input, sample attack or noise burst through a bank of resonators. The graph
+processor has `kind="modal_bank"`, a name, a `bank` and an optional
+`bypass_fade_frames` (default 64). Process each channel independently
+with zero added latency. To give each note its own state, put the same bank
+object in `processing.modal_bank` on a noise voice, sampler slot or slot group.
+Apply it after amplitude and before output routing. Each new voice starts
+silent. When excitation ends, continue with zero input until the tail falls
+below `tail_threshold` (default 1e-12) or a hard stop. Flush state magnitudes
+below `state_floor` (default 1e-30, positive and below the threshold).
+
+Declare 1 to 64 modes, each with a positive `frequency_hz`, signed linear
+`gain` and positive `decay_seconds` (time to decay by 60 dB). Sum the modes
+without normalizing. Use the processor name for graph controls and
+`modal_bank` for voice targets. Changes preserve ringing state.
+
+- `transpose_cents` defaults to 0 and accepts −12,700 through 12,700 cents.
+  Multiply all frequencies by `2^(transpose_cents / 1200)`. Silence modes at
+  or above Nyquist. For key tracking, map key 69 to zero and add 100 cents
+  per key. A noise voice keeps its own pitch tracking disabled.
+- `damping` is a ratio from 0 to 1, default 0. Multiply each decay time by
+  `100^(-damping)`. Bind a trigger-scoped control to damp one note with pressure.
+- `mix` is the wet fraction from 0 to 1, default 1. Blend the dry excitation
+  and wet sum linearly.
+
+The example's `voice` contains the key and pressure routes. Assign its
+`processing.modal_bank` from the graph processor's `bank` and declare a
+unipolar `pressure` control on the instrument.
+
 ## Rectification, enhancement and octave division
 
 Waveshaper additionally accepts `half_wave` (`max(x, 0)`) and `full_wave`

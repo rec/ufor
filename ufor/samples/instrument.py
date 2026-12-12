@@ -105,6 +105,8 @@ class SampleSettings(_SamplerLayer):
 
     @model_validator(mode='after')
     def instrument_values(self) -> Self:
+        if self.processing.modal_bank is not None:
+            raise ValueError('Modal banks belong to sampler slots or groups')
         unique((s.name for s in self.selections), 'selection ID')
         if (
             self.key_pressure_control is not None

@@ -26,6 +26,9 @@ pub(super) fn decode(
 }
 
 pub(super) fn validate_common(settings: &SoundSettings) -> Result<(), Error> {
+    if settings.processing().modal_bank().is_some() {
+        return Err(invalid("modal banks belong to sampler slots or groups"));
+    }
     for parameter in settings.modulation().parameters() {
         let name = parameter.target().name().as_str();
         if name == "oscillator-pair" {

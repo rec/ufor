@@ -53,6 +53,8 @@ class VoiceTemplate(SoundSettings):
 
     @model_validator(mode='after')
     def voice_values(self) -> Self:
+        if self.processing.modal_bank is not None and not isinstance(self, NoiseVoice):
+            raise ValueError('A synth modal bank requires a noise voice')
         if any(
             route_depth_name(p.target) is not None for p in self.modulation.parameters
         ):

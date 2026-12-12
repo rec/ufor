@@ -5525,6 +5525,7 @@
                 "matrix": "#/$defs/ChannelMatrix",
                 "matrix_delay": "#/$defs/MatrixDelay",
                 "mixer": "#/$defs/Mixer",
+                "modal_bank": "#/$defs/ModalBank",
                 "modulated_delay": "#/$defs/ModulatedDelay",
                 "multiband_compressor": "#/$defs/MultibandCompressor",
                 "multiply": "#/$defs/Multiply",
@@ -5676,6 +5677,9 @@
               },
               {
                 "$ref": "#/$defs/ResonantDelay"
+              },
+              {
+                "$ref": "#/$defs/ModalBank"
               },
               {
                 "$ref": "#/$defs/ModulatedDelay"
@@ -12717,6 +12721,149 @@
       "title": "MixerInput",
       "type": "object"
     },
+    "ModalBank": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "modal_bank",
+          "default": "modal_bank",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "bank": {
+          "$ref": "#/$defs/ModalBankSettings"
+        },
+        "bypass_fade_frames": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 64,
+          "title": "Bypass Fade Frames"
+        }
+      },
+      "required": [
+        "name",
+        "bank"
+      ],
+      "title": "ModalBank",
+      "type": "object"
+    },
+    "ModalBankSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "modes": {
+          "items": {
+            "$ref": "#/$defs/ModalMode"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Modes",
+          "type": "array"
+        },
+        "transpose_cents": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Transpose Cents"
+        },
+        "damping": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Damping",
+          "type": "number"
+        },
+        "mix": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mix",
+          "type": "number"
+        },
+        "tail_threshold": {
+          "default": 1e-12,
+          "exclusiveMinimum": 0,
+          "title": "Tail Threshold",
+          "type": "number"
+        },
+        "state_floor": {
+          "default": 1e-30,
+          "exclusiveMinimum": 0,
+          "title": "State Floor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "modes"
+      ],
+      "title": "ModalBankSettings",
+      "type": "object"
+    },
+    "ModalMode": {
+      "additionalProperties": false,
+      "properties": {
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        },
+        "gain": {
+          "title": "Gain",
+          "type": "number"
+        },
+        "decay_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Decay Seconds"
+        }
+      },
+      "required": [
+        "frequency_hz",
+        "gain",
+        "decay_seconds"
+      ],
+      "title": "ModalMode",
+      "type": "object"
+    },
     "ModulatedDelay": {
       "additionalProperties": false,
       "description": "One bounded, linearly interpolated moving read for chorus and flanger.",
@@ -16055,6 +16202,17 @@
     "Processing": {
       "additionalProperties": false,
       "properties": {
+        "modal_bank": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModalBankSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "volume_db": {
           "anyOf": [
             {

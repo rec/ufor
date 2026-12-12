@@ -423,6 +423,11 @@ impl SynthVoices {
             {
                 return Err(invalid("Route depth requires a sampler instrument"));
             }
+            if settings.processing().modal_bank().is_some()
+                && !matches!(source, VoiceSource::Noise { .. })
+            {
+                return Err(invalid("a synth modal bank requires a noise voice"));
+            }
             if matches!(source, VoiceSource::Yamaha { .. })
                 && settings.modulation().parameters().iter().any(|parameter| {
                     let target = parameter.target();

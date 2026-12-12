@@ -36,6 +36,7 @@ from .samples.processing import (
     FilterResponse,
     FollowerBinding,
     GeneratorBinding,
+    ModalBankSettings,
     ModulationSettings,
     ResonantFilter,
 )
@@ -791,6 +792,15 @@ class MatrixDelay(DelaySettings):
         return self
 
 
+class ModalBank(Model):
+    kind: Literal['modal_bank'] = 'modal_bank'
+    name: Identifier
+    bank: ModalBankSettings
+    bypass_fade_frames: Annotated[int, units.unit_validator('frame')] = Field(
+        default=BYPASS_FADE_FRAMES, ge=1, strict=True
+    )
+
+
 class ResonantDelay(Model):
     """Fixed-tuning, input-excited resonator with nominal undamped T60."""
 
@@ -1142,6 +1152,7 @@ Processor = Annotated[
     | TapDelay
     | MatrixDelay
     | ResonantDelay
+    | ModalBank
     | ModulatedDelay
     | Filter
     | Multiply
@@ -1324,6 +1335,8 @@ class EffectGraph(ModulationSettings):
         if processor is None:
             raise ValueError(f'Unknown processor {target.name}')
         name = target.parameter
+        if isinstance(processor, ModalBank):
+            return processor.bank.parameter(name)
         if isinstance(processor, Mixer):
             for definition in processor.inputs:
                 if name == f'{definition.name}-gain_db':
@@ -1450,6 +1463,8 @@ class ParameterAction(Model):
             'shift_hz': 'hertz',
             'cutoff_hz': 'hertz',
             'depth_cents': 'musical_cent',
+            'transpose_cents': 'musical_cent',
+            'damping': 'dimensionless',
             'delay_seconds': 'second',
             'base_delay_seconds': 'second',
             'depth_seconds': 'second',
@@ -2551,6 +2566,9 @@ def processor_latency(processor: Processor, sample_rate: int) -> int:
 
 
 def validate_parameter(processor: Processor, parameter: str, value: float) -> None:
+    if isinstance(processor, ModalBank):
+        processor.bank.parameter(parameter, value)
+        return
     if isinstance(processor, PitchTracker):
         raise ValueError('pitch tracker parameters are fixed at preparation')
     if isinstance(processor, SpectralMorph) and parameter == 'morph':

@@ -8,6 +8,60 @@ use ufor::envelfo::PreparationLimits;
 use ufor::modulation::Parameter;
 
 #[test]
+fn modal_bank_placements_and_limits() {
+    let case: Value =
+        serde_json::from_str(include_str!("../../../conformance/modal-bank.json")).unwrap();
+    let limits = PreparationLimits::default();
+    let graph =
+        codec::parse_effect_topology(&case["graph"].to_string(), Format::Json, limits).unwrap();
+    for value in case["actions"].as_array().unwrap() {
+        let action = codec::parse_effect_action(&value.to_string(), Format::Json).unwrap();
+        graph.prepare_action(&action).unwrap();
+    }
+    let processor = &case["graph"]["processors"][0];
+    let bank = &processor["bank"];
+    let effect =
+        codec::parse_effect_processor(&processor.to_string(), Format::Json, limits).unwrap();
+    let settings = effect.modal_bank().unwrap();
+    assert_eq!(settings.modes()[0].frequency_hz, 440.0);
+    assert_eq!(settings.modes()[0].decay_seconds, 2.0);
+    let mut synth = json!({"voices":[case["voice"]]});
+    synth["voices"][0]["processing"] = json!({"modal_bank":bank});
+    let voices = codec::parse_synth_voices(&synth.to_string(), Format::Json, limits).unwrap();
+    assert_eq!(
+        voices.voices()[0].settings().processing().modal_bank(),
+        Some(settings)
+    );
+    synth["voices"][0]["modulation"]["parameters"][1]["maximum"] = json!(1.1);
+    assert!(codec::parse_synth_voices(&synth.to_string(), Format::Json, limits).is_err());
+    let mut sample: Value =
+        serde_json::from_str(include_str!("../../../conformance/instrument.json")).unwrap();
+    sample["body"]["slots"][0]["processing"]["modal_bank"] = bank.clone();
+    let score = codec::parse_score(&sample.to_string(), Format::Json, limits).unwrap();
+    assert!(
+        codec::score_text(&score, Format::Json)
+            .unwrap()
+            .contains("modal_bank")
+    );
+    sample["body"]["settings"]["processing"]["modal_bank"] = bank.clone();
+    assert!(codec::parse_score(&sample.to_string(), Format::Json, limits).is_err());
+    let too_many = json!({"modes":vec![bank["modes"][0].clone();65]});
+    for fields in case["invalid"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain([&too_many])
+    {
+        let mut bad = processor.clone();
+        bad["bank"]
+            .as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        assert!(codec::parse_effect_processor(&bad.to_string(), Format::Json, limits).is_err());
+    }
+}
+
+#[test]
 fn mix_keeps_cancelled_signal_and_distinguishes_product_and_sum_overflow() {
     use ufor::effects::mix::{MixError, absolute_row_sum, weighted_sum};
     use ufor::modulation::math::CalculationError;

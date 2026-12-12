@@ -419,7 +419,8 @@ fn action_scalar(parameter: &str, text: &str) -> Result<f64, Error> {
         | "duration_seconds" => "seconds",
         "damping_hz" | "center_hz" | "shift_hz" | "cutoff_hz" | "rate_hz" | "density_hz"
         | "frequency_hz" => "hz",
-        "depth_cents" => "cents",
+        "depth_cents" | "transpose_cents" => "cents",
+        "damping" => "ratio",
         "ratio" | "mix" | "position" | "drive" | "bits" | "feedback" | "playback_ratio"
         | "bandwidth_octaves" | "resonance" => "ratio",
         "hold_frames" => {

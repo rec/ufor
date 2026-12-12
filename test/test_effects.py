@@ -6,9 +6,47 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from ufor import audio_effects, modulation
+from ufor.codec import parse_score, score_json
 from ufor.samples.processing import ModulationSettings
+from ufor.synth import NoiseVoice
 
 DATA = json.loads((Path(__file__).parents[1] / 'conformance/effects.json').read_text())
+
+
+def test_modal_bank_placements_and_limits() -> None:
+    root = Path(__file__).parents[1] / 'conformance'
+    case = json.loads((root / 'modal-bank.json').read_text())
+    context = {'portable': True}
+    graph = audio_effects.EffectGraph.model_validate(case['graph'], context=context)
+    processor = graph.processors[0]
+    assert isinstance(processor, audio_effects.ModalBank)
+    assert processor.bank.modes[0].frequency_hz == 440
+    assert processor.bank.modes[0].decay_seconds == 2
+    for action in case['actions']:
+        audio_effects.validate_action(
+            graph, audio_effects.ParameterAction.model_validate(action)
+        )
+    bank = case['graph']['processors'][0]['bank']
+    voice = case['voice']
+    voice['processing'] = {'modal_bank': bank}
+    noise = NoiseVoice.model_validate(voice, context=context)
+    assert noise.processing.modal_bank == processor.bank
+    voice['modulation']['parameters'][1]['maximum'] = 1.1
+    with pytest.raises(ValueError):
+        NoiseVoice.model_validate(voice, context=context)
+    sample = json.loads((root / 'instrument.json').read_text())
+    sample['body']['slots'][0].setdefault('processing', {})['modal_bank'] = bank
+    score = parse_score(json.dumps(sample), 'json')
+    assert parse_score(score_json(score), 'json') == score
+    assert 'modal_bank' in score_json(score)
+    sample['body']['settings'].setdefault('processing', {})['modal_bank'] = bank
+    with pytest.raises(ValueError):
+        parse_score(json.dumps(sample), 'json')
+    for fields in [*case['invalid'], {'modes': bank['modes'][:1] * 65}]:
+        with pytest.raises(ValueError):
+            audio_effects.ModalBank.model_validate(
+                {'name': 'body', 'bank': bank | fields}, context=context
+            )
 
 
 def test_processor_order_finishes_each_sorted_layer_before_the_next() -> None:
