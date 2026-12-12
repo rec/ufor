@@ -7,9 +7,9 @@ from typing import Self
 
 from pydantic import Field, model_validator
 
-from . import light_animation
+from . import audio_effects, light_animation, modulation
 from .arrangement import ArrangementScore
-from .automation import ArrangementGainTarget, AutomationScore
+from .automation import ArrangementGainTarget, AutomationScore, EffectTarget, PanTarget
 from .automation import evaluate as evaluate_automation
 from .base import Model, UnitScalar
 from .control import Scope
@@ -409,8 +409,15 @@ class Composition:
                     )
         elif isinstance(score, ArrangementScore) and isinstance(binding, MixBinding):
             relevant = {binding.track or binding.bus}
-            for bus in reversed(score.body.bus_order):
+            nodes = {n.name: n for n in [*score.body.tracks, *score.body.buses]}
+            for bus in reversed(score.body.mix_order):
                 if bus in relevant:
+                    if graph := nodes[bus].effects:
+                        relevant.update(
+                            i.source.instrument
+                            for i in graph.inputs
+                            if isinstance(i.source, audio_effects.InstrumentStream)
+                        )
                     relevant.update(
                         r.source for r in score.body.routes if r.destination == bus
                     )
@@ -762,7 +769,32 @@ class Composition:
                     raise ValueError(
                         f'{path}/{clip.name}: logical gate automation is unsupported'
                     )
-                if isinstance(target, ArrangementGainTarget):
+                if isinstance(target, (EffectTarget, PanTarget)):
+                    node = next(
+                        (
+                            n
+                            for n in [*score.body.tracks, *score.body.buses]
+                            if n.name == target.name
+                        ),
+                        None,
+                    )
+                    if node is None:
+                        raise ValueError(
+                            f'{path}/{clip.name}: unknown automation target'
+                        )
+                    if isinstance(target, EffectTarget):
+                        if node.effects is None:
+                            raise ValueError(f'{target.name}: missing effect graph')
+                        unit, _ = node.effects.parameter_definition(
+                            modulation.Target(
+                                name=target.processor, parameter=target.parameter
+                            )
+                        )
+                        if source_score.body.unit != unit:
+                            raise ValueError(f'{target.name}: incompatible effect unit')
+                    key = path, target
+                    contract = None
+                elif isinstance(target, ArrangementGainTarget):
                     valid = (
                         target.name in {c.name for c in score.body.clips}
                         if target.kind == 'clip'

@@ -42,6 +42,10 @@ pub enum OutputBinding {
 #[serde(deny_unknown_fields)]
 pub struct MixBinding {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub route: Option<Identifier>,
+    #[serde(default)]
+    pub tap: Tap,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub track: Option<Identifier>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bus: Option<Identifier>,
@@ -63,10 +67,23 @@ pub struct MixBinding {
     pub normalize: NormalizeMode,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tap {
+    PreEffect,
+    #[default]
+    PostEffect,
+}
+
 impl MixBinding {
     pub(super) fn validate(&self) -> Result<(), Error> {
         if self.track.is_some() == self.bus.is_some() {
             return Err(invalid("mix binding requires exactly one track or bus"));
+        }
+        if self.route.is_some() && (self.bus.is_none() || self.tap != Tap::PostEffect) {
+            return Err(invalid(
+                "route outputs require their destination bus and no tap override",
+            ));
         }
         let start = self.start.unwrap_or(0);
         if start < 0 || self.end.is_some_and(|end| end <= start) {

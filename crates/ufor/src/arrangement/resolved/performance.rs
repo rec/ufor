@@ -1,4 +1,4 @@
-use super::{Body, EventPositions, Input, Ports, ResolvedArrangement, invalid};
+use super::{Body, EvaluationWindows, EventPositions, Input, Ports, ResolvedArrangement, invalid};
 use crate::{
     error::Error,
     events::{Action, PerformanceEvent, PerformancePayload, StoredPayload},
@@ -29,6 +29,33 @@ impl ResolvedArrangement<'_> {
         outputs: Option<&[Identifier]>,
     ) -> Result<Vec<EventDelivery>, Error> {
         let windows = self.evaluation_windows(window, outputs)?;
+        self.trace_windows(&windows)
+    }
+
+    /// Validate public export bounds while requesting extra history and
+    /// lookahead for the root mix. Forwarded ports retain their own bounds.
+    pub fn render_inputs(
+        &self,
+        window: TickRange,
+        mix_window: TickRange,
+        outputs: &[Identifier],
+    ) -> Result<(EvaluationWindows, Vec<EventDelivery>), Error> {
+        if mix_window.start() < 0
+            || mix_window.start() > window.start()
+            || mix_window.end() < window.end()
+        {
+            return Err(invalid("mix processing interval must contain the export"));
+        }
+        let mut windows = EvaluationWindows::new();
+        for output in outputs {
+            self.0
+                .request_with_history("root", output, window, mix_window, &mut windows)?;
+        }
+        let events = self.trace_windows(&windows)?;
+        Ok((windows, events))
+    }
+
+    fn trace_windows(&self, windows: &EvaluationWindows) -> Result<Vec<EventDelivery>, Error> {
         let mut deliveries = Vec::new();
         for ((path, output_name), window) in windows {
             let mut node = &self.0;
@@ -47,15 +74,13 @@ impl ResolvedArrangement<'_> {
             if !matches!(node.body, Body::Leaf) || node.inputs.is_empty() {
                 continue;
             }
-            let cutoff = PhysicalTime::new(
-                window.end(),
-                node.output(&output_name, &path)?.contract.rate,
-            );
+            let cutoff =
+                PhysicalTime::new(window.end(), node.output(output_name, path)?.contract.rate);
             for (&name, input) in &node.inputs {
-                input.consumer.check_offline_support(&path)?;
+                input.consumer.check_offline_support(path)?;
                 let (source, target) = input_source(&ancestry, name)?;
                 let native_rate = input.contract.rate;
-                for event in source.validated(target, &path) {
+                for event in source.validated(target, path) {
                     let (tick, ordinal, payload) = event?;
                     let position = PhysicalTime::new(tick, native_rate);
                     if position.compare(cutoff) == Ordering::Less {

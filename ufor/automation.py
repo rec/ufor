@@ -16,6 +16,8 @@ from .time import Timebase
 
 
 class Quantity(StrEnum):
+    pan = auto()
+    effect = auto()
     gain = auto()
     frequency = auto()
     gate = auto()
@@ -39,6 +41,18 @@ class ArrangementGainTarget(Model):
         if (self.kind == 'route') != (self.destination is not None):
             raise ValueError('only route targets require destination')
         return self
+
+
+class PanTarget(Model):
+    kind: Literal['pan'] = 'pan'
+    name: Identifier
+
+
+class EffectTarget(Model):
+    kind: Literal['effect'] = 'effect'
+    name: Identifier
+    processor: Identifier
+    parameter: Identifier
 
 
 class TimelineSegment(Model):
@@ -80,7 +94,7 @@ class TimelineCurve(Model):
 class Automation(Model):
     """One parameter's base value and explicitly combined timeline writers."""
 
-    target: Target | ArrangementGainTarget
+    target: Target | ArrangementGainTarget | PanTarget | EffectTarget
     scope: Scope
     quantity: Quantity
     unit: Unit
@@ -95,12 +109,20 @@ class Automation(Model):
     @model_validator(mode='after')
     def contracts(self) -> Self:
         required = {
+            Quantity.pan: Unit.normalized,
+            Quantity.effect: self.unit,
             Quantity.gain: Unit.ratio,
             Quantity.frequency: Unit.hz,
             Quantity.gate: Unit.logical,
         }[self.quantity]
-        if self.unit != required:
+        if self.unit != required or (
+            self.quantity == Quantity.effect and self.unit == Unit.logical
+        ):
             raise ValueError(f'{self.quantity} requires unit {required}')
+        if (self.quantity == Quantity.pan) != isinstance(self.target, PanTarget) or (
+            self.quantity == Quantity.effect
+        ) != isinstance(self.target, EffectTarget):
+            raise ValueError('pan and effect quantities require matching targets')
         if (
             isinstance(self.target, ArrangementGainTarget)
             and self.quantity != Quantity.gain
@@ -227,7 +249,9 @@ def check_value(quantity: Quantity, value: float | bool) -> None:
             raise ValueError('gate values must be booleans')
         return
     if isinstance(value, bool) or not isinstance(value, (float, int)):
-        raise ValueError('gain and frequency values must be numbers')
+        raise ValueError('control values must be numbers')
+    if quantity == Quantity.pan and not -1 <= value <= 1:
+        raise ValueError('pan must be between -1 and 1')
     if not float('-inf') < value < float('inf'):
         raise ValueError('control values must be finite')
     if quantity == Quantity.gain and value < 0:

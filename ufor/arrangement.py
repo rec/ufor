@@ -4,7 +4,8 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, ValidationInfo, model_validator
 from reccy.configuration import units
 
-from .base import Identifier, Model, unique
+from . import audio_effects
+from .base import Frame, Identifier, Model, unique
 from .interface import (
     Connection,
     Input,
@@ -22,12 +23,25 @@ from .time import Timebase
 class Track(Model):
     name: Identifier
     stream: AudioType
+    effects: audio_effects.EffectGraph | None = None
+    pan: float = Field(default=0, ge=-1, le=1)
 
 
-class Bus(Model):
-    name: Identifier
-    stream: AudioType
+class Bus(Track):
     gain: float = 1.0
+    is_return: bool = False
+
+
+class Cue(Model):
+    name: Identifier
+    start: Frame
+    end: Frame
+
+    @model_validator(mode='after')
+    def ordered(self) -> Self:
+        if self.start < 0 or self.end <= self.start:
+            raise ValueError('cue requires a nonnegative start and later end')
+        return self
 
 
 class Clip(Model):
@@ -51,6 +65,7 @@ class Clip(Model):
 
 
 class BusRoute(Model):
+    name: Identifier | None = None
     source: Identifier
     destination: Identifier
     gain: float = 1.0
@@ -76,6 +91,8 @@ class ControlClip(Model):
 
 class Arrangement(RecursiveModel):
     timebase: Identifier
+    master: Identifier | None = None
+    cues: list[Cue] = Field(default_factory=list)
     media_types: list[str] = Field(default_factory=lambda: ['audio'])
     parts: list[Part] = Field(default_factory=list)
     connections: list[Connection] = Field(default_factory=list)
@@ -88,6 +105,7 @@ class Arrangement(RecursiveModel):
     @model_validator(mode='after')
     def graph_references(self) -> Self:
         for kind, items in (
+            ('cue', self.cues),
             ('name', self.parts),
             ('track', self.tracks),
             ('bus', self.buses),
@@ -96,11 +114,41 @@ class Arrangement(RecursiveModel):
         ):
             unique((i.name for i in items), f'{kind} ID')
         unique(((r.source, r.destination) for r in self.routes), 'route')
+        unique((r.name for r in self.routes if r.name is not None), 'route name')
         tracks = {t.name: t.stream for t in self.tracks}
         buses = {b.name: b.stream for b in self.buses}
         if overlap := tracks.keys() & buses.keys():
             raise ValueError(f'Track and bus IDs collide: {sorted(overlap)}')
         streams = tracks | buses
+        if self.master is not None and self.master not in buses:
+            raise ValueError('unknown master bus')
+        for node in [*self.tracks, *self.buses]:
+            master = node.name == self.master
+            if master and isinstance(node, Bus) and node.is_return:
+                raise ValueError('master cannot be a return')
+            graph = node.effects
+            if graph is None:
+                continue
+            scope = audio_effects.AttachmentScope
+            if graph.scope != (
+                scope.master if master else scope.instrument
+            ) or graph.owner != (None if master else node.name):
+                raise ValueError(f'{node.name}: effect scope or owner mismatch')
+            if graph.output_channels() != node.stream.channels:
+                raise ValueError(f'{node.name}: effect output layout mismatch')
+            for port in graph.inputs:
+                if isinstance(port.source, audio_effects.MainStream):
+                    source = node.name
+                elif isinstance(port.source, audio_effects.InstrumentStream):
+                    source = port.source.instrument
+                else:
+                    raise ValueError(
+                        'arrangement sidechains require instrument streams'
+                    )
+                if source not in streams or streams[source].channels != port.channels:
+                    raise ValueError(
+                        f'{node.name}: unknown source or layout mismatch for {source}'
+                    )
         sources = {n.name for n in self.parts}
         for clip in self.clips:
             if clip.source.part not in sources:
@@ -108,6 +156,8 @@ class Arrangement(RecursiveModel):
             if clip.track not in tracks:
                 raise ValueError(f'Clip {clip.name}: unknown track {clip.track}')
         for route in self.routes:
+            if route.source == self.master:
+                raise ValueError('master cannot feed a bus')
             if route.source not in streams:
                 raise ValueError(f'Route has unknown source {route.source}')
             if route.destination not in buses:
@@ -116,7 +166,7 @@ class Arrangement(RecursiveModel):
                 )
             if streams[route.source] != buses[route.destination]:
                 raise ValueError('Route channel layouts and timebases must match')
-        _ = self.bus_order
+        _ = self.mix_order
         for clip in self.control_clips:
             if clip.source.part not in sources:
                 raise ValueError(
@@ -145,6 +195,23 @@ class Arrangement(RecursiveModel):
         except CycleError as error:
             raise ValueError('Connection cycle') from error
         return self
+
+    @property
+    def mix_order(self) -> list[str]:
+        dependencies = {n.name: [] for n in [*self.tracks, *self.buses]}
+        for route in self.routes:
+            dependencies[route.destination].append(route.source)
+        for node in [*self.tracks, *self.buses]:
+            if node.effects:
+                dependencies[node.name].extend(
+                    i.source.instrument
+                    for i in node.effects.inputs
+                    if isinstance(i.source, audio_effects.InstrumentStream)
+                )
+        try:
+            return list(TopologicalSorter(dependencies).static_order())
+        except CycleError as error:
+            raise ValueError(f'Routing cycle: {error.args[1]}') from error
 
     @property
     def bus_order(self) -> list[str]:
@@ -185,6 +252,7 @@ class ArrangementScore(InterfaceScore, RecursiveModel):
             + len(body.clips)
             + len(body.routes)
             + len(body.control_clips)
+            + len(body.cues)
             + sum(1 + len(p.parameters) for p in body.parts)
         )
         self._check_preparation_records(count, info)
@@ -198,6 +266,11 @@ class ArrangementScore(InterfaceScore, RecursiveModel):
         for point in [*self.inputs, *self.outputs]:
             binding = point.binding
             if isinstance(binding, MixBinding):
+                if binding.route is not None and not any(
+                    r.name == binding.route and r.destination == binding.bus
+                    for r in body.routes
+                ):
+                    raise ValueError('unknown output route for destination bus')
                 stream = (
                     tracks.get(binding.track)
                     if binding.track is not None

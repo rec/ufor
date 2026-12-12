@@ -1,7 +1,7 @@
 use super::{ArrangementScore, Body, Ports, ResolvedArrangement, invalid};
 use crate::{
     automation::{
-        ArrangementGainTarget, AutomationTarget,
+        ArrangementGainTarget, AutomationTarget, MixerTarget,
         placement::{ControlClip, Placement},
     },
     error::Error,
@@ -149,6 +149,42 @@ pub(super) fn prepare_controls<'a>(
             let automation = automation.body();
             let unknown_target = || invalid(format!("{clip_path}: unknown automation target"));
             let bounds = match automation.target() {
+                AutomationTarget::Mixer(target) => {
+                    let (MixerTarget::Pan { name } | MixerTarget::Effect { name, .. }) = target;
+                    let graph = body
+                        .tracks
+                        .iter()
+                        .map(|t| (&t.name, &t.effects))
+                        .chain(body.buses.iter().map(|b| (&b.name, &b.effects)))
+                        .find(|(n, _)| *n == name)
+                        .ok_or_else(unknown_target)?
+                        .1;
+                    if let MixerTarget::Effect {
+                        processor,
+                        parameter,
+                        ..
+                    } = target
+                    {
+                        let processors = graph
+                            .as_ref()
+                            .and_then(|g| g["processors"].as_array())
+                            .ok_or_else(unknown_target)?;
+                        let definition = processors
+                            .iter()
+                            .find(|p| p["name"] == processor.as_str())
+                            .ok_or_else(unknown_target)?;
+                        let node: crate::effects::Processor =
+                            serde_json::from_value(definition.clone())
+                                .map_err(|e| invalid(e.to_string()))?;
+                        let facts = node
+                            .resolve_target(parameter.as_str())
+                            .ok_or_else(unknown_target)?;
+                        if facts.unit != automation.unit() {
+                            return Err(invalid("incompatible effect unit"));
+                        }
+                    }
+                    None
+                }
                 AutomationTarget::Arrangement(target) => {
                     let exists = match target {
                         ArrangementGainTarget::Clip { name } => {

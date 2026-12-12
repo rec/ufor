@@ -1,0 +1,45 @@
+format = "recs"
+version = 4
+kind = "arrangement"
+name = "sidechain"
+title = "Duck the bass with the kick"
+timebases = [{ name = "audio", rate = { numerator = 48000 } }]
+
+[[outputs]]
+name = "bass-stem"
+binding = { bus = "master", route = "bass-fader", end = 96000 }
+stream = { timebase = "audio", channels = ["left", "right"] }
+
+[body]
+timebase = "audio"
+master = "master"
+cues = [{ name = "verse", start = 0, end = 48000 }]
+routes = [{ name = "bass-fader", source = "bass", destination = "master", gain = 0.8 }]
+
+[[body.buses]]
+name = "master"
+stream = { timebase = "audio", channels = ["left", "right"] }
+
+[[body.tracks]]
+name = "bass"
+stream = { timebase = "audio", channels = ["left", "right"] }
+pan = -0.25
+
+[body.tracks.effects]
+scope = "instrument"
+owner = "bass"
+maximum_block_frames = 256
+inputs = [
+    { name = "music", channels = ["left", "right"], source = { kind = "main" } },
+    { name = "key", channels = ["left", "right"], source = { kind = "instrument", instrument = "kick", tap = "pre_effect" } },
+]
+processors = [{ name = "duck", kind = "compressor" }]
+connections = [
+    { processor = "duck", port = "input", source = { kind = "input", input = "music" } },
+    { processor = "duck", port = "detector", source = { kind = "input", input = "key" } },
+]
+output = { kind = "processor", processor = "duck" }
+
+[[body.tracks]]
+name = "kick"
+stream = { timebase = "audio", channels = ["left", "right"] }

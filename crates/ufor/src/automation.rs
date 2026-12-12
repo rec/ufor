@@ -18,14 +18,18 @@ use std::ops::RangeInclusive;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Quantity {
+    Pan,
+    Effect,
     Gain,
     Frequency,
     Gate,
 }
 
 impl Quantity {
-    fn unit(self) -> Unit {
+    fn unit(self, declared: Unit) -> Unit {
         match self {
+            Self::Pan => Unit::Normalized,
+            Self::Effect => declared,
             Self::Gain => Unit::Ratio,
             Self::Frequency => Unit::Hz,
             Self::Gate => Unit::Logical,
@@ -34,6 +38,8 @@ impl Quantity {
 
     fn check(self, value: Value) -> Result<(), Error> {
         match (self, value) {
+            (Self::Pan, Value::Number(v)) if (-1.0..=1.0).contains(&v) => Ok(()),
+            (Self::Effect, Value::Number(v)) if v.is_finite() => Ok(()),
             (Self::Gate, Value::Gate(_)) => Ok(()),
             (Self::Gain, Value::Number(value)) if value.is_finite() && value >= 0.0 => Ok(()),
             (Self::Frequency, Value::Number(value)) if value.is_finite() && value > 0.0 => Ok(()),
@@ -63,6 +69,20 @@ impl Value {
 pub enum AutomationTarget {
     Parameter(Target),
     Arrangement(ArrangementGainTarget),
+    Mixer(MixerTarget),
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MixerTarget {
+    Pan {
+        name: Identifier,
+    },
+    Effect {
+        name: Identifier,
+        processor: Identifier,
+        parameter: Identifier,
+    },
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
@@ -353,11 +373,11 @@ struct CurveDefinition {
 }
 
 impl CurveDefinition {
-    fn prepare(self, quantity: Quantity) -> Result<Curve, Error> {
+    fn prepare(self, quantity: Quantity, unit: Unit) -> Result<Curve, Error> {
         let required = if self.operation == Some(Operation::Multiply) {
             Unit::Ratio
         } else {
-            quantity.unit()
+            unit
         };
         if self.unit != required {
             return Err(invalid(
@@ -427,8 +447,23 @@ impl TryFrom<Definition> for Automation {
     type Error = Error;
 
     fn try_from(value: Definition) -> Result<Self, Error> {
-        if value.unit != value.quantity.unit() {
+        if value.unit != value.quantity.unit(value.unit)
+            || (value.quantity == Quantity::Effect && value.unit == Unit::Logical)
+        {
             return Err(invalid("automation unit does not match its quantity"));
+        }
+        if matches!(
+            value.target,
+            AutomationTarget::Mixer(MixerTarget::Pan { .. })
+        ) != (value.quantity == Quantity::Pan)
+            || matches!(
+                value.target,
+                AutomationTarget::Mixer(MixerTarget::Effect { .. })
+            ) != (value.quantity == Quantity::Effect)
+        {
+            return Err(invalid(
+                "pan and effect quantities require matching targets",
+            ));
         }
         if matches!(value.target, AutomationTarget::Arrangement(_))
             && value.quantity != Quantity::Gain
@@ -440,7 +475,7 @@ impl TryFrom<Definition> for Automation {
         let curves = value
             .curves
             .into_iter()
-            .map(|curve| curve.prepare(value.quantity))
+            .map(|curve| curve.prepare(value.quantity, value.unit))
             .collect::<Result<Vec<_>, _>>()?;
         if curves
             .iter()

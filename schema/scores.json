@@ -1000,6 +1000,25 @@
           "title": "Timebase",
           "type": "string"
         },
+        "master": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Master"
+        },
+        "cues": {
+          "items": {
+            "$ref": "#/$defs/ufor__arrangement__Cue"
+          },
+          "title": "Cues",
+          "type": "array"
+        },
         "media_types": {
           "items": {
             "type": "string"
@@ -1993,6 +2012,12 @@
             },
             {
               "$ref": "#/$defs/ArrangementGainTarget"
+            },
+            {
+              "$ref": "#/$defs/PanTarget"
+            },
+            {
+              "$ref": "#/$defs/EffectTarget"
             }
           ],
           "title": "Target"
@@ -2493,10 +2518,33 @@
         "stream": {
           "$ref": "#/$defs/AudioType"
         },
+        "effects": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EffectGraph"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pan": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Pan",
+          "type": "number"
+        },
         "gain": {
           "default": 1.0,
           "title": "Gain",
           "type": "number"
+        },
+        "is_return": {
+          "default": false,
+          "title": "Is Return",
+          "type": "boolean"
         }
       },
       "required": [
@@ -2509,6 +2557,18 @@
     "BusRoute": {
       "additionalProperties": false,
       "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
         "source": {
           "title": "Source",
           "type": "string"
@@ -4822,7 +4882,9 @@
           "enum": [
             "gain",
             "frequency",
-            "gate"
+            "gate",
+            "pan",
+            "effect"
           ],
           "title": "Quantity",
           "type": "string"
@@ -5069,49 +5131,6 @@
       "title": "Crossfader",
       "type": "object"
     },
-    "Cue": {
-      "additionalProperties": false,
-      "properties": {
-        "source": {
-          "$ref": "#/$defs/OutputSelection"
-        },
-        "start": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "number"
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "title": "Start"
-        },
-        "duration": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "number"
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "title": "Duration"
-        }
-      },
-      "required": [
-        "source",
-        "start",
-        "duration"
-      ],
-      "title": "Cue",
-      "type": "object"
-    },
     "Cues": {
       "additionalProperties": false,
       "properties": {
@@ -5123,7 +5142,7 @@
         },
         "cues": {
           "items": {
-            "$ref": "#/$defs/Cue"
+            "$ref": "#/$defs/ufor__light_animation__Cue"
           },
           "minItems": 1,
           "title": "Cues",
@@ -6011,6 +6030,36 @@
         "gain"
       ],
       "title": "EffectSend",
+      "type": "object"
+    },
+    "EffectTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "effect",
+          "default": "effect",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "processor": {
+          "title": "Processor",
+          "type": "string"
+        },
+        "parameter": {
+          "title": "Parameter",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "processor",
+        "parameter"
+      ],
+      "title": "EffectTarget",
       "type": "object"
     },
     "EndKind": {
@@ -13207,6 +13256,27 @@
           "default": null,
           "title": "Bus"
         },
+        "route": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Route"
+        },
+        "tap": {
+          "default": "post_effect",
+          "enum": [
+            "pre_effect",
+            "post_effect"
+          ],
+          "title": "Tap",
+          "type": "string"
+        },
         "start": {
           "anyOf": [
             {
@@ -16407,6 +16477,26 @@
       "title": "PanLaw",
       "type": "string"
     },
+    "PanTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "pan",
+          "default": "pan",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "PanTarget",
+      "type": "object"
+    },
     "Parameter": {
       "additionalProperties": false,
       "properties": {
@@ -18430,6 +18520,8 @@
     },
     "Quantity": {
       "enum": [
+        "pan",
+        "effect",
         "gain",
         "frequency",
         "gate"
@@ -24758,6 +24850,24 @@
         },
         "stream": {
           "$ref": "#/$defs/AudioType"
+        },
+        "effects": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EffectGraph"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pan": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Pan",
+          "type": "number"
         }
       },
       "required": [
@@ -26739,6 +26849,50 @@
       "title": "Transition",
       "type": "object"
     },
+    "ufor__arrangement__Cue": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Start"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "End"
+        }
+      },
+      "required": [
+        "name",
+        "start",
+        "end"
+      ],
+      "title": "Cue",
+      "type": "object"
+    },
     "ufor__audio_effects__Connection": {
       "additionalProperties": false,
       "properties": {
@@ -26912,6 +27066,49 @@
         }
       },
       "title": "ControlBinding",
+      "type": "object"
+    },
+    "ufor__light_animation__Cue": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/OutputSelection"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Start"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Duration"
+        }
+      },
+      "required": [
+        "source",
+        "start",
+        "duration"
+      ],
+      "title": "Cue",
       "type": "object"
     },
     "ufor__light_animation__Gain": {

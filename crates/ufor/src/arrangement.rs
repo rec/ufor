@@ -18,7 +18,7 @@ use crate::{
     quantity,
     samples::routing::check_layout,
     synth::score::AudioStream,
-    time::{Timebase, deserialize_tick},
+    time::{Timebase, deserialize_frame, deserialize_tick},
 };
 use ports::{Input, Output, OutputBinding, Stream};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -90,6 +90,14 @@ impl<'de> Deserialize<'de> for ArrangementScore {
 #[serde(deny_unknown_fields, bound(deserialize = "T: Deserialize<'de>"))]
 pub struct Arrangement<T = PartScore> {
     pub timebase: Identifier,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub master: Option<Identifier>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cues: Vec<Cue>,
+    #[serde(skip)]
+    mix_order: Vec<Identifier>,
+    #[serde(skip)]
+    sidechains: BTreeMap<Identifier, Vec<Identifier>>,
     #[serde(default = "audio_only")]
     pub media_types: Vec<String>,
     #[serde(default)]
@@ -111,6 +119,21 @@ pub struct Arrangement<T = PartScore> {
 }
 
 impl<T> Arrangement<T> {
+    pub fn mix_order(&self) -> &[Identifier] {
+        &self.mix_order
+    }
+
+    pub fn dependencies<'a>(
+        &'a self,
+        source: &'a Identifier,
+    ) -> impl Iterator<Item = &'a Identifier> {
+        self.routes
+            .iter()
+            .filter(move |r| r.destination == *source)
+            .map(|r| &r.source)
+            .chain(self.sidechains.get(source).into_iter().flatten())
+    }
+
     pub fn bus_order(&self) -> &[Identifier] {
         &self.bus_order
     }
@@ -128,6 +151,20 @@ pub struct Connection {
 pub struct Track {
     pub name: Identifier,
     pub stream: AudioStream,
+    #[serde(default)]
+    pub pan: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effects: Option<Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cue {
+    pub name: Identifier,
+    #[serde(deserialize_with = "deserialize_frame")]
+    pub start: i64,
+    #[serde(deserialize_with = "deserialize_frame")]
+    pub end: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -135,6 +172,12 @@ pub struct Track {
 pub struct Bus {
     pub name: Identifier,
     pub stream: AudioStream,
+    #[serde(default)]
+    pub pan: f64,
+    #[serde(default)]
+    pub is_return: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effects: Option<Value>,
     #[serde(default = "unity")]
     pub gain: f64,
 }
@@ -158,6 +201,8 @@ pub struct Clip {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct BusRoute {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<Identifier>,
     pub source: Identifier,
     pub destination: Identifier,
     #[serde(default = "unity")]
@@ -268,6 +313,7 @@ impl<T> ScoreWire<T> {
             + body.clips.len()
             + body.routes.len()
             + body.control_clips.len()
+            + body.cues.len()
             + body
                 .parts
                 .iter()
@@ -286,7 +332,7 @@ impl<T> ScoreWire<T> {
                 "audio arrangement rate must be integer samples per second",
             ));
         }
-        body.bus_order = body.validate()?;
+        body.bus_order = body.validate(limits)?;
         check_ports(
             &body,
             &self.inputs,
@@ -311,6 +357,10 @@ impl<T> ScoreWire<T> {
             outputs: self.outputs,
             parameters: self.parameters,
             body: Arrangement {
+                cues: body.cues,
+                master: body.master,
+                mix_order: body.mix_order,
+                sidechains: body.sidechains,
                 timebase: body.timebase,
                 media_types: body.media_types,
                 parts,
@@ -328,7 +378,12 @@ impl<T> ScoreWire<T> {
 }
 
 impl<T> Arrangement<T> {
-    fn validate(&self) -> Result<Vec<Identifier>, Error> {
+    fn validate(&mut self, limits: PreparationLimits) -> Result<Vec<Identifier>, Error> {
+        names(self.cues.iter().map(|c| &c.name), "cue")?;
+        names(self.routes.iter().filter_map(|r| r.name.as_ref()), "route")?;
+        if self.cues.iter().any(|c| c.start < 0 || c.end <= c.start) {
+            return Err(invalid("cue requires a nonnegative start and later end"));
+        }
         let parts = names(self.parts.iter().map(|part| &part.name), "part")?;
         let tracks = names(self.tracks.iter().map(|track| &track.name), "track")?;
         let buses = names(self.buses.iter().map(|bus| &bus.name), "bus")?;
@@ -354,6 +409,36 @@ impl<T> Arrangement<T> {
         }
         for bus in &self.buses {
             quantity::finite(bus.gain)?;
+        }
+        if let Some(master) = &self.master {
+            if !buses.contains(master)
+                || self.buses.iter().any(|b| &b.name == master && b.is_return)
+                || self.routes.iter().any(|r| &r.source == master)
+            {
+                return Err(invalid(
+                    "master must be a terminal bus, distinct from returns",
+                ));
+            }
+        }
+        for (name, pan, graph) in self
+            .tracks
+            .iter()
+            .map(|t| (&t.name, t.pan, &t.effects))
+            .chain(self.buses.iter().map(|b| (&b.name, b.pan, &b.effects)))
+        {
+            if !(-1.0..=1.0).contains(&pan) {
+                return Err(invalid("pan must be between -1 and 1"));
+            }
+            if let Some(graph) = graph {
+                let sources = crate::effects::topology::Topology::arrangement_sources(
+                    graph,
+                    limits,
+                    name,
+                    self.master.as_ref() == Some(name),
+                    &layouts,
+                )?;
+                self.sidechains.insert(name.clone(), sources);
+            }
         }
         for clip in &self.clips {
             if !parts.contains(&clip.source.part) || !tracks.contains(&clip.track) {
@@ -393,6 +478,21 @@ impl<T> Arrangement<T> {
                 return Err(invalid("route channel layouts and timebases must match"));
             }
         }
+        self.mix_order = dependency_order(
+            self.tracks
+                .iter()
+                .map(|t| &t.name)
+                .chain(self.buses.iter().map(|b| &b.name)),
+            self.routes
+                .iter()
+                .map(|r| (&r.source, &r.destination))
+                .chain(
+                    self.sidechains
+                        .iter()
+                        .flat_map(|(name, sources)| sources.iter().map(move |s| (s, name))),
+                ),
+            "routing cycle",
+        )?;
         let mut destinations = BTreeSet::new();
         for connection in &self.connections {
             if !parts.contains(&connection.source.part)
@@ -473,6 +573,13 @@ fn check_ports<T>(
             }
             OutputBinding::Mix(mix) => {
                 mix.validate()?;
+                if let Some(route) = &mix.route {
+                    if !body.routes.iter().any(|r| {
+                        r.name.as_ref() == Some(route) && Some(&r.destination) == mix.bus.as_ref()
+                    }) {
+                        return Err(invalid("unknown output route for destination bus"));
+                    }
+                }
                 let stream = match (&mix.track, &mix.bus) {
                     (Some(track), _) => tracks.get(track),
                     (_, Some(bus)) => buses.get(bus),

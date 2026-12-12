@@ -65,6 +65,8 @@ impl ArrangementScore {
 /// A resolved arrangement stream graph that can serve multiple requests.
 pub struct ResolvedArrangement<'a>(Ports<'a>);
 
+pub type EvaluationWindows = BTreeMap<(String, Identifier), TickRange>;
+
 impl ResolvedArrangement<'_> {
     /// Return the public input contract for a resolved instance. An empty path selects the root.
     pub fn input(
@@ -540,6 +542,17 @@ impl<'a> Ports<'a> {
         window: TickRange,
         requests: &mut BTreeMap<(String, Identifier), TickRange>,
     ) -> Result<(), Error> {
+        self.request_with_history(path, name, window, window, requests)
+    }
+
+    fn request_with_history(
+        &self,
+        path: &str,
+        name: &Identifier,
+        window: TickRange,
+        mix_window: TickRange,
+        requests: &mut EvaluationWindows,
+    ) -> Result<(), Error> {
         let port = self.output(name, path)?;
         if !matches!(self.body, Body::Automation(_)) {
             let (start, end) = port.extent(self, path)?;
@@ -587,22 +600,16 @@ impl<'a> Ports<'a> {
                 child.request(&child_path, &selection.output, native_window, requests)?;
             }
             Evaluation::Mix(mix, _) => {
+                let window = mix_window;
                 let source = mix
                     .track
                     .as_ref()
                     .or(mix.bus.as_ref())
                     .expect("validated mix source");
                 let mut relevant = BTreeSet::from([source]);
-                for bus in score.body().bus_order().iter().rev() {
+                for bus in score.body().mix_order().iter().rev() {
                     if relevant.contains(bus) {
-                        relevant.extend(
-                            score
-                                .body()
-                                .routes
-                                .iter()
-                                .filter(|route| route.destination == *bus)
-                                .map(|route| &route.source),
-                        );
+                        relevant.extend(score.body().dependencies(bus));
                     }
                 }
                 for clip in &score.body().clips {

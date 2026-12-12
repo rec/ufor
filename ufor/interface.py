@@ -108,7 +108,7 @@ class ControlType(Model):
 
     family: Literal['control'] = 'control'
     timebase: Identifier
-    quantity: Literal['gain', 'frequency', 'gate']
+    quantity: Literal['gain', 'frequency', 'gate', 'pan', 'effect']
     unit: Unit
     scope: Scope
 
@@ -159,6 +159,8 @@ class ControlBinding(Model):
 class MixBinding(Model):
     track: Identifier | None = None
     bus: Identifier | None = None
+    route: Identifier | None = None
+    tap: Literal['pre_effect', 'post_effect'] = 'post_effect'
     start: Annotated[int | None, units.unit_validator('tick')] = Field(
         default=None, ge=0, strict=True
     )
@@ -172,6 +174,10 @@ class MixBinding(Model):
     def source_and_extent(self) -> Self:
         if (self.track is None) == (self.bus is None):
             raise ValueError('mix binding requires exactly one track or bus')
+        if self.route is not None and (self.bus is None or self.tap != 'post_effect'):
+            raise ValueError(
+                'route outputs require their destination bus and no tap override'
+            )
         if self.end is not None and self.end <= (self.start or 0):
             raise ValueError('output end must exceed start')
         return self

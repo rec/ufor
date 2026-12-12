@@ -101,8 +101,8 @@ explicit host fan-out; two parts do not implicitly share one advancing stream.
 
 `control_clips` place reusable automation-score outputs. Each has a name, source
 `{ part, output }`, native source interval, and timeline start. The source score
-names either a local target part and public parameter or one local clip, bus, or
-route gain. Ufor resolves the target's unit, scope, range, and exact clock
+names a local part parameter, clip gain, bus gain, route gain, pan or effect
+parameter. Ufor resolves the target's unit, scope and exact clock
 conversion before a host begins work. A control clip has speed one in this
 profile. Audio gain remains a linear amplitude multiplier; a direct gain curve
 may use the explicit equal-power law for a crossfade.
@@ -112,6 +112,41 @@ The Pydantic definition is `ufor.arrangement.ArrangementScore`; its
 writer are in `ufor.codec`; Recs adds host editing and rendering. Authoring recipes still describe operations
 and defaults; generated arrangements use the new native score. Resolved
 composition stages retain their recipe provenance and store the new scores.
+
+## Inserts, sends and cues
+
+The [sidechain example](../conformance/composition/sidechain.toml) routes a
+bass track through a compressor. Its detector reads the kick before the
+kick's effects. Selecting the bass still requires both instruments.
+
+Tracks and buses accept an `effects` graph with one main input. Use
+instrument scope and the track or bus name as owner. Only the optional
+`body.master` bus uses master scope with no owner. Its input is the sum of
+the incoming routes. A shared return is a bus with `is_return = true`.
+Each post-fader send is a route to that bus. Process its combined input once.
+
+For a mix output select a track or bus. Choose `tap = "pre_effect"` to hear
+its input before processing and fader changes, excluding sampler returns
+on a track. The default `post_effect` includes the insert, pan and gain.
+To print an individual contribution, give the route a unique name and
+bind the output to its destination bus and `route` name. This captures
+the route gain before any processing on the destination bus.
+
+Use quantity `pan`, unit `normalized` and target
+`{ kind = "pan", name = "bass" }` to automate a track or bus from −1 to 1.
+Stereo balance attenuates only the opposite channel, linearly to silence.
+Zero preserves both channels. A mono source panned to stereo uses cosine
+and sine gains over zero to a quarter turn. Routes require matching
+layouts, so convert mono to stereo before routing.
+
+Use quantity `effect` and the processor's unit for a numeric parameter,
+for example `db` with target
+`{ kind = "effect", name = "bass", processor = "duck", parameter = "threshold_db" }`.
+Use part scope for both kinds. The renderer checks the processor's range.
+
+Each entry in `body.cues` gives a unique name and a frame interval
+including `start` and excluding `end`. Cues can overlap. Use `mix_order`
+for processing dependencies including sidechains.
 
 ## Validation ownership
 

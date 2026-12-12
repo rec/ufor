@@ -158,6 +158,47 @@ def test_large_native_ticks_keep_exact_interpolation_positions() -> None:
     assert evaluate(AutomationScore.model_validate(data), 10**18 + 1) == 0.5
 
 
+@pytest.mark.parametrize(
+    ('quantity', 'unit', 'target'),
+    [
+        ('pan', 'normalized', {'kind': 'pan', 'name': 'bass'}),
+        (
+            'effect',
+            'db',
+            {
+                'kind': 'effect',
+                'name': 'bass',
+                'processor': 'duck',
+                'parameter': 'threshold_db',
+            },
+        ),
+    ],
+)
+def test_mixer_controls_round_trip(
+    quantity: str, unit: str, target: dict[str, str]
+) -> None:
+    data = example('gain').model_dump()
+    data['outputs'][0]['stream'].update(quantity=quantity, unit=unit)
+    data['body'].update(
+        target=target,
+        quantity=quantity,
+        unit=unit,
+        default=0,
+        curves=[
+            dict(
+                name='move',
+                unit=unit,
+                at=0,
+                initial=-1,
+                segments=[dict(duration=4, to=1)],
+            )
+        ],
+    )
+    score = AutomationScore.model_validate(data)
+    assert evaluate(score, 1) == -0.5
+    assert parse_score(score_toml(score)) == score
+
+
 def test_equal_power_gain_curve_and_arrangement_target_round_trip() -> None:
     data = example('gain').model_dump()
     data['body']['target'] = {

@@ -19,6 +19,30 @@ const NOTES: &str = include_str!("../../../conformance/composition/sequences/pia
 const PIANO: &str = include_str!("../../../conformance/composition/instruments/piano.toml");
 
 #[test]
+fn sidechain_precedes_its_consumer_and_rejects_feedback() {
+    let text = include_str!("../../../conformance/composition/sidechain.toml");
+    let read = |s: &str| parse_score(s, Format::Toml, PreparationLimits::default());
+    let score = read(text).unwrap();
+    let Score::Arrangement(ref song) = score else {
+        panic!()
+    };
+    assert_eq!(
+        song.body()
+            .mix_order()
+            .iter()
+            .map(Identifier::as_str)
+            .collect::<Vec<_>>(),
+        ["kick", "bass", "master"]
+    );
+    assert_eq!(
+        read(&score_text(&score, Format::Toml).unwrap()).unwrap(),
+        score
+    );
+    assert!(read(&text.replace("instrument = \"kick\"", "instrument = \"master\"")).is_err());
+    assert!(read(&text.replace("start = 0", "start = 48000")).is_err());
+}
+
+#[test]
 fn performance_trace_follows_forwarded_inputs_and_orders_native_clocks() {
     let limits = PreparationLimits::default();
     let piano = parse_score(PIANO, Format::Toml, limits).unwrap();
@@ -396,6 +420,15 @@ fn arrangement_windows_follow_nested_buses_clips_and_control_history() {
         .evaluation_windows(range(0, 576_000), select)
         .unwrap();
     assert_eq!(long[&key("root/piano", "audio")], range(0, 576_000));
+    let (render, _) = resolved
+        .render_inputs(
+            range(48_000, 96_000),
+            range(0, 96_256),
+            std::slice::from_ref(&main),
+        )
+        .unwrap();
+    assert_eq!(render[&key("root", "main")], range(48_000, 96_000));
+    assert_eq!(render[&key("root/piano", "audio")], range(0, 96_256));
     assert_eq!(long[&key("root/rehearsal", "desk")], range(0, 480_000));
     assert!(
         resolved

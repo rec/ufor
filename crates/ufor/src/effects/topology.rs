@@ -29,6 +29,57 @@ pub struct Topology {
 }
 
 impl Topology {
+    pub(crate) fn arrangement_sources(
+        graph: &Value,
+        limits: PreparationLimits,
+        owner: &Identifier,
+        master: bool,
+        layouts: &BTreeMap<&Identifier, &crate::synth::score::AudioStream>,
+    ) -> Result<Vec<Identifier>, Error> {
+        let records = crate::envelfo::preparation_records(graph, limits)?;
+        let body: Body =
+            serde_json::from_value(graph.clone()).map_err(|e| invalid(e.to_string()))?;
+        if (master && body.scope != Scope::Master)
+            || (!master && (body.scope != Scope::Instrument || body.owner.as_ref() != Some(owner)))
+        {
+            return Err(invalid("effect scope or owner mismatch"));
+        }
+        let mut sources = Vec::new();
+        let matches_layout = |channels: &[Identifier], source: &Identifier| {
+            layouts.get(source).is_some_and(|s| {
+                channels
+                    .iter()
+                    .map(Identifier::as_str)
+                    .eq(s.channels.iter().map(String::as_str))
+            })
+        };
+        for input in &body.inputs {
+            let source = match &input.source {
+                Stream::Main => owner,
+                Stream::Host { .. } => {
+                    return Err(invalid("arrangement sidechains require instrument streams"));
+                }
+                Stream::Instrument {
+                    _instrument: name, ..
+                } => {
+                    sources.push(name.clone());
+                    name
+                }
+            };
+            if !matches_layout(&input.channels, source) {
+                return Err(invalid(format!(
+                    "unknown source or layout mismatch for {}",
+                    source.as_str()
+                )));
+            }
+        }
+        let topology = Self::prepare_body(body, records, limits, None)?;
+        if !matches_layout(topology.output_channels(), owner) {
+            return Err(invalid("effect output layout mismatch"));
+        }
+        Ok(sources)
+    }
+
     pub fn decode(value: Value, limits: PreparationLimits) -> Result<Self, Error> {
         Self::decode_graph(value, limits, None)
     }
@@ -49,6 +100,15 @@ impl Topology {
         let records = crate::envelfo::preparation_records(&value, limits)?;
         let body: Body =
             serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
+        Self::prepare_body(body, records, limits, sampler_bus_owner)
+    }
+
+    fn prepare_body(
+        body: Body,
+        records: usize,
+        limits: PreparationLimits,
+        sampler_bus_owner: Option<&str>,
+    ) -> Result<Self, Error> {
         body.validate_declarations(records, limits)?;
         if let Some(owner) = sampler_bus_owner {
             if body.scope != Scope::Instrument

@@ -23,6 +23,21 @@ def test_documented_arrangement_separates_ports_from_destinations() -> None:
     assert schema['properties']['body']
 
 
+def test_sidechain_precedes_its_consumer_and_rejects_feedback() -> None:
+    path = Path(__file__).parents[1] / 'conformance/composition/sidechain.toml'
+    text = path.read_text()
+    score = parse_score(text)
+    assert isinstance(score, ArrangementScore)
+    assert score.body.mix_order == ['kick', 'bass', 'master']
+    assert parse_score(score_toml(score)) == score
+    with pytest.raises(ValueError, match='cycle'):
+        parse_score(text.replace('instrument = "kick"', 'instrument = "master"'))
+    with pytest.raises(ValueError, match='unknown output route'):
+        parse_score(text.replace('route = "bass-fader"', 'route = "other"'))
+    with pytest.raises(ValueError, match='cue requires'):
+        parse_score(text.replace('start = 0', 'start = 48000'))
+
+
 def test_audio_ports_reject_other_quantities_and_duplicate_channels() -> None:
     with pytest.raises(ValidationError):
         AudioType.model_validate(
