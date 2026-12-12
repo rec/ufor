@@ -12,7 +12,17 @@ from pydantic import (
 )
 from reccy.configuration import units
 
-from . import base, control, dx7, envelfo_contract, modular, modulation, tx81z, wt11
+from . import (
+    base,
+    control,
+    dx7,
+    envelfo_contract,
+    modular,
+    modulation,
+    noise,
+    tx81z,
+    wt11,
+)
 from .base import Identifier, Model, unique
 from .envelfo import Envelope
 from .events import ControlChange, PerformanceEvent, Trigger
@@ -111,10 +121,28 @@ class ModularVoice(AmplitudeVoice):
 
 
 class NoiseVoice(AmplitudeVoice):
-    noise: Literal['white', 'pink', 'brown']
+    noise: noise.NoiseKind
+
+    def parameter_definition(
+        self, target: modulation.Target
+    ) -> tuple[modulation.Unit, float]:
+        if (
+            target.name == 'noise'
+            and (p := noise.parameter(self.noise))
+            and target.parameter == p[0]
+        ):
+            return p[1], p[2]
+        return super().parameter_definition(target)
 
     @model_validator(mode='after')
     def noise_profile(self) -> Self:
+        for p in self.modulation.parameters:
+            if (
+                p.target.name == 'noise'
+                and p.target.parameter == 'slope_db_per_octave'
+                and (p.minimum < -6 or p.maximum > 6)
+            ):
+                raise ValueError('Noise slope must be within ±6 dB per octave')
         if (
             self.mapping.pitch_tracking
             or self.frequency_offset_hz

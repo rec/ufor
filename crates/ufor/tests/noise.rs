@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use ufor::codec::{Format, parse_synth_voices};
 use ufor::envelfo::PreparationLimits;
-use ufor::noise::{brown_sample, pink_sample, white_sample, white_word};
+use ufor::noise::{Source, brown_sample, pink_sample, white_sample, white_word};
 use ufor::synth::{NoiseKind, VoiceSource};
 
 #[test]
@@ -26,10 +26,27 @@ fn colored_noise_matches_shared_vectors() {
         json!({"voices": [voice]}).to_string()
     };
     let limits = PreparationLimits::default();
-    for color in vectors["colors"].as_array().unwrap() {
+    for color in vectors["colors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(vectors["sources"].as_array().unwrap())
+    {
         let noise: NoiseKind = serde_json::from_value(color.clone()).unwrap();
         let parsed = parse_synth_voices(&voice_text(color), Format::Json, limits).unwrap();
         assert_eq!(parsed.voices()[0].source(), &VoiceSource::Noise { noise });
+        let source = Source::new(noise, 48000.0).unwrap();
+        let mut state = [0.0; 12];
+        for i in 0..8 {
+            source.sample(0, i, &mut state, None).unwrap();
+        }
+        let mut saved = [0.0; 12];
+        let size = source.memory_size();
+        saved[..size].copy_from_slice(&state[..size]);
+        assert_eq!(
+            source.sample(0, 8, &mut state, None).unwrap(),
+            source.sample(0, 8, &mut saved, None).unwrap()
+        );
     }
     for color in vectors["invalid_colors"].as_array().unwrap() {
         assert!(parse_synth_voices(&voice_text(color), Format::Json, limits).is_err());

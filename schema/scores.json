@@ -2121,6 +2121,51 @@
       "title": "AutomationScore",
       "type": "object"
     },
+    "BandLimited": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "band_limited",
+          "title": "Kind",
+          "type": "string"
+        },
+        "low_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Low Hz"
+        },
+        "high_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "High Hz"
+        }
+      },
+      "required": [
+        "kind",
+        "low_hz",
+        "high_hz"
+      ],
+      "title": "BandLimited",
+      "type": "object"
+    },
     "BandLimitedSource": {
       "additionalProperties": false,
       "description": "A periodic source with harmonic limits set by output rate and resolved pitch.",
@@ -3897,6 +3942,28 @@
       "title": "ColorWipe",
       "type": "object"
     },
+    "Colored": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "colored",
+          "title": "Kind",
+          "type": "string"
+        },
+        "slope_db_per_octave": {
+          "maximum": 6,
+          "minimum": -6,
+          "title": "Slope Db Per Octave",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "slope_db_per_octave"
+      ],
+      "title": "Colored",
+      "type": "object"
+    },
     "ComponentMap": {
       "additionalProperties": false,
       "description": "Explicit output-component rows by input-component columns; no clipping.",
@@ -4878,6 +4945,28 @@
         "channel"
       ],
       "title": "ConvolutionKernel",
+      "type": "object"
+    },
+    "Crackle": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "crackle",
+          "title": "Kind",
+          "type": "string"
+        },
+        "chaos": {
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Chaos",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "chaos"
+      ],
+      "title": "Crackle",
       "type": "object"
     },
     "Crop": {
@@ -10423,6 +10512,39 @@
       "title": "HysteresisDistortion",
       "type": "object"
     },
+    "Impulses": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "dust",
+            "velvet"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "density_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Density Hz"
+        }
+      },
+      "required": [
+        "kind",
+        "density_hz"
+      ],
+      "title": "Impulses",
+      "type": "object"
+    },
     "IndefiniteSegment": {
       "additionalProperties": false,
       "description": "Hold the incoming Envelope value until an explicit advance command.",
@@ -11642,6 +11764,31 @@
         "lights"
       ],
       "title": "Layout",
+      "type": "object"
+    },
+    "Lfsr": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "lfsr",
+          "title": "Kind",
+          "type": "string"
+        },
+        "bits": {
+          "enum": [
+            7,
+            15,
+            23
+          ],
+          "title": "Bits",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "bits"
+      ],
+      "title": "Lfsr",
       "type": "object"
     },
     "Light": {
@@ -14332,6 +14479,61 @@
       "title": "Noise",
       "type": "object"
     },
+    "NoiseKind": {
+      "anyOf": [
+        {
+          "enum": [
+            "white",
+            "pink",
+            "brown",
+            "blue",
+            "violet",
+            "binary",
+            "gaussian"
+          ],
+          "type": "string"
+        },
+        {
+          "discriminator": {
+            "mapping": {
+              "band_limited": "#/$defs/BandLimited",
+              "colored": "#/$defs/Colored",
+              "crackle": "#/$defs/Crackle",
+              "dust": "#/$defs/Impulses",
+              "interpolated": "#/$defs/RandomSteps",
+              "lfsr": "#/$defs/Lfsr",
+              "pitched": "#/$defs/Pitched",
+              "stepped": "#/$defs/RandomSteps",
+              "velvet": "#/$defs/Impulses"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Colored"
+            },
+            {
+              "$ref": "#/$defs/Impulses"
+            },
+            {
+              "$ref": "#/$defs/RandomSteps"
+            },
+            {
+              "$ref": "#/$defs/Lfsr"
+            },
+            {
+              "$ref": "#/$defs/Crackle"
+            },
+            {
+              "$ref": "#/$defs/BandLimited"
+            },
+            {
+              "$ref": "#/$defs/Pitched"
+            }
+          ]
+        }
+      ]
+    },
     "NoiseSource": {
       "additionalProperties": false,
       "description": "White noise with bounded samples and no pitch-dependent clock.",
@@ -14580,13 +14782,7 @@
           "type": "array"
         },
         "noise": {
-          "enum": [
-            "white",
-            "pink",
-            "brown"
-          ],
-          "title": "Noise",
-          "type": "string"
+          "$ref": "#/$defs/NoiseKind"
         }
       },
       "required": [
@@ -17057,6 +17253,36 @@
       "title": "PitchTracker",
       "type": "object"
     },
+    "Pitched": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "pitched",
+          "title": "Kind",
+          "type": "string"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Frequency Hz"
+        }
+      },
+      "required": [
+        "kind",
+        "frequency_hz"
+      ],
+      "title": "Pitched",
+      "type": "object"
+    },
     "PixelPingPong": {
       "additionalProperties": false,
       "properties": {
@@ -18065,6 +18291,39 @@
         }
       },
       "title": "RandomRange",
+      "type": "object"
+    },
+    "RandomSteps": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "stepped",
+            "interpolated"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "rate_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Rate Hz"
+        }
+      },
+      "required": [
+        "kind",
+        "rate_hz"
+      ],
+      "title": "RandomSteps",
       "type": "object"
     },
     "RandomWalk": {

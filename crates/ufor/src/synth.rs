@@ -276,6 +276,7 @@ impl VoiceSource {
     fn resolve_target(&self, target: &Target) -> Option<ResolvedTarget> {
         match self {
             Self::Fm { fm } => fm.resolve_target(target),
+            Self::Noise { noise } => noise.resolve_target(target),
             Self::Yamaha { patch, .. } => {
                 if target.name().as_str() != "yamaha" {
                     return None;
@@ -304,12 +305,112 @@ impl VoiceSource {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NoiseKind {
     White,
     Pink,
     Brown,
+    Blue,
+    Violet,
+    Binary,
+    Gaussian,
+    #[serde(untagged)]
+    Configured(NoiseSettings),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum NoiseSettings {
+    Colored {
+        slope_db_per_octave: f64,
+    },
+    Dust {
+        #[serde(deserialize_with = "hertz")]
+        density_hz: f64,
+    },
+    Velvet {
+        #[serde(deserialize_with = "hertz")]
+        density_hz: f64,
+    },
+    Stepped {
+        #[serde(deserialize_with = "hertz")]
+        rate_hz: f64,
+    },
+    Interpolated {
+        #[serde(deserialize_with = "hertz")]
+        rate_hz: f64,
+    },
+    Lfsr {
+        bits: u8,
+    },
+    Crackle {
+        chaos: f64,
+    },
+    BandLimited {
+        #[serde(deserialize_with = "hertz")]
+        low_hz: f64,
+        #[serde(deserialize_with = "hertz")]
+        high_hz: f64,
+    },
+    Pitched {
+        #[serde(deserialize_with = "hertz")]
+        frequency_hz: f64,
+    },
+}
+
+impl NoiseKind {
+    pub fn parameter(self) -> Option<(&'static str, Unit, f64)> {
+        use NoiseSettings::*;
+        let Self::Configured(source) = self else {
+            return None;
+        };
+        Some(match source {
+            Colored {
+                slope_db_per_octave,
+            } => ("slope_db_per_octave", Unit::Db, slope_db_per_octave),
+            Dust { density_hz } => ("density_hz", Unit::Hz, density_hz),
+            Stepped { rate_hz } | Interpolated { rate_hz } => ("rate_hz", Unit::Hz, rate_hz),
+            Pitched { frequency_hz } => ("frequency_hz", Unit::Hz, frequency_hz),
+            _ => return None,
+        })
+    }
+
+    pub fn resolve_target(self, target: &Target) -> Option<ResolvedTarget> {
+        let (name, unit, default_value) = self.parameter()?;
+        (target.name().as_str() == "noise" && target.parameter().as_str() == name).then_some(
+            ResolvedTarget {
+                unit,
+                default_value,
+                duration: None,
+                scope: None,
+                minimum: TargetMinimum::Unrestricted,
+            },
+        )
+    }
+
+    pub fn validate(self) -> Result<(), Error> {
+        use NoiseSettings::*;
+        let Self::Configured(source) = self else {
+            return Ok(());
+        };
+        let valid = match source {
+            Colored {
+                slope_db_per_octave,
+            } => (-6.0..=6.0).contains(&slope_db_per_octave),
+            Dust { density_hz } | Velvet { density_hz } => density_hz > 0.0,
+            Stepped { rate_hz } | Interpolated { rate_hz } => rate_hz > 0.0,
+            Lfsr { bits } => matches!(bits, 7 | 15 | 23),
+            Crackle { chaos } => (1.0..=2.0).contains(&chaos),
+            BandLimited { low_hz, high_hz } => low_hz > 0.0 && low_hz < high_hz,
+            Pitched { frequency_hz } => frequency_hz > 0.0,
+        };
+        if valid {
+            Ok(())
+        } else {
+            Err(invalid("invalid noise settings"))
+        }
+    }
 }
 
 /// Mapped synth voices in instrument declaration order.
@@ -372,13 +473,14 @@ impl SynthVoices {
                     )
                 }
                 (None, Some(noise), None, None, None) if sync.is_none() => {
-                    let noise = serde_json::from_value(noise)
+                    let noise: NoiseKind = serde_json::from_value(noise)
                         .map_err(|error| invalid(error.to_string()))?;
                     if template.mapping().pitch_tracking() || template.frequency_offset_hz() != 0.0
                     {
                         return Err(invalid("noise does not support pitch tracking or offsets"));
                     }
                     settings.envelope = Some(amplitude_envelope(envelope));
+                    noise.validate()?;
                     (VoiceSource::Noise { noise }, 1)
                 }
                 (None, None, None, None, Some(value)) if sync.is_none() => {
@@ -489,6 +591,15 @@ impl SynthVoices {
                 return Err(invalid(
                     "Yamaha controller domain exceeds its normalized range",
                 ));
+            }
+            if matches!(source, VoiceSource::Noise { .. })
+                && settings.modulation().parameters().iter().any(|p| {
+                    p.target().name().as_str() == "noise"
+                        && p.target().parameter().as_str() == "slope_db_per_octave"
+                        && (p.minimum() < -6.0 || p.maximum() > 6.0)
+                })
+            {
+                return Err(invalid("noise slope exceeds six dB per octave"));
             }
             if matches!(source, VoiceSource::Noise { .. })
                 && (settings.processing().tuning_cents() != 0.0

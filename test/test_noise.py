@@ -5,7 +5,7 @@ from struct import pack
 import pytest
 from pydantic import ValidationError
 
-from ufor import synth_trace
+from ufor import noise, synth_trace
 from ufor.events import Release, Trigger
 from ufor.noise import brown_sample, pink_sample, stream_key, white_sample, white_word
 from ufor.synth import NoiseVoice, SynthInstrument
@@ -86,8 +86,10 @@ def test_noise_rejects_unsupported_source_settings(change: dict[str, object]) ->
         NoiseVoice.model_validate(voice().model_dump() | change)
 
 
-@pytest.mark.parametrize('color', ['white', 'pink', 'brown'])
-def test_noise_score_round_trips_through_codec(color: str) -> None:
+@pytest.mark.parametrize(
+    'color', ['white', 'pink', 'brown', {'kind': 'dust', 'density_hz': '2 kHz'}]
+)
+def test_noise_score_round_trips_through_codec(color: object) -> None:
     from ufor.codec import parse_score, score_toml
     from ufor.synth import SynthInstrumentScore
 
@@ -104,7 +106,7 @@ def test_colored_noise_matches_portable_vectors() -> None:
     vectors = json.loads(
         (Path(__file__).parents[1] / 'conformance/colored-noise-v1.json').read_text()
     )
-    for color in vectors['colors']:
+    for color in vectors['colors'] + vectors['sources']:
         definition = SynthInstrument(
             voices=[NoiseVoice.model_validate(vectors['voice'] | {'noise': color})]
         )
@@ -118,8 +120,17 @@ def test_colored_noise_matches_portable_vectors() -> None:
             a for a in restored.actions if isinstance(a, synth_trace.VoiceStart)
         )
         assert isinstance(start.settings, NoiseVoice)
-        assert start.settings.noise == color
+        assert start.settings.model_dump(mode='json')['noise'] == color
         assert start.noise_key == stream_key(0, 'voice-0')
+        source = start.settings.noise
+        constants = noise.coefficients(source, 48000)
+        state = [0.0] * noise.memory_size(source)
+        for i in range(8):
+            noise.sample(source, 0, i, 48000, constants, state)
+        saved = state.copy()
+        assert noise.sample(source, 0, 8, 48000, constants, state) == noise.sample(
+            source, 0, 8, 48000, constants, saved
+        )
     for color in vectors['invalid_colors']:
         with pytest.raises(ValidationError):
             NoiseVoice.model_validate(vectors['voice'] | {'noise': color})
@@ -159,3 +170,19 @@ def test_brown_noise_rejects_invalid_state_or_rate(
 ) -> None:
     with pytest.raises(ValueError):
         brown_sample(0, index, previous, sample_rate)
+
+
+def test_colored_noise_flat_slope_is_white() -> None:
+    source = noise.Colored(kind='colored', slope_db_per_octave=0)
+    constants = noise.coefficients(source, 48000)
+    state = [0.0] * noise.memory_size(source)
+    for i in range(16):
+        assert noise.sample(source, 42, i, 48000, constants, state) == white_sample(
+            42, i
+        )
+
+
+def test_noise_band_must_fit_the_sample_rate() -> None:
+    source = noise.BandLimited(kind='band_limited', low_hz=400, high_hz=24000)
+    with pytest.raises(ValueError, match='Nyquist'):
+        noise.coefficients(source, 48000)

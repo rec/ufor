@@ -4,8 +4,19 @@
     "mapping": {"lowest_key": 0, "highest_key": 127, "pitch_tracking": false},
     "channels": [{"input": "mono", "output": "mono", "gain": 1}]
   },
-  "colors": ["white", "pink", "brown"],
-  "invalid_colors": ["blue", "Pink"],
+  "colors": ["white", "pink", "brown", "blue", "violet", "binary", "gaussian"],
+  "invalid_colors": ["unknown", "Pink", {"kind":"dust","density_hz":0}, {"kind":"lfsr","bits":8}, {"kind":"colored","slope_db_per_octave":7}, {"kind":"crackle","chaos":3}, {"kind":"band_limited","low_hz":300,"high_hz":200}, {"kind":"pitched","frequency_hz":-1}],
+  "sources": [
+    {"kind":"colored","slope_db_per_octave":-2.5},
+    {"kind":"dust","density_hz":30},
+    {"kind":"velvet","density_hz":3000},
+    {"kind":"stepped","rate_hz":440},
+    {"kind":"interpolated","rate_hz":500},
+    {"kind":"lfsr","bits":7},
+    {"kind":"crackle","chaos":1.95},
+    {"kind":"band_limited","low_hz":300,"high_hz":3000},
+    {"kind":"pitched","frequency_hz":220}
+  ],
   "pink": [
     {"key": 0, "index": 0, "sample_bits": "bfc37d4120b0d3b4"},
     {"key": 0, "index": 1, "sample_bits": "bfbafe16c517c0d5"},
