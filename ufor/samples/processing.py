@@ -913,6 +913,15 @@ class SoundSettings(ModulationSettings):
             )
         for parameter in self.modulation.parameters:
             target = parameter.target
+            if self._sampler and target.name in ('wavetable', 'granular'):
+                _, low, high = _source_target(target)
+                if (
+                    parameter.scope != control.Scope.voice
+                    or not low <= parameter.minimum <= parameter.maximum <= high
+                ):
+                    raise ValueError(
+                        'Sampler source parameter requires voice scope and valid bounds'
+                    )
             if target.name == 'modal_bank':
                 if (
                     parameter.scope != control.Scope.voice
@@ -1053,7 +1062,7 @@ class SoundSettings(ModulationSettings):
             default_value=default,
             scope=control.Scope.voice
             if route_depth_name(target)
-            or target.name in ('oscillator-pair', 'modal_bank')
+            or target.name in ('oscillator-pair', 'modal_bank', 'wavetable', 'granular')
             else None,
             minimum=TargetMinimum.unrestricted
             if self._uses_signed_multiplier(target)
@@ -1129,10 +1138,27 @@ def route_depth_name(target: Target) -> str | None:
     return None
 
 
+def _source_target(target: Target) -> tuple[Unit, float, float]:
+    match target.name, target.parameter:
+        case ('wavetable', 'scan') | ('granular', 'position' | 'freeze'):
+            return Unit.ratio, 0, 1
+        case 'granular', 'duration_seconds':
+            return Unit.seconds, 0.001, 2
+        case 'granular', 'density_hz':
+            return Unit.hz, 0.1, 1000
+    raise ValueError('Unknown sampler source target')
+
+
 def parameter_definition(
     settings: SoundSettings, target: modulation.Target
 ) -> tuple[modulation.Unit, float]:
     """Resolve native parameter addresses without a second route vocabulary."""
+    if settings._sampler and target.name in ('wavetable', 'granular'):
+        unit, _, _ = _source_target(target)
+        for parameter in settings.modulation.parameters:
+            if parameter.target == target:
+                return unit, parameter.default
+        raise ValueError('Missing sampler source parameter')
     if target.name == 'modal_bank' and settings.processing.modal_bank is not None:
         return settings.processing.modal_bank.parameter(target.parameter)
     if route_depth_name(target) is not None:

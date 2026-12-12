@@ -31,6 +31,7 @@ use references::TakeReferences;
 /// Slot data used by sampler traces and render preparation.
 #[derive(Debug)]
 pub struct PreparedSlots {
+    maximum_grains: usize,
     pub(super) trace_source_digest: [u8; 32],
     eligibility: Eligibility,
     settings: BTreeMap<Identifier, ResolvedSlotSettings>,
@@ -85,6 +86,11 @@ pub(super) struct TraceSlot {
 }
 
 impl PreparedSlots {
+    /// Simultaneous grains across all notes and slots of this instrument.
+    pub fn maximum_grains(&self) -> usize {
+        self.maximum_grains
+    }
+
     /// Read the slot and group declarations from a sampler body.
     ///
     /// The rest of the instrument is consumed by its respective preparation
@@ -96,6 +102,9 @@ impl PreparedSlots {
 
     pub(crate) fn decode(text: &str, limits: PreparationLimits) -> Result<Self, Error> {
         let instrument: Declaration<'_> = decode(text)?;
+        if !(1..=4096).contains(&instrument.maximum_grains) {
+            return Err(invalid("maximum_grains must be in [1, 4096]"));
+        }
         if instrument.release_attacks_by_key && !instrument.logical_release_checks_callback_attacks
         {
             return Err(invalid(
@@ -231,6 +240,12 @@ impl PreparedSlots {
             .iter()
             .map(|raw| decode(raw.get()))
             .collect::<Result<_, _>>()?;
+        let source_records = declarations
+            .iter()
+            .filter_map(|s| s.source.generated.as_ref())
+            .map(GeneratedSource::records)
+            .sum::<usize>();
+        limits.check_records(declarations.len() + source_records)?;
         unique_names(
             instrument.note_voice_pools.iter().map(|p| &p.name),
             "note voice pool",
@@ -333,6 +348,20 @@ impl PreparedSlots {
                 .transpose()?;
             let resolved = resolve_layers(decode(raw.get())?, group)?;
             let effective = sound::decode(&resolved, controls, limits)?;
+            for parameter in effective.modulation().parameters() {
+                let target = parameter.target();
+                let name = target.name().as_str();
+                if matches!(name, "wavetable" | "granular")
+                    && slot
+                        .source
+                        .generated
+                        .as_ref()
+                        .and_then(|s| s.parameter_default(name, target.parameter().as_str()))
+                        != Some(parameter.default_value())
+                {
+                    return Err(invalid("source target must match slot source and default"));
+                }
+            }
             if effective
                 .modulation()
                 .parameters()
@@ -440,6 +469,7 @@ impl PreparedSlots {
         }
         takes.validate_microphones()?;
         Ok(Self {
+            maximum_grains: instrument.maximum_grains,
             trace_source_digest: <sha2::Sha256 as sha2::Digest>::digest(text.as_bytes()).into(),
             eligibility: Eligibility::prepare(slots)?,
             settings,
@@ -576,8 +606,14 @@ fn add_modulated_lfos(names: &mut BTreeSet<String>, sound: &SoundSettings) {
     );
 }
 
+fn default_grains() -> usize {
+    128
+}
+
 #[derive(Deserialize)]
 struct Declaration<'a> {
+    #[serde(default = "default_grains")]
+    maximum_grains: usize,
     #[serde(default, rename = "kind")]
     _kind: Kind,
     #[serde(default)]
@@ -728,12 +764,29 @@ impl SlotDeclaration {
                     "Generated sources do not use file traversal or offsets",
                 ));
             }
-            if generated.phase_cycles().is_some()
-                && self
-                    .predicate
-                    .mapping
-                    .reference_pitch_hz()
-                    .is_none_or(|hz| !hz.is_finite())
+            let mut length = None;
+            for name in generated.source_slices() {
+                let region = slices
+                    .get(name)
+                    .ok_or_else(|| invalid("unknown generated source slice"))?;
+                let span = region.end_frame() - region.start_frame();
+                if matches!(generated, GeneratedSource::Wavetable { .. })
+                    && (span < 2 || length.is_some_and(|v| v != span))
+                {
+                    return Err(invalid(
+                        "wavetable cycles require equal lengths of at least two frames",
+                    ));
+                }
+                length = Some(span);
+            }
+            if !matches!(
+                generated,
+                GeneratedSource::Noise { .. } | GeneratedSource::Silence {}
+            ) && self
+                .predicate
+                .mapping
+                .reference_pitch_hz()
+                .is_none_or(|hz| !hz.is_finite())
             {
                 return Err(invalid(
                     "Pitched generated sources require finite reference_pitch_hz",

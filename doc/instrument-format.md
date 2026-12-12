@@ -242,7 +242,7 @@ pitch is required even when tracking is disabled. Silence supplies zero
 to the same per-voice processing and participates in voice admission,
 chokes, and note release.
 
-A zero-phase sine or band-limited slot can declare `random_phase = true`.
+A zero-phase sine, band-limited or wavetable slot can declare `random_phase = true`.
 Trace preparation selects one independent phase in `[0, 1)` from the performance
 seed and voice identity and records it as `oscillator_phase_cycles` at the
 voice start. Hash the ASCII domain `ufor-oscillator-phase-v1`, a zero byte,
@@ -309,9 +309,38 @@ Generated slots use note-on triggers and their authored envelopes. Slot
 delay and variation in delay, pitch, or gain remain available. File
 direction, playback mode, repeat and sample-end overrides, alignment,
 and variation in source offset apply only to file slots. Instrument file
-playback defaults do not apply to generated slots. A generated-only score
-can declare empty `assets` and `slices` lists. A mixed score declares
-decoded assets for its file slices.
+playback defaults do not apply to generated slots. Declare assets and slices
+for every recording used, including references inside a generated source.
+Scores without recordings can leave both lists empty.
+
+The [sampler examples](../conformance/sampler-instruments.json) show three
+mono note-on sources. Use the slot mapping and tuning for pitch. Reference
+mono slices by name, using their half-open bounds without file loop settings.
+Voice parameters must match the source kind and its authored defaults.
+
+* `wavetable` takes 1 to 256 ordered `cycles` of equal length, at least two
+  frames each. Each slice represents one period. Start at `phase_cycles`
+  in [0, 1). Linearly blend adjacent cycles at `wavetable.scan * (count - 1)`
+  using the same phase. Scan is a ratio in [0, 1]. Both defaults are zero.
+* `granular` reads a finite `slice` with a separate wrapping cursor per note.
+  Add `granular.position` as a fraction of the slice length and wrap.
+  `granular.freeze` at or above 0.5 holds the cursor while grain launches
+  continue. Both are ratios in [0, 1] starting at zero. Use Hann windows,
+  `granular.duration_seconds` from 0.001 to 2 seconds (default 0.1) and
+  `granular.density_hz` from 0.1 to 1000 Hz (default 20). Set
+  `body.maximum_grains` from 1 to 4096 (default 128) across all voices.
+  Skip launches at capacity without displacing active grains.
+* `partials` takes 1 to 256 sinusoids with positive `frequency_hz`, signed
+  `gain` and `phase_cycles` in [0, 1) (default zero). Multiply each gain
+  by its `amplitude` track. On the positive integer `frame_rate_hz` clock,
+  start at frame zero, interpolate nonnegative values linearly between
+  strictly increasing integer frames and hold the final value. Add the
+  optional `residual_slice` once from note onset.
+
+For measurement stimuli, layer sine and seeded noise slots, use explicit
+channel gains and filters, and sequence the notes by channel. For repeatable
+sample identity across renderers, seal the calibrated output as a recording
+and play that asset. Calibration and export belong to the renderer.
 
 Sampler `processing.amplitude` accepts signed ratio bounds and multiplying
 route amounts. A negative ratio reverses signal polarity. The amplifier

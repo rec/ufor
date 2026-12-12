@@ -707,6 +707,32 @@ impl SoundSettings {
                 minimum: TargetMinimum::Unrestricted,
             }));
         }
+        if self.sampler && matches!(name, "wavetable" | "granular") {
+            let (unit, low, high) = match (name, field) {
+                ("wavetable", "scan") | ("granular", "position" | "freeze") => {
+                    (Unit::Ratio, 0.0, 1.0)
+                }
+                ("granular", "duration_seconds") => (Unit::Seconds, 0.001, 2.0),
+                ("granular", "density_hz") => (Unit::Hz, 0.1, 1000.0),
+                _ => return Err(unknown(target)),
+            };
+            let parameter = self
+                .modulation()
+                .parameters()
+                .iter()
+                .find(|p| p.target() == target)
+                .ok_or_else(|| unknown(target))?;
+            if parameter.minimum() < low || parameter.maximum() > high {
+                return Err(invalid("sampler source parameter outside domain"));
+            }
+            return Ok(TargetResolution::Resolved(ResolvedTarget {
+                unit,
+                default_value: parameter.default_value(),
+                duration: None,
+                scope: Some(Scope::Voice),
+                minimum: TargetMinimum::Unrestricted,
+            }));
+        }
         if self.sampler && name == "oscillator-pair" {
             let (unit, default_value) = match field {
                 "detune_cents" => (Unit::Cents, 0.0),

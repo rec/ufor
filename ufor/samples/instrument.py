@@ -65,9 +65,13 @@ from .selection import (
 )
 from .source import (
     GeneratedSource,
+    GranularSource,
     OscillatorPairSource,
+    PartialsSource,
     PitchedGeneratedSource,
+    WavetableSource,
     generated_input_channels,
+    source_slices,
 )
 from .variation import Variation
 from .window import SourceWindowControls
@@ -417,9 +421,9 @@ class GeneratedSampleSlot(_Slot):
             and self.source.phase_cycles == 0
         ):
             raise ValueError('Random phase requires a zero-phase periodic source')
-        if isinstance(self.source, PitchedGeneratedSource) and (
-            pitch is None or not isfinite(pitch)
-        ):
+        if isinstance(
+            self.source, PitchedGeneratedSource | GranularSource | PartialsSource
+        ) and (pitch is None or not isfinite(pitch)):
             raise ValueError(
                 'Pitched generated sources require finite reference_pitch_hz'
             )
@@ -451,6 +455,9 @@ class SampleInstrument(Model):
     """Sample instrument body. Slice frames belong to each referenced native asset."""
 
     kind: Literal['sample_instrument'] = 'sample_instrument'
+    maximum_grains: int = Field(
+        default=128, ge=1, le=4096, strict=True, exclude_if=lambda v: v == 128
+    )
     pan_law: PanLaw = PanLaw.native
     logical_release_at_note_off: bool = Field(
         default=False, strict=True, exclude_if=lambda v: not v
@@ -516,7 +523,15 @@ class SampleInstrument(Model):
             maximum = envelfo_contract.record_limit(
                 info.context.get('max_records', 10000)
             )
-            envelfo_contract.check_records(len(self.slots), maximum)
+            records = len(self.slots)
+            for slot in self.slots:
+                if isinstance(slot, GeneratedSampleSlot):
+                    records += len(source_slices(slot.source))
+                    if isinstance(slot.source, PartialsSource):
+                        records += sum(
+                            1 + len(p.amplitude) for p in slot.source.partials
+                        )
+            envelfo_contract.check_records(records, maximum)
             if self.effect_buses:
                 envelfo_contract.check_records(
                     sum(1 + len(b.returns) for b in self.effect_buses)
@@ -568,10 +583,10 @@ class SampleInstrument(Model):
             self.settings.controls, allow_stage_controls=True
         )
         if any(
-            p.target.name == 'oscillator-pair'
+            p.target.name in ('oscillator-pair', 'wavetable', 'granular')
             for p in self.settings.modulation.parameters
         ):
-            raise ValueError('Oscillator pair modulation belongs to sampler slots')
+            raise ValueError('Source modulation belongs to sampler slots')
         for group in self.groups:
             group.validate_controls(self.settings.controls, allow_stage_controls=True)
             if group.selection is not None and group.selection not in selections:
@@ -589,6 +604,29 @@ class SampleInstrument(Model):
                 )
             group = slot_groups.get(slot.group) if slot.group is not None else None
             effective = effective_settings(slot, group)
+            if isinstance(slot, GeneratedSampleSlot):
+                length = None
+                for name in source_slices(slot.source):
+                    if name not in slices:
+                        raise ValueError(f'Unknown source slice: {name}')
+                    region = slices[name]
+                    span = region.end_frame - region.start_frame
+                    if isinstance(slot.source, WavetableSource):
+                        if span < 2 or length is not None and span != length:
+                            raise ValueError(
+                                'Cycles must be equal and at least two frames long'
+                            )
+                        length = span
+            for parameter in effective.modulation.parameters:
+                target = parameter.target
+                if target.name in ('wavetable', 'granular') and (
+                    not isinstance(slot, GeneratedSampleSlot)
+                    or slot.source.kind != target.name
+                    or getattr(slot.source, target.parameter) != parameter.default
+                ):
+                    raise ValueError(
+                        'Source target must match the slot source and its default'
+                    )
             if any(
                 p.target.name == 'oscillator-pair'
                 for p in effective.modulation.parameters
@@ -967,6 +1005,11 @@ class SampleInstrumentScore(InterfaceScore):
         groups = {g.name: g for g in self.body.groups}
         for slot in self.body.slots:
             effective = effective_settings(slot, groups.get(slot.group))
+            if isinstance(slot, GeneratedSampleSlot) and any(
+                len(assets[slices[n].asset].audio.channels) != 1
+                for n in source_slices(slot.source)
+            ):
+                raise ValueError('Generated source slices must be mono')
             channels = (
                 assets[slices[slot.slice].asset].audio.channels
                 if isinstance(slot, SampleSlot)

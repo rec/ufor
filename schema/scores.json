@@ -278,6 +278,28 @@
       "title": "Alternating",
       "type": "object"
     },
+    "AmplitudePoint": {
+      "additionalProperties": false,
+      "properties": {
+        "frame": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Frame",
+          "type": "integer"
+        },
+        "value": {
+          "minimum": 0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "frame",
+        "value"
+      ],
+      "title": "AmplitudePoint",
+      "type": "object"
+    },
     "Animation": {
       "additionalProperties": false,
       "properties": {
@@ -9423,11 +9445,14 @@
           "discriminator": {
             "mapping": {
               "band_limited": "#/$defs/BandLimitedSource",
+              "granular": "#/$defs/GranularSource",
               "noise": "#/$defs/NoiseSource",
               "oscillator_pair": "#/$defs/OscillatorPairSource",
+              "partials": "#/$defs/PartialsSource",
               "silence": "#/$defs/SilenceSource",
               "sine": "#/$defs/SineSource",
-              "unison": "#/$defs/UnisonSource"
+              "unison": "#/$defs/UnisonSource",
+              "wavetable": "#/$defs/WavetableSource"
             },
             "propertyName": "kind"
           },
@@ -9445,10 +9470,19 @@
               "$ref": "#/$defs/OscillatorPairSource"
             },
             {
+              "$ref": "#/$defs/WavetableSource"
+            },
+            {
               "$ref": "#/$defs/SilenceSource"
             },
             {
               "$ref": "#/$defs/NoiseSource"
+            },
+            {
+              "$ref": "#/$defs/GranularSource"
+            },
+            {
+              "$ref": "#/$defs/PartialsSource"
             }
           ],
           "title": "Source"
@@ -9612,6 +9646,54 @@
         "terminals"
       ],
       "title": "Grammar",
+      "type": "object"
+    },
+    "GranularSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "granular",
+          "default": "granular",
+          "title": "Kind",
+          "type": "string"
+        },
+        "slice": {
+          "title": "Slice",
+          "type": "string"
+        },
+        "position": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Position",
+          "type": "number"
+        },
+        "freeze": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Freeze",
+          "type": "number"
+        },
+        "duration_seconds": {
+          "default": 0.1,
+          "maximum": 2,
+          "minimum": 0.001,
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "density_hz": {
+          "default": 20,
+          "maximum": 1000,
+          "minimum": 0.1,
+          "title": "Density Hz",
+          "type": "number"
+        }
+      },
+      "required": [
+        "slice"
+      ],
+      "title": "GranularSource",
       "type": "object"
     },
     "Granulator": {
@@ -15081,6 +15163,86 @@
       "title": "Part",
       "type": "object"
     },
+    "Partial": {
+      "additionalProperties": false,
+      "properties": {
+        "frequency_hz": {
+          "exclusiveMinimum": 0,
+          "title": "Frequency Hz",
+          "type": "number"
+        },
+        "phase_cycles": {
+          "default": 0,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Phase Cycles",
+          "type": "number"
+        },
+        "gain": {
+          "title": "Gain",
+          "type": "number"
+        },
+        "amplitude": {
+          "items": {
+            "$ref": "#/$defs/AmplitudePoint"
+          },
+          "minItems": 1,
+          "title": "Amplitude",
+          "type": "array"
+        }
+      },
+      "required": [
+        "frequency_hz",
+        "gain",
+        "amplitude"
+      ],
+      "title": "Partial",
+      "type": "object"
+    },
+    "PartialsSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "partials",
+          "default": "partials",
+          "title": "Kind",
+          "type": "string"
+        },
+        "frame_rate_hz": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Frame Rate Hz",
+          "type": "integer"
+        },
+        "partials": {
+          "items": {
+            "$ref": "#/$defs/Partial"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Partials",
+          "type": "array"
+        },
+        "residual_slice": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Residual Slice"
+        }
+      },
+      "required": [
+        "frame_rate_hz",
+        "partials"
+      ],
+      "title": "PartialsSource",
+      "type": "object"
+    },
     "PartyMode": {
       "additionalProperties": false,
       "properties": {
@@ -18170,6 +18332,13 @@
           "default": "sample_instrument",
           "title": "Kind",
           "type": "string"
+        },
+        "maximum_grains": {
+          "default": 128,
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Maximum Grains",
+          "type": "integer"
         },
         "pan_law": {
           "$ref": "#/$defs/PanLaw",
@@ -23238,6 +23407,45 @@
         "name"
       ],
       "title": "Waveshaper",
+      "type": "object"
+    },
+    "WavetableSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "wavetable",
+          "default": "wavetable",
+          "title": "Kind",
+          "type": "string"
+        },
+        "cycles": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Cycles",
+          "type": "array"
+        },
+        "phase_cycles": {
+          "default": 0,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Phase Cycles",
+          "type": "number"
+        },
+        "scan": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Scan",
+          "type": "number"
+        }
+      },
+      "required": [
+        "cycles"
+      ],
+      "title": "WavetableSource",
       "type": "object"
     },
     "WeightedSource": {

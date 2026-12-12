@@ -126,11 +126,20 @@ impl Inventory {
                     .ok_or_else(|| invalid(format!("Unknown slice: {}", slice.as_str())))?;
                 assets[asset].1
             } else {
-                generated_channels = slot
+                let source = slot
                     .source
                     .generated
                     .as_ref()
-                    .expect("validated generated slot")
+                    .expect("validated generated slot");
+                for name in source.source_slices() {
+                    let asset = slices
+                        .get(name)
+                        .ok_or_else(|| invalid("unknown generated source slice"))?;
+                    if assets[asset].1.len() != 1 {
+                        return Err(invalid("generated source slices must be mono"));
+                    }
+                }
+                generated_channels = source
                     .input_channels()
                     .iter()
                     .map(|name| (*name).to_owned())

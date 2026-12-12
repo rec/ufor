@@ -13,6 +13,62 @@ use ufor::score::Score;
 use ufor::voice_start::noise_stream_key;
 
 #[test]
+fn recording_backed_sources_and_voice_controls() {
+    let case = case();
+    let mut data = case["score"].clone();
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../conformance/sampler-instruments.json"
+    ))
+    .unwrap();
+    data["body"]["slices"] = fixture["slices"].clone();
+    data["body"]["slots"] = fixture["slots"].clone();
+    data["body"]["maximum_grains"] = json!(64);
+    data["body"]["settings"]["controls"] = json!({"pressure":{},"pedal":{}});
+    let limits = PreparationLimits::default();
+    let read = |value: &Value| parse_score(&value.to_string(), Format::Json, limits);
+    let document = read(&data).unwrap();
+    let Score::Instrument(score) = &document else {
+        panic!("expected sampler")
+    };
+    assert_eq!(score.slots().maximum_grains(), 64);
+    for format in [Format::Json, Format::Toml] {
+        let text = score_text(&document, format).unwrap();
+        let restored = parse_score(&text, format, limits).unwrap();
+        // TOML places scalars before nested tables in the raw sampler body.
+        assert_eq!(
+            serde_json::from_str::<Value>(&score_text(&restored, Format::Json).unwrap()).unwrap(),
+            serde_json::from_str::<Value>(&score_text(&document, Format::Json).unwrap()).unwrap()
+        );
+    }
+    let events: Vec<PerformanceEvent> = serde_json::from_value(case["events"].clone()).unwrap();
+    let result = serde_json::to_value(trace::prepare(score.slots(), &events, 0).unwrap()).unwrap();
+    for slot in fixture["slots"].as_array().unwrap() {
+        assert!(
+            result["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["source"]["kind"] == slot["source"]["kind"])
+        );
+    }
+    for cap in [0, 4097] {
+        data["body"]["maximum_grains"] = json!(cap);
+        assert!(read(&data).is_err());
+    }
+    data["body"]
+        .as_object_mut()
+        .unwrap()
+        .remove("maximum_grains");
+    data["body"]["slots"][0]["source"]["scan"] = json!(0.75);
+    assert!(read(&data).is_err());
+    data["body"]["slots"] = json!([fixture["slots"][2]]);
+    for source in fixture["invalid_sources"].as_array().unwrap() {
+        data["body"]["slots"][0]["source"] = source.clone();
+        assert!(read(&data).is_err(), "{source}");
+    }
+}
+
+#[test]
 fn mixed_sources_resolve_real_assets_and_emit_source_specific_traces() {
     let case = case();
     let limits = PreparationLimits::default();

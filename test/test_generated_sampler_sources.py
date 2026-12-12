@@ -40,6 +40,41 @@ def test_mixed_and_generated_only_scores_round_trip_with_the_same_source_contrac
     assert parse_score(score_toml(generated), 'toml') == generated
 
 
+def test_recording_backed_sources_and_voice_controls() -> None:
+    case = _case()
+    data = case['score']
+    fixture = Path(__file__).parents[1] / 'conformance/sampler-instruments.json'
+    instruments = json.loads(fixture.read_text())
+    body = data['body']
+    body.update(
+        slots=instruments['slots'], slices=instruments['slices'], maximum_grains=64
+    )
+    body['settings']['controls'] = {'pressure': {}, 'pedal': {}}
+    score = parse_score(json.dumps(data), 'json')
+    assert isinstance(score, SampleInstrumentScore)
+    assert score.body.maximum_grains == 64
+    assert parse_score(score_toml(score)) == score
+    assert parse_score(score_json(score), 'json') == score
+    events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
+    result = prepare(score.body, events, seed=0)
+    assert {
+        a.source.kind for a in result.actions if isinstance(a, VoiceStart) and a.source
+    } == {'wavetable', 'granular', 'partials'}
+    for cap in (0, 4097):
+        body['maximum_grains'] = cap
+        with pytest.raises(ValueError):
+            parse_score(json.dumps(data), 'json')
+    del body['maximum_grains']
+    body['slots'][0]['source']['scan'] = 0.75
+    with pytest.raises(ValueError):
+        parse_score(json.dumps(data), 'json')
+    body['slots'] = body['slots'][2:]
+    for source in instruments['invalid_sources']:
+        body['slots'][0]['source'] = source
+        with pytest.raises(ValueError):
+            parse_score(json.dumps(data), 'json')
+
+
 def test_generated_sampler_trace_preserves_source_and_lifecycle() -> None:
     case = _case()
     score = SampleInstrumentScore.model_validate(case['score'])

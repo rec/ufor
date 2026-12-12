@@ -1,0 +1,56 @@
+{
+  "slices": [
+    {"name":"a","asset":"clip","start_frame":0,"end_frame":256},
+    {"name":"b","asset":"clip","start_frame":256,"end_frame":512},
+    {"name":"take","asset":"clip","start_frame":512,"end_frame":48000}
+  ],
+  "slots": [
+    {
+      "name":"vowel","source":{"kind":"wavetable","cycles":["a","b"],"scan":0.25,"phase_cycles":0},
+      "mapping":{"lowest_key":0,"highest_key":127,"reference_pitch_hz":440},
+      "channels":[{"input":"mono","output":"left","gain":1}],
+      "bindings":[{"name":"force","kind":"control","control":"pressure"}],
+      "modulation":{
+        "parameters":[{"target":{"name":"wavetable","parameter":"scan"},"unit":"ratio","scope":"voice","minimum":0,"maximum":1,"default":0.25}],
+        "sources":[{"name":"force","scope":"trigger","minimum":0,"maximum":1}],
+        "routes":[{"name":"move","source":"force","target":{"name":"wavetable","parameter":"scan"},"operation":"add","unit":"ratio","points":[{"input":0,"amount":0},{"input":1,"amount":0.75}]}]
+      }
+    },
+    {
+      "name":"cloud","source":{"kind":"granular","slice":"take","position":0.25,"duration_seconds":0.04,"density_hz":30,"freeze":0},
+      "mapping":{"lowest_key":0,"highest_key":127,"reference_pitch_hz":440},
+      "channels":[{"input":"mono","output":"left","gain":1}],
+      "bindings":[{"name":"hold","kind":"control","control":"pedal"}],
+      "modulation":{
+        "parameters":[
+          {"target":{"name":"granular","parameter":"position"},"unit":"ratio","scope":"voice","minimum":0,"maximum":1,"default":0.25},
+          {"target":{"name":"granular","parameter":"freeze"},"unit":"ratio","scope":"voice","minimum":0,"maximum":1,"default":0},
+          {"target":{"name":"granular","parameter":"duration_seconds"},"unit":"seconds","scope":"voice","minimum":0.001,"maximum":2,"default":0.04},
+          {"target":{"name":"granular","parameter":"density_hz"},"unit":"hz","scope":"voice","minimum":0.1,"maximum":1000,"default":30}
+        ],
+        "sources":[{"name":"hold","scope":"part","minimum":0,"maximum":1}],
+        "routes":[{"name":"freeze","source":"hold","target":{"name":"granular","parameter":"freeze"},"operation":"add","unit":"ratio","points":[{"input":0,"amount":0},{"input":1,"amount":1}]}]
+      }
+    },
+    {
+      "name":"bell","source":{"kind":"partials","frame_rate_hz":48000,
+        "partials":[{"frequency_hz":440,"phase_cycles":0.25,"gain":0.5,"amplitude":[{"frame":0,"value":1},{"frame":48000,"value":0}]}],
+        "residual_slice":"take"},
+      "mapping":{"lowest_key":0,"highest_key":127,"reference_pitch_hz":440},
+      "channels":[{"input":"mono","output":"right","gain":1}]
+    }
+  ],
+  "invalid_sources": [
+    {"kind":"wavetable","cycles":[]},
+    {"kind":"wavetable","cycles":["a","take"]},
+    {"kind":"wavetable","cycles":["unknown"]},
+    {"kind":"wavetable","cycles":["a"],"scan":1.1},
+    {"kind":"granular","slice":"take","freeze":-1},
+    {"kind":"granular","slice":"take","duration_seconds":0},
+    {"kind":"granular","slice":"take","density_hz":1001},
+    {"kind":"partials","frame_rate_hz":48000,"partials":[]},
+    {"kind":"partials","frame_rate_hz":48000,"partials":[{"frequency_hz":440,"gain":1,"amplitude":[{"frame":1,"value":1}]}]},
+    {"kind":"partials","frame_rate_hz":48000,"partials":[{"frequency_hz":440,"gain":1,"amplitude":[{"frame":0,"value":1},{"frame":0,"value":0}]}]},
+    {"kind":"partials","frame_rate_hz":48000,"partials":[{"frequency_hz":440,"gain":1,"amplitude":[{"frame":0,"value":1}]}],"residual_slice":"missing"}
+  ]
+}

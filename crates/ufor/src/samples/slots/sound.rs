@@ -31,10 +31,8 @@ pub(super) fn validate_common(settings: &SoundSettings) -> Result<(), Error> {
     }
     for parameter in settings.modulation().parameters() {
         let name = parameter.target().name().as_str();
-        if name == "oscillator-pair" {
-            return Err(invalid(
-                "Oscillator pair modulation belongs to sampler slots",
-            ));
+        if matches!(name, "oscillator-pair" | "wavetable" | "granular") {
+            return Err(invalid("Source modulation belongs to sampler slots"));
         }
         if parameter.scope() != Scope::Voice
             && (name == "processing" || name.starts_with("eq-") || name.starts_with("filter-"))
