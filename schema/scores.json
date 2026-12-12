@@ -12478,6 +12478,18 @@
           "default": null,
           "title": "Channel Pressure"
         },
+        "program_change": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Program Change"
+        },
         "polyphonic_pressure": {
           "default": false,
           "title": "Polyphonic Pressure",

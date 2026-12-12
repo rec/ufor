@@ -53,6 +53,11 @@ Optional `channel_pressure` names a control that accepts 0 through 1.
 MIDI 1 channel pressure sends a part-scoped control value of `pressure / 127`
 to that destination. An input without this binding ignores channel pressure.
 
+Optional `program_change` maps MIDI 1 Program Change on the input's channels
+to a part control accepting 0 through 1. Program numbers are zero-based.
+The control receives `program / 127` and uses its declared default until
+the first message. Omit the binding to ignore Program Change.
+
 Set `polyphonic_pressure = true` to emit a `key_pressure` performance event
 from each MIDI 1 polyphonic pressure message. The event uses the mapped part,
 the supplied key and the normalized value `pressure / 127`. The default is

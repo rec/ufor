@@ -47,6 +47,9 @@ class MidiPerformanceInput(Model):
     channel_pressure: Identifier | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+    program_change: Identifier | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     polyphonic_pressure: StrictBool = Field(default=False, exclude_if=lambda v: not v)
 
     @model_validator(mode='after')
@@ -79,6 +82,7 @@ class PerformanceBindingScore(Score):
             + len(m.controllers)
             + int(m.pitch_bend is not None)
             + int(m.channel_pressure is not None)
+            + int(m.program_change is not None)
             + int(m.tuning is not None)
             for m in self.body.midi
         )

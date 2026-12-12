@@ -112,6 +112,33 @@ fn midi_channel_pressure_routes_only_bound_channels() {
 }
 
 #[test]
+fn program_changes_are_optional_channel_scoped_part_controls() {
+    let mut score: Value = serde_json::from_str(BINDINGS).unwrap();
+    score["body"]["midi"][0]["program_change"] = json!("program");
+    let mut context =
+        json!({"controls": {"volume": {"polarity": "bipolar"}, "bend": {"polarity": "bipolar"}}});
+    let prepare = |context: &Value| {
+        parse_midi_bindings(
+            &score.to_string(),
+            &context.to_string(),
+            Format::Json,
+            PreparationLimits::default(),
+        )
+    };
+    assert!(prepare(&context).is_err());
+    context["controls"]["program"] = json!({});
+    let bindings = prepare(&context).unwrap();
+    for program in [0, 1, 127] {
+        let mapped = bindings.program_change(1, program).unwrap().unwrap();
+        assert_eq!(mapped.part.as_str(), "lead");
+        assert_eq!(mapped.control.as_str(), "program");
+        assert_eq!(mapped.value, f64::from(program) / 127.0);
+    }
+    assert!(bindings.program_change(2, 1).unwrap().is_none());
+    assert!(bindings.program_change(1, 128).is_err());
+}
+
+#[test]
 fn midi_preparation_checks_instrument_domains_and_resolves_channel_tunings() {
     let mut document: Value = serde_json::from_str(BINDINGS).unwrap();
     let mut context = json!({"controls": {"volume": {"polarity": "bipolar"}, "bend": {}}});

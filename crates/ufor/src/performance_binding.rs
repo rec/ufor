@@ -71,6 +71,7 @@ impl PerformanceBindingScore {
                     + input.controllers.len()
                     + usize::from(input.pitch_bend.is_some())
                     + usize::from(input.channel_pressure.is_some())
+                    + usize::from(input.program_change.is_some())
                     + usize::from(input.tuning.is_some())
             })
             .sum::<usize>()
@@ -338,6 +339,9 @@ impl MidiBindings {
                 if let Some(pressure) = &input.channel_pressure {
                     validate_control(controls, pressure, 0.0, 1.0)?;
                 }
+                if let Some(program) = &input.program_change {
+                    validate_control(controls, program, 0.0, 1.0)?;
+                }
             }
             if let Some(reference) = &input.tuning {
                 let key = reference.key();
@@ -449,6 +453,23 @@ impl MidiBindings {
         }))
     }
 
+    pub fn program_change(
+        &self,
+        channel: u8,
+        program: u8,
+    ) -> Result<Option<ControlValue<'_>>, Error> {
+        if program > 127 {
+            return Err(invalid("MIDI program must be in [0, 127]"));
+        }
+        Ok(self.input(channel).and_then(|input| {
+            Some(ControlValue {
+                part: &input.part,
+                control: input.program_change.as_ref()?,
+                value: f64::from(program) / 127.0,
+            })
+        }))
+    }
+
     pub fn polyphonic_pressure(
         &self,
         channel: u8,
@@ -507,6 +528,8 @@ struct Input {
     pitch_bend: Option<PitchBend>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     channel_pressure: Option<Identifier>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    program_change: Option<Identifier>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     polyphonic_pressure: bool,
     tuning: Option<ScoreReference>,
