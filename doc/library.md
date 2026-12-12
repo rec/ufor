@@ -41,10 +41,11 @@ The configuration itself is excluded from discovery. Configuration and TOML
 score files use UTF-8 on every platform. Score TOML uses the
 [portable document limits](validation.md), including signed 64-bit integers.
 Stored addresses use `/` separators.
-Library roots must be trusted local directories. Links are skipped during
-discovery, but concurrent filesystem changes can replace a checked path before
-it is read; the reader does not provide a security boundary against a process
-that can modify the root.
+Use trusted local roots and parent directories. Readers skip links and
+check the opened file before reading. Unix readers also check file identity
+and open without blocking on a replacement FIFO. These checks cannot prevent
+changes to parent directories or edits in place. Keep the tree stable during
+a scan, especially when loading Python scores.
 
 ## Select scores
 

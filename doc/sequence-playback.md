@@ -51,11 +51,15 @@ Each returned `PlaybackIteration` contains native `timebase`, `start`, `end`,
 
 With `omit_active`, notes begun before the selection, their trigger controls,
 and their later releases are omitted. Newly triggered notes still play normally.
-Events exactly at the end are excluded. An empty selection is rejected; a
-nonempty interval containing no events produces silence of the requested length.
+Events exactly at the end are excluded. An empty selection is rejected.
+For a note starting at tick 1 and released at tick 9, selecting [3, 5)
+contains no authored events. With `retrigger_active` the planner starts
+the note at the destination and releases it two ticks later. With
+`omit_active` the selection plays no notes.
 
 Owned trigger IDs are `clip-{length of name}-{name}-{iteration}-{original ID}`.
-Iterations start at zero. The length prefix prevents ambiguous clip names from
+Before returning an iterator, both planners check that every owned ID fits
+in 4,096 characters even at the last iteration. Iterations start at zero. The length prefix prevents ambiguous clip names from
 colliding. Concurrent selections must have different names. Generated semantic
 ordinals follow playback order; capture ordinals retain their source identities.
 

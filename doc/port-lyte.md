@@ -1,6 +1,6 @@
 # lyte integration
 
-The port to Ufor light scores is implemented. Ufor owns portable effect settings,
+uFor owns portable effect settings,
 layouts, composition, selectors, and public parameter contracts. lyte owns frame
 generation, mutable renderer state, installation/device configuration, preview,
 and physical output. There is no Ufor dependency on lyte or NumPy.
@@ -37,15 +37,3 @@ when they use the same definition. Cue activation begins the child's local
 clock at zero; seeking a stateful effect requires replay or a valid checkpoint.
 The [light format](light-format.md) defines clipping, placement, crossfades,
 controls, and exact logical-clock semantics.
-
-## Evidence boundaries
-
-Ufor's fixtures cover geometry, wiring, composition math, and scalar controls.
-They do not establish exact cross-language equivalence for stochastic effect
-renderers. That requires renderer fixtures with specified RNG initialization,
-step order, precision, reference revision, and tolerances.
-
-Physical Twinkly and Art-Net behavior remains deployment-specific validation;
-model acceptance and renderer unit tests cannot establish device output. Consult
-lyte's current tests and deployment records for that evidence rather than the
-historical port's test totals or dependency revisions.

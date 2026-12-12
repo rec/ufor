@@ -23,7 +23,7 @@ historical wire format, not the producer. safaz owns SFZ conversion.
 | Define reusable generators | `envelfo.EnvelfoScore`, `LFO`, `Envelope`, `Stages`, `SampleHold`, `Patch`; stateful execution belongs to enveLFO |
 | Materialize a generator score | `envelfo.instantiate_envelfo`; native `envelfo::EnvelfoScore::instantiate` |
 | Check supplied generator binding facts | `samples.processing.validate_generator_bindings`; native `samples::bindings::validate_generator_bindings`, returning explicit outstanding checks |
-| Describe audio effect graphs | `audio_effects.EffectGraph`, `ActionBatch`, `validate_action`, `validate_batch`; execution belongs to enge |
+| Describe audio effect graphs | Python `audio_effects.EffectGraph`, `ActionBatch`, `validate_action`, `validate_batch`. Rust `effects::topology::Topology` and `effects::actions`. Execution belongs to enge |
 | Describe arpeggiation | `arpeggiator.ArpeggiatorScore`; `arpeggiator_capture` owns captured phrases/occurrences; `arpeggiator_ports` owns controls and notifications |
 | Read Yamaha patch bytes | `vl70.parse_vl70`, `dx7.parse_dx7`, `tx81z.parse_tx81z`; no device I/O |
 | Inspect TX81Z performance allocations | `tx81z.TX81ZEntry.performance`, `TX81ZPerformance.instruments`; lossless PCED bytes and decoded allocation/LFO selectors |
@@ -32,7 +32,7 @@ historical wire format, not the producer. safaz owns SFZ conversion.
 | Realize scalar instrument pitch | `synth.frequency` consumes prepared Hz and final routed cents; `samples.playback.pitch_ratio` combines tracked pitch, tuning, and resolved variation |
 | Work with pitch | `tuning`, `scale`, `scala`, `oscillator`; `number.PitchNumber`, `cents_to_ratio`, `ratio_to_cents` preserve explicit arithmetic intent |
 | Declare finite scalar fields | `base.FiniteScalar`; `base.NoteKey` is a strict integer musical selection key, independent of rendered pitch |
-| Describe lights | `lights` owns layouts/contracts, `light_animation` composes effects, `effects` contains light effect definitions, `light_math` evaluates geometry/color scalars |
+| Describe lights | Python `lights` defines layouts, `light_animation` composes `effects`, and `light_math` evaluates geometry and color. Rust uses `light_effects::Effect` and `light_animation` |
 | Bind an adapter | `binding.StreamContract` summarizes capabilities; `StreamMapping.stream` selects a declared stream and `native` names its adapter endpoint; bindings store these in `stream_mappings` |
 
 `modulation.Target.name` identifies an owner in the containing model's namespace.

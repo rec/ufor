@@ -1,5 +1,7 @@
 //! UTF-8 JSON/TOML interchange for the implemented bodies and score kinds.
 
+mod json;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -603,7 +605,9 @@ fn parse_sound_settings_for_owner(
 }
 
 pub fn sound_settings_text(value: &SoundSettings, format: Format) -> Result<String, Error> {
-    write(value, format)
+    let text = write(value, format)?;
+    parse_value(&text, format)?;
+    Ok(text)
 }
 
 /// Validate document budgets before typed decoding of the original map order.
@@ -679,6 +683,13 @@ pub fn parse_score(text: &str, format: Format, limits: PreparationLimits) -> Res
 
 /// Convert a decoded version 3 score to the version 4 asset representation.
 pub fn migrate_score_v3(mut value: Value, limits: PreparationLimits) -> Result<Score, Error> {
+    check_budget(&value, false)?;
+    migrate(&mut value)?;
+    let text = serde_json::to_string(&value).map_err(|e| Error::Invalid(e.to_string()))?;
+    parse_score(&text, Format::Json, limits)
+}
+
+fn migrate(value: &mut Value) -> Result<(), Error> {
     if value["format"] != "recs" || value["version"].as_i64() != Some(3) {
         return Err(Error::Invalid(
             "migration requires a recs version 3 score".into(),
@@ -696,10 +707,23 @@ pub fn migrate_score_v3(mut value: Value, limits: PreparationLimits) -> Result<S
                 })?;
             migrate_assets(body.get_mut("assets"))?;
         }
+        Some("arrangement" | "animation") => {
+            if let Some(parts) = value
+                .pointer_mut("/body/parts")
+                .and_then(Value::as_array_mut)
+            {
+                for part in parts {
+                    if let Some(child) = part.get_mut("score") {
+                        if child["version"] == 3 {
+                            migrate(child)?;
+                        }
+                    }
+                }
+            }
+        }
         _ => (),
     }
-    let text = serde_json::to_string(&value).map_err(|e| Error::Invalid(e.to_string()))?;
-    parse_score(&text, Format::Json, limits)
+    Ok(())
 }
 
 pub fn score_text(value: &Score, format: Format) -> Result<String, Error> {
@@ -735,31 +759,43 @@ pub fn score_text(value: &Score, format: Format) -> Result<String, Error> {
 pub fn parse_value(text: &str, format: Format) -> Result<Value, Error> {
     check_score_characters(text)?;
     let value = match format {
-        Format::Json => serde_json::from_str(text).map_err(|e| Error::Invalid(e.to_string()))?,
+        Format::Json => return json::parse(text),
         Format::Toml => {
             let value: toml::Value =
                 toml::from_str(text).map_err(|e| Error::Invalid(e.to_string()))?;
             serde_json::to_value(value).map_err(|e| Error::Invalid(e.to_string()))?
         }
     };
-    let mut pending = vec![(&value, 0)];
+    check_budget(&value, true)?;
+    Ok(value)
+}
+
+fn check_budget(value: &Value, toml: bool) -> Result<(), Error> {
+    let mut pending = vec![(value, 0)];
     let mut count = 0;
     while let Some((item, depth)) = pending.pop() {
         count += 1;
         if count > MAX_DOCUMENT_VALUES || depth > MAX_DOCUMENT_DEPTH {
             return Err(Error::Limit("document values or depth"));
         }
+        let remaining = MAX_DOCUMENT_VALUES - count - pending.len();
         match item {
+            Value::Array(values) if values.len() > remaining => {
+                return Err(Error::Limit("document values or depth"));
+            }
+            Value::Object(values) if values.len() > remaining => {
+                return Err(Error::Limit("document values or depth"));
+            }
             Value::Array(values) => pending.extend(values.iter().map(|v| (v, depth + 1))),
             Value::Object(values) => pending.extend(values.values().map(|v| (v, depth + 1))),
             // TOML has no null literal. The JSON conversion uses null for nonfinite floats.
-            Value::Null if matches!(format, Format::Toml) => {
+            Value::Null if toml => {
                 return Err(Error::Invalid("TOML numbers must be finite".into()));
             }
             _ => (),
         }
     }
-    Ok(value)
+    Ok(())
 }
 
 fn check_score_characters(text: &str) -> Result<(), Error> {

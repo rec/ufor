@@ -6,6 +6,11 @@ prepared start carries FM settings and a null oscillator. This is a distinct
 source definition, not a new oscillator waveform. Mixed source scores are
 portable; an engine may reject unsupported source profiles during preparation.
 
+In Rust, call `topology.validate_buffers(&outputs, &history)?` before rendering.
+Allocate at least one output per operator and one history sample per edge.
+Use operator indices from `topology.order()`. The result of `phase_offset`
+reports errors from your resolver. Invalid indices or short buffers can panic.
+
 `FM.operators` contains two through six uniquely named operators. An operator's
 latched `waveform` is `sine` by default. At phase `p` in [0, 1), sine is
 `sin(2*pi*p)`; square is +1 for `p < 1/2` and -1 otherwise; triangle is

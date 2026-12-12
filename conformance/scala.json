@@ -46,6 +46,11 @@
     "Oversized rational\n1\n9223372036854775808/1\n"
   ],
   "invalid_export": [
+    {"ratios":["1"],"repeat_ratio":"2","description":"!study"},
+    {"ratios":["1"],"repeat_ratio":"2","description":"  !study"},
+    {"ratios":["1"],"repeat_ratio":"2","description":"  "},
+    {"ratios":["1"],"repeat_ratio":"2","description":"title\u2028other"},
+    {"ratios":["1"],"repeat_ratio":"2","name":"title\nother"},
     {"ratios": ["1"]},
     {"ratios": ["5/4"], "repeat_ratio": "2"},
     {"ratios": ["9223372036854775807/9223372036854775806"], "repeat_ratio": "2"}

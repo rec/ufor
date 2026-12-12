@@ -59,6 +59,13 @@ pub fn scala_text(table: &RatioTable) -> Result<String, Error> {
     } else {
         table.description()
     };
+    if table.name().contains(line_break)
+        || description.contains(line_break)
+        || description.trim_matches(whitespace) != description
+        || description.starts_with('!')
+    {
+        return Err(Error::Invalid("invalid Scala metadata".into()));
+    }
     let mut lines = vec![
         format!("! {}", table.name()),
         "!".into(),
@@ -80,7 +87,11 @@ pub fn scala_text(table: &RatioTable) -> Result<String, Error> {
         ));
     }
     lines.push(String::new());
-    Ok(lines.join("\n"))
+    let text = lines.join("\n");
+    if text.chars().take(MAX_SCORE_CHARACTERS + 1).count() > MAX_SCORE_CHARACTERS {
+        return Err(Error::Limit("Scala scale characters"));
+    }
+    Ok(text)
 }
 
 fn pitch_expression(line: &str) -> String {

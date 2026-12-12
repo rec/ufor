@@ -24,6 +24,19 @@ from ufor.tuning import (
 CASES = json.loads((Path(__file__).parents[1] / 'conformance/pitch.json').read_text())
 
 
+def test_musical_format_examples_infer_tuning_sources() -> None:
+    guide = (Path(__file__).parents[1] / 'doc/musical-format.md').read_text(
+        encoding='utf-8'
+    )
+    absolute, relative = (
+        parse_score(s.split('```')[0]) for s in guide.split('```toml')[1:]
+    )
+    assert isinstance(absolute, TuningScore)
+    assert isinstance(relative, TuningScore)
+    assert absolute.body.source == FrequencyTable(first_note=69, frequencies=['440'])
+    assert relative.body.source == RatioTable(ratios=['1', '3/2'])
+
+
 @pytest.mark.parametrize('case', CASES['expressions'])
 def test_pitch_expression_conformance(case: dict[str, str | float]) -> None:
     value = evaluate(str(case['text']))

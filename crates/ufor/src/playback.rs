@@ -84,6 +84,27 @@ pub fn plan_playback(
     ledger.observe(events, 0, first)?;
     let initial = ledger.snapshot();
     ledger.observe(events, first, end)?;
+    let prefix = selection.prefix(selection.repetitions.get() - 1);
+    let available = 4096usize.saturating_sub(prefix.chars().count());
+    let initial_actions = initial
+        .triggers
+        .iter()
+        .filter(|_| selection.active_notes == ActiveNotes::RetriggerActive)
+        .map(|event| event.payload.action());
+    let selected_actions = events[first..end].iter().filter_map(|event| {
+        if let StoredPayload::Performance(payload) = &event.payload {
+            Some(payload.action())
+        } else {
+            None
+        }
+    });
+    for action in initial_actions.chain(selected_actions) {
+        if let Action::Trigger { trigger_id, .. } = action {
+            if trigger_id.as_str().chars().count() > available {
+                return Err(Error::Limit("playback trigger ID characters"));
+            }
+        }
+    }
     Ok(PlaybackPlan {
         next_start: selection.start,
         selection,
@@ -129,10 +150,16 @@ impl Iterator for PlaybackPlan<'_> {
 
 impl std::iter::FusedIterator for PlaybackPlan<'_> {}
 
+impl SequenceSelection {
+    fn prefix(&self, iteration: u64) -> String {
+        let name = self.name.as_str();
+        format!("clip-{}-{name}-{iteration}-", name.chars().count())
+    }
+}
+
 impl PlaybackPlan<'_> {
     fn iteration(&self, iteration: u64, start: i64, end: i64) -> Result<PlaybackIteration, Error> {
-        let name = self.selection.name.as_str();
-        let prefix = format!("clip-{}-{name}-{iteration}-", name.chars().count());
+        let prefix = self.selection.prefix(iteration);
         let mut active = BTreeMap::new();
         let mut events = Vec::new();
         let mut captured = Vec::new();

@@ -385,7 +385,7 @@ cannot affect it.
 ## Parameter Variation
 
 `body.slots.variation` declares independent maximum variation for delay in
-seconds, native sample offset in frames, pitch in cents, and gain in dB. All
+seconds, native sample offset in frames (0 through 2^63 - 1), pitch in cents, and gain in dB. All
 four bounds must be finite and nonnegative. Delay
 and offset are drawn from `[0, maximum)` and `[0, maximum]` respectively; pitch
 and gain are drawn from `[-maximum, maximum)`. Zero is the default for every

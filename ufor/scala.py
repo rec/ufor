@@ -1,6 +1,6 @@
 """Scala scale text conversion. File discovery and encoding belong to the host."""
 
-from .codec import MAX_SCORE_CHARACTERS
+from .base import MAX_SCORE_CHARACTERS
 from .expression import evaluate
 from .number import ratio_to_cents
 from .tuning import MAX_TABLE_ENTRIES, RatioTable
@@ -34,20 +34,31 @@ def parse_scala(text: str, name: str = '') -> RatioTable:
 
 
 def scala_text(table: RatioTable) -> str:
-    if table.repeat_ratio is None or evaluate(table.ratios[0]) != 1:
+    if not table.ratios or table.repeat_ratio is None or evaluate(table.ratios[0]) != 1:
         raise ValueError('Scala export requires a repeating table beginning at unison')
+    description = table.description or 'Untitled'
+    if (
+        description.strip() != description
+        or description.startswith('!')
+        or len(f'! {table.name} '.splitlines()) != 1
+        or len(description.splitlines()) != 1
+    ):
+        raise ValueError('Scala metadata must fit a comment and a description line')
     entries = [_scala_pitch(i) for i in [*table.ratios[1:], table.repeat_ratio]]
-    return '\n'.join(
+    text = '\n'.join(
         [
             f'! {table.name}',
             '!',
-            table.description or 'Untitled',
+            description,
             str(len(entries)),
             '!',
             *entries,
             '',
         ]
     )
+    if len(text) > MAX_SCORE_CHARACTERS:
+        raise ValueError(f'Scala scale exceeds {MAX_SCORE_CHARACTERS} characters')
+    return text
 
 
 def _pitch(text: str) -> str:

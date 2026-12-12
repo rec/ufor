@@ -273,6 +273,9 @@ def test_sampler_onset_grids_defer_only_selected_voices() -> None:
     events = TypeAdapter(list[PerformanceEvent]).validate_python(case['events'])
     clock = TempoMap.model_validate(case['tempo_map'])
     rate = case['sample_rate']
+    reused = [*events[1:3], events[1].model_copy(update={'tick': 7})]
+    later = trace.prepare(instrument, reused, seed=0, tempo_map=clock, sample_rate=rate)
+    assert [a.tick for a in later.actions if isinstance(a, trace.VoiceStart)] == [12]
     with pytest.raises(ValueError, match='require a host tempo map and sample rate'):
         trace.prepare(instrument, events, seed=0)
     prepared = trace.prepare(

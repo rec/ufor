@@ -11,6 +11,15 @@ from ufor.sequence import EventSequence
 from ufor.time import TickRange
 
 
+def test_portable_identifier_limit_counts_characters() -> None:
+    data = {'name': 'é' * 4096, 'interval': {'start': 0, 'end': 1}}
+    SequenceSelection.model_validate(data, context={'portable': True})
+    data['name'] = 'é' * 4097
+    SequenceSelection.model_validate(data)
+    with pytest.raises(ValueError, match='4096'):
+        SequenceSelection.model_validate(data, context={'portable': True})
+
+
 def sequence() -> EventSequence:
     return EventSequence(
         timebase='clock',
@@ -260,6 +269,23 @@ def test_control_snapshot_does_not_carry_later_changes_into_next_loop() -> None:
     assert first.controls == second.controls == []
     assert first.events[0].tick == 2
     assert second.events[0].tick == 7
+
+
+def test_last_iteration_id_length_is_checked_before_playback() -> None:
+    source = EventSequence(
+        timebase='clock',
+        end=2,
+        events=[Trigger(tick=0, ordinal=0, part='p', trigger_id='é' * 4085, key=60)],
+    )
+    selection = SequenceSelection(
+        name='a', interval=TickRange(start=1, end=2), repetitions=10
+    )
+    assert len(list(plan_playback(source, selection))) == 10
+    longer = selection.model_copy(update={'repetitions': 11})
+    with pytest.raises(ValueError, match='4096'):
+        plan_playback(source, longer)
+    omitted = longer.model_copy(update={'active_notes': 'omit_active'})
+    assert not next(plan_playback(source, omitted)).events
 
 
 def test_large_repetition_count_is_lazy() -> None:

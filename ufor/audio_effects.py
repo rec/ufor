@@ -1,4 +1,8 @@
-"""Portable acyclic audio-effect graphs and prepared effect actions."""
+"""Audio processors and routing.
+
+Use EffectGraph for topology and latency, validate_action for an individual
+change and validate_batch for a group. Lighting effects live in ufor.effects.
+"""
 
 from enum import StrEnum, auto
 from fractions import Fraction
@@ -25,6 +29,7 @@ from .base import (
     UnitInterval,
     unique,
 )
+from .number import MAX_INTEGER
 from .oscillator import Waveform
 from .samples.processing import (
     EqualizerBand,
@@ -1287,10 +1292,7 @@ class EffectGraph(ModulationSettings):
                     f'{sorted(missing)}'
                 )
         dependencies = self.dependencies()
-        try:
-            tuple(TopologicalSorter(dependencies).static_order())
-        except CycleError as error:
-            raise ValueError('processor graph contains a cycle') from error
+        order = stable_order(dependencies)
         if isinstance(self.output, InputSource):
             if self.output.input not in inputs:
                 raise ValueError(f'unknown graph output input {self.output.input}')
@@ -1306,7 +1308,7 @@ class EffectGraph(ModulationSettings):
         if used != processors.keys():
             raise ValueError('every processor must contribute to the graph output')
         layouts: dict[str, list[str]] = {}
-        for name in stable_order(self.processors, dependencies):
+        for name in order:
             processor = processors[name]
             port_layouts = {
                 port: source_channels(connections[(name, port)].source, inputs, layouts)
@@ -1371,18 +1373,21 @@ class EffectGraph(ModulationSettings):
         return dependencies
 
     def order(self) -> list[Identifier]:
-        return stable_order(self.processors, self.dependencies())
+        return stable_order(self.dependencies())
 
     def latencies(self, sample_rate: int) -> dict[str, int]:
         """Output latency per processor after aligning all of its input ports."""
+        _check_sample_rate(sample_rate)
         processors = {p.name: p for p in self.processors}
         dependencies = self.dependencies()
         result: dict[str, int] = {}
-        for name in self.order():
+        for name in stable_order(dependencies):
             processor = processors[name]
             result[name] = max(
                 (result[d] for d in dependencies[name]), default=0
             ) + processor_latency(processor, sample_rate)
+            if result[name] > MAX_INTEGER:
+                raise ValueError('effect latency exceeds signed 64-bit frames')
         return result
 
     def output_channels(self) -> list[Identifier]:
@@ -2501,28 +2506,32 @@ def source_channels(
     )
 
 
-def stable_order(
-    processors: list[Processor], dependencies: dict[str, set[str]]
-) -> list[Identifier]:
-    remaining = {name: set(values) for name, values in dependencies.items()}
+def stable_order(dependencies: dict[str, set[str]]) -> list[Identifier]:
+    graph = TopologicalSorter(dependencies)
+    try:
+        graph.prepare()
+    except CycleError as error:
+        raise ValueError('processor graph contains a cycle') from error
     result: list[str] = []
-    while remaining:
-        ready = sorted(name for name, values in remaining.items() if not values)
-        if not ready:
-            raise ValueError('processor graph contains a cycle')
+    while graph.is_active():
+        ready = sorted(graph.get_ready())
         result.extend(ready)
-        for name in ready:
-            remaining.pop(name)
-        for values in remaining.values():
-            values.difference_update(ready)
+        graph.done(*ready)
     return result
 
 
+def _check_sample_rate(sample_rate: int) -> None:
+    if type(sample_rate) is not int or not 0 < sample_rate <= MAX_INTEGER:
+        raise ValueError('effect sample rate must be positive and fit signed 64 bits')
+
+
 def processor_latency(processor: Processor, sample_rate: int) -> int:
-    if sample_rate <= 0:
-        raise ValueError('effect sample rate must be positive')
+    _check_sample_rate(sample_rate)
     if isinstance(processor, Limiter):
-        return ceil(processor.lookahead_seconds * sample_rate)
+        frames = processor.lookahead_seconds * sample_rate
+        if not isfinite(frames) or frames > MAX_INTEGER:
+            raise ValueError('effect latency exceeds signed 64-bit frames')
+        return ceil(frames)
     if isinstance(processor, Waveshaper):
         return WAVESHAPER_LATENCY_FRAMES
     if isinstance(processor, FrequencyShifter):
@@ -2535,6 +2544,8 @@ def processor_latency(processor: Processor, sample_rate: int) -> int:
     ):
         return SPECTRAL_FREEZE_WINDOW_FRAMES
     if isinstance(processor, Convolution):
+        if processor.partition_frames > MAX_INTEGER:
+            raise ValueError('effect latency exceeds signed 64-bit frames')
         return processor.partition_frames
     return 0
 

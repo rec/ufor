@@ -86,6 +86,28 @@ fn mixed_selection_preserves_capture_and_control_order_and_closes_each_part() {
 }
 
 #[test]
+fn last_iteration_id_length_is_checked_before_playback() {
+    let sequence = json!({"timebase":"clock","end":2,"events":[
+        {"kind":"trigger","tick":0,"ordinal":0,"part":"p","key":60,"trigger_id":"é".repeat(4085)}
+    ]});
+    let source = parse_event_sequence(
+        &sequence.to_string(),
+        Format::Json,
+        PreparationLimits::default(),
+    )
+    .unwrap();
+    for (count, mode, accepted) in [
+        (10, "retrigger_active", true),
+        (11, "retrigger_active", false),
+        (11, "omit_active", true),
+    ] {
+        let selection = json!({"name":"a","interval":{"start":1,"end":2},"repetitions":count,"active_notes":mode});
+        let selection = parse_sequence_selection(&selection.to_string(), Format::Json).unwrap();
+        assert_eq!(plan_playback(&source, selection).is_ok(), accepted);
+    }
+}
+
+#[test]
 fn selection_is_lazy_and_rejects_coordinate_overflow() {
     let source = parse_event_sequence(
         r#"{"timebase":"clock","end":1}"#,

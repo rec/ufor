@@ -1,12 +1,15 @@
 """Pure sequence selection and replay planning; never dispatches external actions."""
 
+from bisect import bisect_left
 from collections.abc import Iterator
+from itertools import chain
+from operator import attrgetter
 from typing import Annotated, Literal
 
 from pydantic import Field
 from reccy.configuration import units
 
-from .base import Identifier, Model
+from .base import MAX_IDENTIFIER_CHARACTERS, Identifier, Model
 from .events import (
     ControlChange,
     KeyPressure,
@@ -15,7 +18,7 @@ from .events import (
     StoredEvent,
     Trigger,
 )
-from .number import MAX_INTEGER, MIN_INTEGER
+from .number import MAX_INTEGER, MAX_UNSIGNED, MIN_INTEGER
 from .sequence import EventSequence
 from .time import TickRange
 
@@ -24,7 +27,7 @@ class SequenceSelection(Model):
     name: Identifier
     interval: TickRange
     start: Annotated[int, units.unit_validator('tick')] = Field(default=0, strict=True)
-    repetitions: int = Field(default=1, strict=True, ge=1)
+    repetitions: int = Field(default=1, strict=True, ge=1, le=MAX_UNSIGNED)
     active_notes: Literal['retrigger_active', 'omit_active'] = 'retrigger_active'
 
 
@@ -53,44 +56,51 @@ def state_at(sequence: EventSequence, tick: int) -> SequenceState:
     """Reconstruct semantic state before tick without replaying raw messages."""
     if type(tick) is not int or not sequence.start <= tick <= sequence.end:
         raise ValueError('seek tick must be an integer within the sequence extent')
-    triggers: dict[tuple[str, str], Trigger] = {}
-    controls: dict[
-        tuple[str, str | None, str | None, str | int], ControlChange | KeyPressure
-    ] = {}
+    ledger = _Ledger()
     for event in sequence.events:
         if event.tick >= tick:
             break
+        ledger.observe(event)
+    return ledger.snapshot()
+
+
+type _ControlKey = tuple[str, str | None, str | None, str | int]
+
+
+class _Ledger:
+    def __init__(self) -> None:
+        self.triggers: dict[tuple[str, str], Trigger] = {}
+        self.controls: dict[_ControlKey, ControlChange | KeyPressure] = {}
+        self.owned: dict[tuple[str, str], set[_ControlKey]] = {}
+
+    def observe(self, event: StoredEvent) -> None:
         if isinstance(event, Trigger):
             key = (event.part, event.trigger_id)
-            if key in triggers:
+            if key in self.triggers:
                 raise ValueError('trigger ID is already active in this part')
-            triggers[key] = event
+            self.triggers[key] = event
         elif isinstance(event, Release):
             key = (event.part, event.trigger_id)
-            if key not in triggers:
+            if self.triggers.pop(key, None) is None:
                 raise ValueError('release has no active trigger')
-            del triggers[key]
-            controls = {
-                k: v
-                for k, v in controls.items()
-                if not (
-                    isinstance(v, ControlChange)
-                    and v.scope == 'trigger'
-                    and (v.part, v.trigger_id) == key
-                )
-            }
+            for control in self.owned.pop(key, set()):
+                del self.controls[control]
         elif isinstance(event, ControlChange):
-            if (
-                event.scope == 'trigger'
-                and (event.part, event.trigger_id) not in triggers
-            ):
-                raise ValueError('control change has no active trigger')
-            controls[(event.scope, event.part, event.trigger_id, event.control)] = event
+            control = (event.scope, event.part, event.trigger_id, event.control)
+            if event.scope == 'trigger':
+                assert event.part is not None and event.trigger_id is not None
+                key = (event.part, event.trigger_id)
+                if key not in self.triggers:
+                    raise ValueError('control change has no active trigger')
+                self.owned.setdefault(key, set()).add(control)
+            self.controls[control] = event
         elif isinstance(event, KeyPressure):
-            controls[('key_pressure', event.part, None, event.key)] = event
-    return SequenceState(
-        triggers=list(triggers.values()), controls=list(controls.values())
-    )
+            self.controls[('key_pressure', event.part, None, event.key)] = event
+
+    def snapshot(self) -> SequenceState:
+        return SequenceState(
+            triggers=list(self.triggers.values()), controls=list(self.controls.values())
+        )
 
 
 def plan_playback(
@@ -103,11 +113,30 @@ def plan_playback(
     end = selection.start + (right - left) * selection.repetitions
     if selection.start < MIN_INTEGER or end > MAX_INTEGER:
         raise ValueError('playback destination must fit in signed 64-bit ticks')
-    # Validate ownership through the selected end, including the reconstruction prefix.
-    state_at(sequence, right)
-    initial = state_at(sequence, left)
-    selected = [e for e in sequence.events if left <= e.tick < right]
+    first = bisect_left(sequence.events, left, key=attrgetter('tick'))
+    stop = bisect_left(sequence.events, right, lo=first, key=attrgetter('tick'))
+    ledger = _Ledger()
+    for i in range(first):
+        ledger.observe(sequence.events[i])
+    initial = ledger.snapshot()
+    selected = sequence.events[first:stop]
+    for event in selected:
+        ledger.observe(event)
+    prefix = _prefix(selection.name, selection.repetitions - 1)
+    retriggered = (
+        initial.triggers if selection.active_notes == 'retrigger_active' else []
+    )
+    for event in chain(retriggered, selected):
+        if (
+            isinstance(event, Trigger)
+            and len(prefix) + len(event.trigger_id) > MAX_IDENTIFIER_CHARACTERS
+        ):
+            raise ValueError('playback trigger ID exceeds 4096 characters')
     return _playback_iterations(sequence, selection, initial, selected)
+
+
+def _prefix(name: str, iteration: int) -> str:
+    return f'clip-{len(name)}-{name}-{iteration}-'
 
 
 def _playback_iterations(
@@ -120,7 +149,7 @@ def _playback_iterations(
     for iteration in range(selection.repetitions):
         start = selection.start + iteration * (right - left)
         end = start + right - left
-        prefix = f'clip-{len(selection.name)}-{selection.name}-{iteration}-'
+        prefix = _prefix(selection.name, iteration)
         active: dict[tuple[str, str], Trigger] = {}
         events: list[PerformanceEvent] = []
         captured: list[StoredEvent] = []

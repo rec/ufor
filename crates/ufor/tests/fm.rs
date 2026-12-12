@@ -80,6 +80,30 @@ fn fm_inputs_use_authored_order_and_capture_previous_frame_samples() {
     let topology = graph.topology();
     let outputs = [10.0, 20.0, 30.0, 40.0];
     let mut history = [1.0, 2.0, 3.0];
+    topology.validate_buffers(&outputs, &history).unwrap();
+    assert!(topology.validate_buffers(&outputs[..2], &history).is_err());
+    assert!(topology.validate_buffers(&outputs, &history[..2]).is_err());
+    assert!(
+        topology
+            .order()
+            .iter()
+            .all(|&operator| operator < topology.order().len())
+    );
+    let invalid = topology.order().len();
+    assert!(
+        std::panic::catch_unwind(|| {
+            topology.phase_offset::<Infallible>(invalid, |_| Ok((0.0, 0.0)))
+        })
+        .is_err()
+    );
+    let mut short = [1.0, 2.0];
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            topology.capture_feedback(&outputs, &mut short);
+        }))
+        .is_err()
+    );
+    assert_eq!(short, [1.0, 2.0]);
     let mut visited = Vec::new();
     let carrier = topology
         .phase_offset(topology.carrier_index(), |edge| {

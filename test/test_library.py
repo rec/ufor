@@ -290,6 +290,10 @@ def test_invalid_toml_bodies_do_not_interrupt_or_disambiguate_library(
         )
     library = library_files.read_library(config)
     assert [e.address for e in library.find()] == ['/valid.toml']
+    assert library.resolve('local:shared/valid.toml').address == '/valid.toml'
+    assert not library.find('local:other/valid.toml')
+    with pytest.raises(ValueError, match='rejected'):
+        library.resolve('local:shared/scale.toml')
     assert [d.code for d in library.diagnostics] == ['invalid', 'invalid']
     with pytest.raises(ValueError, match='ambiguous'):
         library.resolve('shared')
@@ -398,6 +402,27 @@ def test_partial_directory_is_discarded(
     library = library_files.read_library(config)
     assert list(library.entries) == ['local:/good.toml']
     assert library.diagnostics[0].code == 'limit'
+
+
+def test_replacement_during_open_is_not_compiled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = setup_library(tmp_path)
+    original = tmp_path / 'scores/tone.py'
+    original.write_text('raise RuntimeError("original")')
+    replacement = tmp_path / 'replacement.py'
+    replacement.write_text('raise RuntimeError("replacement")')
+    open_file = os.open
+
+    def replace_before_open(path: Path, flags: int) -> int:
+        assert path == original
+        replacement.replace(original)
+        return open_file(path, flags)
+
+    monkeypatch.setattr(os, 'open', replace_before_open)
+    result = library_files.read_library(config)
+    assert 'score changed during open' in result.diagnostics[0].message
+    assert not result.find()
 
 
 def test_library_writer_can_decline_to_wait(tmp_path: Path) -> None:

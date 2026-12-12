@@ -87,6 +87,28 @@ fn library_file_limits_bound_discovery_and_total_reads() {
             .any(|entry| entry.code == "limit")
     );
     let configuration_bytes = fs::metadata(path).unwrap().len();
+    // Both files exceed the configuration-sized cap. The first rejected
+    // file consumes its probe, leaving only one cap for the second file.
+    let oversized = read(
+        path,
+        128,
+        FileLimits {
+            max_file_bytes: configuration_bytes,
+            max_total_bytes: 3 * configuration_bytes + 1,
+            ..FileLimits::default()
+        },
+        limits,
+    )
+    .unwrap();
+    assert_eq!(oversized.entries().len(), 2);
+    assert_eq!(
+        oversized.diagnostics()[0].message,
+        "score file exceeds max_file_bytes"
+    );
+    assert_eq!(
+        oversized.diagnostics()[1].message,
+        "score file exceeds max_total_bytes"
+    );
     let library = read(
         path,
         128,

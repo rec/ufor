@@ -1,42 +1,8 @@
-# Tuning contract inventory
+# Portable tuning rules
 
-The portable tuning contract for [Python and Rust](rust.md#tuning).
-Python and Rust consume `conformance/tuning.json` and `conformance/pitch.json`.
-The Python runner is `test/test_tuning_conformance.py`; Rust integration tests
-live in `crates/ufor/tests`. The [Rust guide](rust.md) records platform verification.
-
-## Evidence and fixture format
-
-The shared tuning cases distinguish:
-
-- `valid` and `invalid`: portable definitions and score envelopes.
-- `expressions` and `invalid_expressions`: exact/approximate evaluation and rejection.
-- `expression_budgets`: padding to a final character count, enclosing parentheses,
-  or leading unary plus signs, according to each case's `operation` and `count`.
-- `approved_contract`: strict input types, numeric bounds, grammar cases, explicit
-  evaluation failures, approved unit aliases and preparation budgets. Both suites
-  now enforce these targets as ordinary passing tests.
-- `python_characterization`: retained authoring conveniences, including integer
-  coercions, broader Pint syntax and construction of nonportable integer fields.
-  These cases do not promise that nonportable values can be evaluated or written.
-
-Preparation cases generate a repeated `"1"` table of `count` entries, or
-`Computed(notes_per_octave=count, octave_ratio="1").as_ratios()`. Both sides test
-admission at 10,000 entries and rejection above it.
-
-Case model names select standalone source classes, `Tuning`, or `TuningScore`.
-`normalized` is a complete JSON model dump, including defaults and nulls.
-Lookup notes/degrees are decimal strings so readers do not round i64 values
-through floating point. Document integer fields remain JSON numbers.
-
-`exact` requires an integer or reduced rational equal to the given rational
-string. A numerically matching float is insufficient. `approx` requires a
-floating result within the file's absolute/relative tolerances, both `1e-12`.
-`outside` requires finite-domain rejection. Evaluation error categories are
-`nonpositive-result` and `arithmetic-range`; Python exposes deliberate `ValueError`
-failures, while Rust uses typed errors. `as_ratios` checks the complete definition.
-Accepted definitions round-trip through JSON; both suites also check tuning TOML.
-The fixture version describes its shape, not a new score format version.
+See the shared [tuning examples](../conformance/tuning.json) and
+[pitch expressions](../conformance/pitch.json). For API usage see the
+[Rust guide](rust.md).
 
 ## Definitions and validation
 

@@ -48,6 +48,10 @@ impl FmInput {
     }
 
     /// Read the current operator output or previous edge sample.
+    ///
+    /// # Panics
+    /// Panics if the selected slot is missing. Use the slices validated by
+    /// [FmTopology::validate_buffers] for this topology.
     #[inline]
     pub fn sample(self, outputs: &[f64], history: &[f64]) -> f64 {
         if self.delayed {
@@ -59,6 +63,17 @@ impl FmInput {
 }
 
 impl FmTopology {
+    /// Check once during preparation, before reading or writing any history.
+    /// Buffers may be larger when a voice shares preallocated workspace.
+    pub fn validate_buffers(&self, outputs: &[f64], history: &[f64]) -> Result<(), Error> {
+        if outputs.len() < self.order.len() || history.len() < self.edge_endpoints.len() {
+            return Err(invalid(
+                "FM requires one output per operator and one history sample per edge",
+            ));
+        }
+        Ok(())
+    }
+
     pub fn order(&self) -> &[usize] {
         &self.order
     }
@@ -76,6 +91,11 @@ impl FmTopology {
     ///
     /// The callback supplies the resolved edge index in radians and the
     /// source sample. Operator and edge indices address the prepared graph.
+    /// Only resolver errors are returned.
+    ///
+    /// # Panics
+    /// Panics for an operator outside this topology. Iterate [Self::order]
+    /// or check a host-supplied operator against its length during preparation.
     #[inline]
     pub fn phase_offset<E>(
         &self,
@@ -92,8 +112,13 @@ impl FmTopology {
 
     /// Capture one sample per authored edge for the next output frame.
     /// History must have one entry per edge and outputs one per operator.
+    ///
+    /// # Panics
+    /// Panics before writing if the buffers are too small. Validate them at
+    /// preparation with [Self::validate_buffers].
     #[inline]
     pub fn capture_feedback(&self, outputs: &[f64], history: &mut [f64]) {
+        assert!(outputs.len() >= self.order.len() && history.len() >= self.edge_endpoints.len());
         for (index, &(source, _)) in self.edge_endpoints.iter().enumerate() {
             history[index] = outputs[source];
         }

@@ -15,6 +15,26 @@ fn bounded_values_support_consumer_declarations_without_claiming_domain_validity
     assert_eq!(value, codec::parse_value(toml, Format::Toml).unwrap());
     assert!(value["bindings"].as_array().unwrap().is_empty());
     assert!(codec::parse_value("not JSON", Format::Json).is_err());
+    for text in [r#"{"a":1,"a":2}"#, r#"{"x":[{"pitch":1,"\u0070itch":2}]}"#] {
+        assert!(
+            codec::parse_value(text, Format::Json)
+                .unwrap_err()
+                .to_string()
+                .contains("duplicate JSON key")
+        );
+    }
+}
+
+#[test]
+fn musical_format_examples_load_as_tunings() {
+    let guide = include_str!("../../../doc/musical-format.md");
+    let mut examples = guide.split("```toml").skip(1);
+    for name in ["absolute", "relative"] {
+        let text = examples.next().unwrap().split("```").next().unwrap();
+        let score = codec::parse_score(text, Format::Toml, PreparationLimits::default()).unwrap();
+        assert_eq!(score.name(), name);
+        assert!(matches!(score, Score::Tuning(_)));
+    }
 }
 
 #[test]
@@ -123,6 +143,20 @@ fn version_three_assets_migrate_only_through_the_explicit_boundary() {
             asset.extend(content.as_object().unwrap().clone());
         }
         assert!(codec::parse_score(&old.to_string(), Format::Json, limits).is_err());
+        if old["kind"] == "recording" {
+            let mut concert = codec::parse_value(
+                include_str!("../../../conformance/composition/concert.toml"),
+                Format::Toml,
+            )
+            .unwrap();
+            concert["version"] = 3.into();
+            concert["body"]["parts"][0]["score"] = old.clone();
+            let migrated =
+                serde_json::to_value(codec::migrate_score_v3(concert, limits).unwrap()).unwrap();
+            let parts = &migrated["body"]["parts"];
+            assert_eq!(parts[0]["score"], serde_json::to_value(&expected).unwrap());
+            assert_eq!(parts[1]["score"]["path"], "mixes/drums.toml");
+        }
         let migrated = codec::migrate_score_v3(old, limits).unwrap();
         assert_eq!(
             serde_json::to_value(migrated).unwrap(),

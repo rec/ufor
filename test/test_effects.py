@@ -11,6 +11,45 @@ from ufor.samples.processing import ModulationSettings
 DATA = json.loads((Path(__file__).parents[1] / 'conformance/effects.json').read_text())
 
 
+def test_processor_order_finishes_each_sorted_layer_before_the_next() -> None:
+    graph = {'z': set(), 'b': {'z'}, 'c': {'z'}, 'a': {'b', 'c'}, 'd': {'a'}}
+    assert audio_effects.stable_order(graph) == ['z', 'b', 'c', 'a', 'd']
+    graph['z'].add('d')
+    with pytest.raises(ValueError, match='cycle'):
+        audio_effects.stable_order(graph)
+
+
+def test_latency_checks_each_processor_and_the_complete_path() -> None:
+    definition = DATA['graph']
+    graph = audio_effects.EffectGraph.model_validate(
+        {
+            **definition,
+            'inputs': definition['inputs'][:1],
+            'processors': [
+                {'kind': 'limiter', 'name': n, 'lookahead_seconds': float(2**62)}
+                for n in ('trim', 'ring')
+            ],
+            'connections': [
+                definition['connections'][0],
+                {**definition['connections'][1], 'port': 'input'},
+            ],
+        }
+    )
+    with pytest.raises(ValueError, match='latency'):
+        graph.latencies(1)
+    for seconds in (1e20, 1e308):
+        limiter = audio_effects.Limiter(name='limit', lookahead_seconds=seconds)
+        with pytest.raises(ValueError, match='latency'):
+            audio_effects.processor_latency(limiter, 48000)
+    assert (
+        audio_effects.processor_latency(audio_effects.Limiter(name='limit'), 44100)
+        == 221
+    )
+    for rate in (True, 1.5, 2**63):
+        with pytest.raises(ValueError, match='sample rate'):
+            graph.latencies(rate)
+
+
 def test_pitch_tracker_uses_a_mono_detector_and_existing_follower_binding() -> None:
     data = json.loads(
         (Path(__file__).parents[1] / 'conformance/follower.json').read_text()

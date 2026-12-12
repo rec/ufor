@@ -20,14 +20,10 @@ class Accidentals(StrEnum):
     # No accidentals are allowed
     none = auto()
 
-    # Standard accidentals are allowed, with just # and -
+    # ♯ and ♭ move one step. # and b are aliases.
     whole = auto()
 
-    # Extended accidentals are allowed:
-    # + means up one step
-    # # means up two steps
-    # - means down one step
-    # b means down two steps
+    # ^ and v move one step up or down. ♯ and ♭ (or # and b) move two.
     half = auto()
 
 

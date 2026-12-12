@@ -11,6 +11,7 @@ from ufor.base import Model
 from ufor.codec import (
     migrate_score_v3,
     parse_score,
+    parse_sound_settings,
     parse_toml_document,
     score_json,
     score_schema,
@@ -27,6 +28,18 @@ from ufor.samples.instrument import (
     effective_selection,
     effective_settings,
 )
+
+
+def test_duplicate_json_members_are_rejected_after_unescaping() -> None:
+    with pytest.raises(ValueError, match='duplicate JSON key'):
+        parse_score(r'{"body":{"pitch":1,"\u0070itch":2}}', 'json')
+    with pytest.raises(ValueError, match='duplicate JSON key'):
+        parse_sound_settings('{"controls":{},"controls":{}}', 'json')
+
+
+def test_migration_rejects_malformed_kind() -> None:
+    with pytest.raises(ValueError):
+        migrate_score_v3({'format': 'recs', 'version': 3, 'kind': []})
 
 
 def test_native_instrument_round_trips_through_the_common_codec() -> None:
@@ -63,6 +76,17 @@ def test_version_three_assets_migrate_without_compatibility_fields(path: str) ->
     expected = type(migrated).model_validate(current, context={'portable': True})
     assert migrated == expected
     assert previous['version'] == 3
+    if previous['kind'] == 'recording':
+        concert = parse_toml_document(
+            Path('conformance/composition/concert.toml').read_text()
+        )
+        concert['version'] = 3
+        parts = concert['body']['parts']
+        parts[0]['score'] = previous
+        result = migrate_score_v3(concert)
+        assert result.body.parts[0].score == migrated
+        assert result.body.parts[1].score.path == 'mixes/drums.toml'
+        assert previous['version'] == 3
     with pytest.raises(ValidationError):
         type(migrated).model_validate(previous)
 
@@ -206,6 +230,12 @@ def test_group_processing_survives_interchange(boundary: str, override: bool) ->
     assert effective_settings(
         restored.body.slots[0], restored.body.groups[0]
     ).processing.volume_db == (0 if override else -6)
+
+
+def test_json_value_budget_includes_the_array_itself() -> None:
+    text = '[' + ','.join(['0'] * 100_000) + ']'
+    with pytest.raises(ValueError, match='100000 values'):
+        parse_score(text, format='json')
 
 
 def test_documented_native_example_is_complete() -> None:

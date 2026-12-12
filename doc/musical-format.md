@@ -42,15 +42,41 @@ interprets a decimal-point pitch entry as cents.
 
 ## Tuning sources
 
-| Source kind | Meaning | Domain |
+The fields in `body.source` select the source. Omit `kind` inside that table.
+For an absolute pitch at note 69 use this score.
+
+```toml
+format = "recs"
+version = 4
+kind = "tuning"
+name = "absolute"
+title = "Concert A"
+[body.source]
+first_note = 69
+frequencies = ["440"]
+```
+
+For two degrees relative to the root use this score.
+
+```toml
+format = "recs"
+version = 4
+kind = "tuning"
+name = "relative"
+title = "Unison and fifth"
+[body.source]
+ratios = ["1", "3/2"]
+```
+
+| Source field | Meaning | Domain |
 | --- | --- | --- |
-| `frequencies` | `values` are absolute Hz, starting at `first_note` | Finite; both ends reject out-of-range access |
-| `ratios` | `values` are ratios relative to the reference pitch | Finite unless `repeat_ratio` is specified |
+| `frequencies` | Entries are absolute Hz, starting at `first_note` | Finite; both ends reject out-of-range access |
+| `ratios` | Entries are ratios relative to the reference pitch | Finite unless `repeat_ratio` is specified |
 | `intervals` | Each entry is an adjacent frequency ratio | Finite or repeating, controlled by `repeat` |
-| `computed` | Equal divisions of `octave_ratio` | All integer degrees |
+| `notes_per_octave` (or an empty table) | Equal divisions of `octave_ratio` | All integer degrees |
 
 For repeating reference ratios, with N values, write degree = qN + r using
-floor division and 0 <= r < N. The ratio is `repeat_ratio^q * values[r]`.
+floor division and 0 <= r < N. The ratio is `repeat_ratio^q * ratios[r]`.
 The entries include the reference degree; the repeat multiplier is separate.
 There is no requirement for ratios to ascend.
 
@@ -79,7 +105,9 @@ operations. The shared implementation covers negative notes and half accidentals
 
 Scala imports insert degree-zero unison, retain integer ratios, convert cents
 to `2^(cents/1200)`, and put the final Scala pitch in `repeat_ratio`. Export
-requires a repeating table beginning at unison. Fractions remain fractions;
+requires a repeating table beginning at unison. Keep the name and description
+on single lines. The description defaults to `Untitled` when empty. Otherwise
+omit surrounding whitespace and avoid an initial `!`, which starts a comment. Fractions remain fractions;
 non-rational powers are written as cents with twelve decimal places. Text
 encoding and file access belong to the host. Scala keyboard mapping (.kbm)
 is not implemented in this extraction.
@@ -175,8 +203,9 @@ Scale intervals must be non-negative integers, integer text, or exact whole
 semitone quantities such as `100 cents`. Booleans and
 floating-point values, including integral floats, are rejected. The interval pattern cycles over the
 selected note names; the period is the sum of those expanded intervals. Unknown
-fields are ignored and unrecognized note text remains available for consumers to
-report.
+fields are rejected. Unrecognized text in the note filter is ignored during
+selection. Expansion allows 10,000 positions and 16,777,216 spelling characters.
+A scale with no playable positions can be edited but cannot resolve a note.
 
 Oscillators and LFOs share `Waveform` and `oscillator.shape_value` for scalar
 waveform observations. Oscillators use `waveform`; LFOs use `shape`. Duty cycle

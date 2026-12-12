@@ -6,7 +6,8 @@ neither does Pydantic's `model_copy(update=...)`. A validated object can therefo
 become invalid after an edit. This behavior is intentional for authoring.
 
 Loading through `parse_score` validates the document. The default format is TOML.
-Use `parse_score(text, format='json')` for JSON. Both `score_toml` and
+Use `parse_score(text, format='json')` for JSON. Each object must have unique
+member names, including after decoding escapes. Both `score_toml` and
 `score_json` revalidate the current contents before serialization. `score_json`
 preserves decoded OSC null arguments and unsigned ordinals wider than TOML's
 signed integer range. `score_toml` reports an error for those values.
@@ -136,7 +137,8 @@ credential-free. Provider modules are dotted Python names, functions are Python
 identifiers, and arguments contain recursive finite JSON values only. Provider
 arguments are limited to 10000 values and 64 nesting levels. `parse_score`
 accepts at most 16777216 characters, 100000 decoded values, and 64 decoded
-nesting levels. Score writers enforce the same limits on their output.
+nesting levels. Score and standalone SoundSettings writers enforce the same limits on
+their output, including any defaults they emit.
 Python's `parse_score`, `score_json`, `score_toml`, and `migrate_score_v3`
 also accept `max_records`, defaulting to 10,000 for each operation. Sequence,
 automation, MIDI binding, preset, recording, fixture, slideshow, adapter
@@ -157,14 +159,15 @@ Finite source types describe materializable output, but a Python `buffer`
 provider has no pinned byte identity until a host materializes it.
 
 Score version 4 introduces structured locations. `codec.migrate_score_v3`
-accepts a decoded version 3 score, converts its relative `path`, `byte_length`,
+visits the decoded version 3 score and inline scores in its parts,
+leaves external references and opaque argument objects alone, converts its relative `path`, `byte_length`,
 and `sha256` asset fields to `location` and `content`, advances the version, and
 validates the result. It does not mutate the supplied dictionary or overwrite a
 file. Version 4 models do not accept the removed fields.
 Rust callers use `codec::migrate_score_v3` with a decoded value and preparation
 limits. The result is a validated version 4 `Score`.
 
-Identifiers deliberately preserve Unicode. For each code point, the first must
+Portable identifiers allow up to 4,096 Unicode characters. For each code point, the first must
 have the Unicode Lowercase property; remaining code points must have Lowercase,
 Numeric_Type Decimal or Digit, or be ASCII `-` or `_`. This matches Python's
 single-character `islower` and `isdigit` predicates. There is no normalization,

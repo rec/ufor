@@ -1,10 +1,26 @@
 # uFor review
 
-Reviewed Python and Rust at `7d485b2`. Checked headings mark resolved findings.
-The descriptions record the original behavior and proposed regression cases.
-The release failure was verified separately in the hosted logs. Work down the
-list within each priority. Use shared conformance cases wherever both languages
-implement the behavior.
+The findings below describe Python and Rust at `7d485b2`. Checked headings
+mark resolved items. The examples describe the original failures.
+
+## Resolution and limits
+
+- Library loading bounds discovery and reads. Keep parent directories trusted
+  and stable. Use a lock timeout if a stalled writer must not delay setup.
+  Fully qualified file selectors use the existing address index. Less specific
+  selectors still check all candidates, including unavailable definitions.
+- Composition checks depth and expanded counts before instantiating parts.
+  The library copies only reachable definitions into a composition.
+- Portable input rejects duplicate JSON members. Rust counts JSON values
+  during decoding. Python checks the decoded tree with bounded traversal
+  storage. Python JSON and both TOML readers still allocate decoded data.
+- Playback validates the longest owned ID before iteration. The control ledger
+  and delayed onset queue now remove ownership by trigger. Effect graphs use
+  sorted ready layers and checked frame totals.
+- Rust FM hosts should call `validate_buffers` during preparation and use
+  indices from `order()`. Callback indexing retains its documented preconditions.
+- Public effect module paths stay stable. The API map distinguishes lighting
+  and audio, and both codecs exercise the tuning guide's TOML examples.
 
 ## Fix first
 
@@ -86,7 +102,7 @@ rejected entry that makes a selector ambiguous.
 
 ## Correctness and interchange
 
-### 7. Migration stops at the outer score
+### [x] 7. Migration stops at the outer score
 
 Both `migrate_score_v3` implementations in `ufor/codec.py` and
 `crates/ufor/src/codec.rs` change the outer version and selected top-level
@@ -101,7 +117,7 @@ kinds and preservation of the input dictionary. Leave opaque argument objects
 untouched. If migration intentionally excludes inline scores, reject them
 explicitly and narrow the promise in `doc/validation.md`.
 
-### 8. JSON can silently discard an earlier field
+### [x] 8. JSON can silently discard an earlier field
 
 Python `_parse_json_document` uses ordinary `json.loads`. Rust `parse_value`
 decodes into a JSON value map. Duplicate keys have already collapsed before
@@ -113,7 +129,7 @@ Decide whether portable JSON must reject duplicate members. Prefer rejection
 at decode time, including nested objects and escaped spellings of the same key.
 Check both score and standalone readers without changing declaration order.
 
-### 9. Document limits do not bound temporary storage
+### [x] 9. Document limits do not bound temporary storage
 
 Both codecs build a full tree before counting values. Python
 `_check_document_budget` then queues every child as a tuple and Rust
@@ -127,7 +143,7 @@ Distinguish decoder allocation from traversal memory when measuring the fix.
 Check standalone output against reader limits. Test an array just over the
 limit and a settings body that grows beyond a limit when defaults are emitted.
 
-### 10. Scala export can produce unreadable text
+### [x] 10. Scala export can produce unreadable text
 
 `ufor/scala.py` and `crates/ufor/src/scala.rs` interpolate unrestricted names
 and descriptions into a line-oriented format. A description of `!study` is
@@ -150,7 +166,7 @@ Report a domain error on lookup for empty playable sets and match literal
 glyphs in filters. Keep permissive editing and test punctuation, zero intervals
 and an empty selection after filtering.
 
-### 12. Playback can create identifiers that Rust rejects mid-loop
+### [x] 12. Playback can create identifiers that Rust rejects mid-loop
 
 `ufor/base.py::identifier` has no length cap. Rust `identifier.rs` caps names
 at 4,096 characters. Both playback planners prefix owned trigger IDs, but only
@@ -162,7 +178,7 @@ Align portable identifier limits and check the longest generated ID before
 yielding playback. Include the decimal width of the final iteration, Unicode
 character counts, omitted notes and cleanup releases. Preserve existing IDs.
 
-### 13. Effect latency arithmetic differs across languages
+### [x] 13. Effect latency arithmetic differs across languages
 
 `ufor/audio_effects.py::processor_latency` accepts a finite limiter lookahead
 of `1e20` seconds and returns a frame count outside i64 at 48 kHz. A larger
@@ -173,7 +189,7 @@ Check positive integer sample rates, finite products and signed frame bounds
 for individual and chained processors. Test two individually valid latencies
 whose sum overflows, as well as an ordinary fractional-frame ceiling.
 
-### 14. Public Rust FM helpers can panic on mismatched buffers
+### [x] 14. Public Rust FM helpers can panic on mismatched buffers
 
 `crates/ufor/src/fm.rs` indexes caller slices in `FmInput::sample` and
 `capture_feedback`, and indexes `incoming[operator]` in `phase_offset`.
@@ -211,7 +227,7 @@ Bound enumeration before sorting, process folders and files separately, and
 agree which incomplete directories contribute candidates. Test wide and nested
 trees and ambiguous selectors under truncation. Avoid relying on OS order.
 
-### 17. Discovery and opening are separate operations
+### [x] 17. Discovery and opening are separate operations
 
 Both loaders check metadata and open a pathname later. A concurrent replacement
 can redirect the read, change the bytes compiled as a Python score, or block a
@@ -239,7 +255,7 @@ Prepare only reachable records, retaining copy isolation. Measure independent
 sequences and many presets sharing one base. Index exact addresses if lookup
 still dominates, retaining ambiguity checks for unavailable entries.
 
-### 19. Replace repeated graph and event scans
+### [x] 19. Replace repeated graph and event scans
 
 - Python `audio_effects.stable_order` ignores its `processors` argument and
   rescans all remaining nodes per layer. Follow Rust `layered_order` with
@@ -264,7 +280,7 @@ still dominates, retaining ambiguity checks for unavailable entries.
   `samples/random.rs` does. Preserve field order, domain tags, retry spelling
   and the distinct 53-bit and 56-bit draws. Keep existing vectors unchanged.
 
-### 21. Separate audio and lighting terminology
+### [x] 21. Separate audio and lighting terminology
 
 Python `effects.py` means light effects while Rust `effects` means audio.
 Python `audio_effects.py` combines 2,929 lines of definitions, graph validation,
@@ -286,7 +302,7 @@ Check the Yamaha test with strict Clippy on the failing toolchain. Stable
 Linux and Windows passed. Stable macOS was cancelled and remains unverified.
 Manual dispatch in `.github/workflows/test.yml` exercises stable only.
 
-### 23. Correct the authoring examples and shorten the guides
+### [x] 23. Correct the authoring examples and shorten the guides
 
 - `doc/musical-format.md` still describes tuning tables with `values`. Show
   `frequencies = ["440"]` and `ratios = ["1", "3/2"]` in separate source

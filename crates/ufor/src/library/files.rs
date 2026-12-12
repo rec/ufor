@@ -330,6 +330,11 @@ fn open_score(path: &Path) -> io::Result<File> {
     }
     let mut options = File::options();
     options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
@@ -337,6 +342,13 @@ fn open_score(path: &Path) -> io::Result<File> {
     }
     let file = options.open(path)?;
     let opened = file.metadata()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (before.dev(), before.ino()) != (opened.dev(), opened.ino()) {
+            return Err(io::Error::other("score changed during open"));
+        }
+    }
     if is_link(&opened) || !opened.is_file() {
         return Err(io::Error::other("score changed during open"));
     }

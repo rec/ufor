@@ -1,38 +1,8 @@
-# Rust EnveLFO contract inventory
+# Generator definitions and bindings
 
-This inventory records the portable generator, score and partial binding
-contract. enveLFO owns stateful generator execution. Enge uses the validated
-definitions when it prepares audio playback.
-[Native and Python API guide](rust-envelfo.md)
-
-## Current implementation and evidence
-
-`conformance/envelfo-definitions.json` version 1 contains definition, exact
-quantity, record-budget, quantizer, captured-approach, ordered-document and
-portable-boundary cases. The Python consumer is
-`test/test_envelfo_conformance.py`. Rust's `crates/ufor/tests/envelfo.rs` currently
-consumes the shared definition and preparation cases, including strict types,
-inheritance, ranges, units, limits and JSON/TOML semantic round trips. Native
-generator models and definition interchange are implemented. The additional
-`conformance/envelfo-scores-bindings.json` cases are consumed by that Python test
-module and `crates/ufor/tests/envelfo_scores.rs`. They cover score headers,
-parameters, materialization, known binding facts, typed unresolved requirements,
-event connection quantities and declaration order.
-
-Python's `modulation_contract.exact_quantity` and Rust's `quantity::exact` share
-the exact generator quantity grammar. Existing nonnegative smoothing APIs reuse
-this arithmetic while keeping their own domain checks. Python's
-`envelfo_contract.preparation_records` and Rust's `envelfo::preparation_records`
-implement the same configurable preparation preflight. The standalone functions count
-decoded declarations; they do not validate a generator's structure, references,
-field domains or document budgets. They are not substitutes for the
-validated model/parser boundary. The `Generator` boundary and Python portable
-models now combine this preflight with structural validation.
-
-The approved Python fix permits `initial='current'` with only indefinite holds
-without taking the minimum of an empty level list. A noninitial Stage may use
-that envelope. Initial-stage, Patch-child and top-level bound-envelope rejection
-remain separate contextual checks. Shared cases exercise the stage distinction.
+See the shared examples for [generator definitions](../conformance/envelfo-definitions.json)
+and [scores and bindings](../conformance/envelfo-scores-bindings.json).
+For API usage see the [Rust guide](rust-envelfo.md).
 
 ## Definition inventory
 
@@ -196,11 +166,3 @@ known ends must be valid. Followers and all target-setting compatibility remain
 explicitly unresolved. Full Python settings retain their existing stricter
 unresolved voice-release checks. See the [API guide](rust-envelfo.md) for signatures,
 ordering and exact result shapes exercised by shared cases.
-
-## Remaining qualification
-
-Portable model alignment, native LFO/Envelope/SampleHold, Stages/Patch,
-unresolved-reference definitions and the supporting pure mathematics are
-implemented, together with native scores/public parameters and generator-aware
-partial bindings. Hosted platform qualification remains; current local success does not establish
-consumer execution, reference resolution or full contextual validation.

@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Callable
-from heapq import heapify, heappop, heappush
+from heapq import heappop, heappush
 from typing import Annotated, Literal, NotRequired, Self, TypedDict
 
 from pydantic import Field, model_validator
@@ -333,7 +333,10 @@ def prepare(
     ):
         raise ValueError('Sampler onset grids require a host tempo map and sample rate')
     occupied = {e.tick: e.ordinal for e in events} if has_grid else {}
-    pending: list[tuple[int, int, int, Trigger, list[Slot]]] = []
+    pending: list[tuple[int, int, int, Identifier, Identifier]] = []
+    onsets: dict[
+        tuple[str, str], dict[tuple[int, int, int], tuple[Trigger, list[Slot]]]
+    ] = {}
     actions: list[Action] = []
     state = SelectionState(seed=seed)
     voices: list[ActiveVoice] = []
@@ -723,11 +726,26 @@ def prepare(
             if tick == event.tick:
                 start_slots(slots, event, event.part, event.trigger_id, event.key)
             else:
-                heappush(pending, (tick, event.tick, event.ordinal, event, slots))
+                owner = (event.part, event.trigger_id)
+                position = (tick, event.tick, event.ordinal)
+                onsets.setdefault(owner, {})[position] = (event, slots)
+                heappush(pending, (*position, *owner))
 
     def flush_pending(before: int | None) -> None:
         while pending and (before is None or pending[0][0] < before):
-            tick, _, _, event, slots = heappop(pending)
+            tick, start, order, part, identity = heappop(pending)
+            owner = (part, identity)
+            # A release invalidates the whole occurrence. Reusing its ID
+            # cannot match the original event coordinate.
+            entries = onsets.get(owner)
+            if (
+                not entries
+                or (queued := entries.pop((tick, start, order), None)) is None
+            ):
+                continue
+            event, slots = queued
+            if not entries:
+                del onsets[owner]
             ordinal = occupied.get(tick, -1) + 1
             if ordinal > MAX_UNSIGNED:
                 raise ValueError(
@@ -942,13 +960,7 @@ def prepare(
                     None,
                 )
         elif isinstance(event, Release):
-            if pending:
-                pending[:] = [
-                    p
-                    for p in pending
-                    if (p[3].part, p[3].trigger_id) != (event.part, event.trigger_id)
-                ]
-                heapify(pending)
+            onsets.pop((event.part, event.trigger_id), None)
             plan = release_plan(
                 ReleaseRequest(
                     triggers=triggers,

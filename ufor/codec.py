@@ -20,21 +20,34 @@ def migrate_score_v3(
     value: dict[str, object], *, max_records: int = 10000
 ) -> ScoreValue:
     """Convert one decoded version 3 score to the version 4 asset representation."""
+    _check_document_budget(value)
+    data = deepcopy(value)
+    _migrate_score(data)
+    _check_document_budget(data)
+    return _portable_score(data, max_records)
+
+
+def _migrate_score(value: dict[str, object]) -> None:
     if value.get('format') != 'recs' or type(value.get('version')) is not int:
         raise ValueError('migration requires a recs version 3 score')
     if value['version'] != 3:
         raise ValueError('migration requires a recs version 3 score')
-    data = deepcopy(value)
-    data['version'] = 4
-    kind = data.get('kind')
-    if kind in {'instrument', 'recording'}:
-        _migrate_assets(data.get('assets'))
+    value['version'] = 4
+    kind = value.get('kind')
+    body = value.get('body')
+    if kind in ('instrument', 'recording'):
+        _migrate_assets(value.get('assets'))
     elif kind == 'slideshow':
-        body = data.get('body')
         if not isinstance(body, dict):
             raise ValueError('version 3 slideshow body must be an object')
         _migrate_assets(body.get('assets'))
-    return _portable_score(data, max_records)
+    elif kind in ('arrangement', 'animation') and isinstance(body, dict):
+        parts = body.get('parts')
+        if isinstance(parts, list):
+            for part in parts:
+                child = part.get('score') if isinstance(part, dict) else None
+                if isinstance(child, dict) and child.get('version') == 3:
+                    _migrate_score(child)
 
 
 def parse_score(
@@ -104,10 +117,14 @@ def sound_settings_text(
         ):
             if omits_default_record(filter, 'tolerance'):
                 del encoded['tolerance']
+    _check_document_budget(data)
     if format == 'json':
-        return dumps(data, ensure_ascii=False, allow_nan=False)
-    _check_toml_values(data)
-    return tomlkit.dumps(data)
+        text = dumps(data, ensure_ascii=False, allow_nan=False)
+    else:
+        _check_toml_values(data)
+        text = tomlkit.dumps(data)
+    _check_score_characters(text)
+    return text
 
 
 class _ScoreSchema(GenerateJsonSchema):
@@ -124,12 +141,24 @@ def _parse_json_document(text: str) -> object:
     _check_score_characters(text)
     try:
         data = loads(
-            text, parse_float=_finite_json_float, parse_constant=_finite_json_float
+            text,
+            parse_float=_finite_json_float,
+            parse_constant=_finite_json_float,
+            object_pairs_hook=_unique_object,
         )
     except RecursionError as error:
         raise ValueError('score document is too deeply nested') from error
     _check_document_budget(data)
     return data
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f'duplicate JSON key {key!r}')
+        result[key] = value
+    return result
 
 
 def _finite_json_float(text: str) -> float:
@@ -161,17 +190,20 @@ def _check_score_characters(text: str) -> None:
 
 
 def _check_document_budget(value: object) -> None:
-    pending = [(value, 0)]
-    count = 0
-    while pending:
-        item, depth = pending.pop()
-        count += 1
-        if count > 100000 or depth > 64:
+    remaining = 100000
+
+    def visit(item: object, depth: int) -> None:
+        nonlocal remaining
+        remaining -= 1
+        if depth > 64 or remaining < 0:
             raise ValueError('score document exceeds 100000 values or 64 levels')
-        if isinstance(item, dict):
-            pending.extend((v, depth + 1) for v in item.values())
-        elif isinstance(item, list):
-            pending.extend((v, depth + 1) for v in item)
+        if isinstance(item, (list, dict)):
+            if len(item) > remaining:
+                raise ValueError('score document exceeds 100000 values or 64 levels')
+            for child in item.values() if isinstance(item, dict) else item:
+                visit(child, depth + 1)
+
+    visit(value, 0)
 
 
 def _check_toml_values(value: object) -> None:

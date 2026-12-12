@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from ufor import codec
 from ufor.codec import parse_score, parse_sound_settings, sound_settings_text
 from ufor.events import LFOChange
 from ufor.modulation import Target
@@ -24,6 +25,16 @@ from ufor.synth import SynthVoice
 
 CORPUS = Path(__file__).resolve().parents[1] / 'conformance'
 CASES = json.loads((CORPUS / 'sound-settings.json').read_text())
+
+
+def test_settings_writer_counts_emitted_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    text = '{"processing": {}}'
+    monkeypatch.setattr(codec, 'MAX_SCORE_CHARACTERS', len(text))
+    settings = parse_sound_settings(text, 'json')
+    with pytest.raises(ValueError, match='characters'):
+        sound_settings_text(settings, 'json')
 
 
 @pytest.mark.parametrize('rate', [44100, 96000])

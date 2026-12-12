@@ -86,12 +86,7 @@ class Library:
 
     def find(self, selector: str | ScoreSelector = '') -> list[Entry]:
         query = parse_selector(selector) if isinstance(selector, str) else selector
-        return [
-            e
-            for e in self.entries.values()
-            if e.state == State.ready
-            and query.matches(e.library, e.name, e.tags, e.address)
-        ]
+        return [e for e in self._matches(query) if e.state == State.ready]
 
     def resolve(self, selector: str | ScoreSelector) -> Entry:
         entry = self._select(selector)
@@ -163,13 +158,21 @@ class Library:
             return {k: self._materialize_envelfos(v, paths) for k, v in value.items()}
         return value
 
+    def _matches(self, query: ScoreSelector) -> list[Entry]:
+        if query.library and query.address and query.address.endswith(('.toml', '.py')):
+            entry = self.entries.get(f'{query.library}:{query.address}')
+            if entry is None:
+                return []
+            candidates = (entry,)
+        else:
+            candidates = self.entries.values()
+        return [
+            e for e in candidates if query.matches(e.library, e.name, e.tags, e.address)
+        ]
+
     def _select(self, selector: str | ScoreSelector) -> Entry:
         query = parse_selector(selector) if isinstance(selector, str) else selector
-        matches = [
-            e
-            for e in self.entries.values()
-            if query.matches(e.library, e.name, e.tags, e.address)
-        ]
+        matches = self._matches(query)
         if not matches:
             raise ValueError(f'no score matches {str(query)!r}')
         if len(matches) != 1:

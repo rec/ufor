@@ -3,9 +3,17 @@
 from collections.abc import Hashable, Iterable
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    WithJsonSchema,
+)
 from reccy.configuration import units
 
+MAX_IDENTIFIER_CHARACTERS = 4096
 MAX_SCORE_CHARACTERS = 16 * 1024 * 1024
 
 
@@ -31,7 +39,17 @@ def unique(values: Iterable[Hashable], label: str) -> None:
         seen.add(value)
 
 
-Identifier = Annotated[str, AfterValidator(identifier)]
+def _validated_identifier(value: str, info: ValidationInfo) -> str:
+    if (
+        info.context
+        and info.context.get('portable')
+        and len(value) > MAX_IDENTIFIER_CHARACTERS
+    ):
+        raise ValueError('identifier exceeds 4096 characters')
+    return identifier(value)
+
+
+Identifier = Annotated[str, AfterValidator(_validated_identifier)]
 
 Text = Annotated[str, Field(min_length=1)]
 NoteKey = Annotated[int, Field(strict=True)]
