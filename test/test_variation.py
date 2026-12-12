@@ -33,7 +33,7 @@ def test_variation_is_independent_of_unrelated_voices() -> None:
 
 
 @pytest.mark.parametrize('case', CASES['rejected'])
-def test_variation_rejects_negative_bounds(case: dict[str, float]) -> None:
+def test_variation_rejects_invalid_bounds(case: dict[str, float]) -> None:
     with pytest.raises(ValidationError):
         Variation.model_validate(case)
 
@@ -42,3 +42,12 @@ def test_variation_rejects_negative_bounds(case: dict[str, float]) -> None:
 def test_variation_rejects_infinite_bounds(field: str) -> None:
     with pytest.raises(ValidationError):
         Variation.model_validate({field: float('inf')})
+
+
+def test_variation_frame_limit_applies_to_direct_draws() -> None:
+    variation = Variation(offset_frames=2**63 - 1)
+    result = resolve(variation, 42, 'piano', 'note', 0, 0, 'take')
+    assert 0 <= result.offset_frames <= variation.offset_frames
+    edited = variation.model_copy(update={'offset_frames': 2**256})
+    with pytest.raises(ValueError, match='64-bit'):
+        resolve(edited, 42, 'piano', 'note', 0, 0, 'take')

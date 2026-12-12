@@ -1,14 +1,14 @@
 # uFor review
 
-Reviewed Python and Rust at `7d485b2`. These are open findings from source
-inspection. The examples below are proposed regression cases, not test results.
+Reviewed Python and Rust at `7d485b2`. Checked headings mark resolved findings.
+The descriptions record the original behavior and proposed regression cases.
 The release failure was verified separately in the hosted logs. Work down the
 list within each priority. Use shared conformance cases wherever both languages
 implement the behavior.
 
 ## Fix first
 
-### 1. A sampler variation draw can run forever
+### [x] 1. A sampler variation draw can run forever
 
 `ufor/samples/variation.py` passes `offset_frames + 1` to `_integer`. Python's
 `Frame` has no upper bound. With `offset_frames = 2**256`, the bound exceeds
@@ -253,7 +253,7 @@ still dominates, retaining ambiguity checks for unavailable entries.
   every release. Measure many grid-delayed notes released before dispatch.
   Index cancellations by trigger occurrence so reuse cannot revive old notes.
 
-### 20. Consolidate framing and sampler draws
+### [x] 20. Consolidate framing and sampler draws
 
 - `parse_dx7`, `parse_tx81z` and `parse_vl70` repeat the same byte partitioner.
   `parse_wt11` constructs TX81Z entries just to discard their type. Share one
@@ -277,7 +277,7 @@ recs imports `ufor.encoding` and `FileDestination` directly.
 
 ## Release and user documentation
 
-### 22. The 0.3.0 release matrix failed strict Clippy
+### [x] 22. The 0.3.0 release matrix failed strict Clippy
 
 [Release run 48587123670](https://github.com/rec/ufor/actions/runs/48587123670)
 passed all Python jobs. Rust 1.85 failed on all three platforms at

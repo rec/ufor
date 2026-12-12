@@ -8,6 +8,7 @@ from pydantic import Field, ValidationError, field_validator
 
 from . import tx81z
 from .base import Model
+from .sysex import spans
 
 
 class WT11Voice(Model):
@@ -574,7 +575,7 @@ class WT11Entry(Model):
 
 def parse_wt11(data: bytes) -> list[WT11Entry]:
     """Partition edit-buffer dumps without losing malformed or unsupported bytes."""
-    return [WT11Entry(offset=x.offset, data=x.data) for x in tx81z.parse_tx81z(data)]
+    return [WT11Entry(offset=i, data=b) for i, b in spans(data)]
 
 
 _BULK_LAYOUTS = {

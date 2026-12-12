@@ -9,6 +9,7 @@
   "rejected": [
     {"delay_seconds": "-500 ms"},
     {"offset_frames": -1},
+    {"offset_frames": 9223372036854775808},
     {"pitch_cents": "-1 cent"},
     {"gain_db": "-1 dB"}
   ],

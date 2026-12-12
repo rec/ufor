@@ -60,7 +60,7 @@ fn resolved_variation_accepts_signed_pitch_and_gain_quantities() {
 }
 
 #[test]
-fn sampler_variation_rejects_negative_bounds_during_decode() {
+fn sampler_variation_rejects_invalid_bounds_during_decode() {
     let variations: Value = serde_json::from_str(VARIATIONS).unwrap();
     for case in variations["rejected"].as_array().unwrap() {
         assert!(codec::parse_sample_variation(&case.to_string(), Format::Json).is_err());

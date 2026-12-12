@@ -7,6 +7,7 @@ from functools import cached_property
 from pydantic import Field, ValidationError, field_validator
 
 from .base import Model
+from .sysex import spans
 
 
 class TX81ZVoice(Model):
@@ -274,18 +275,7 @@ class TX81ZEntry(Model):
 
 def parse_tx81z(data: bytes) -> list[TX81ZEntry]:
     """Partition a dump without losing opaque bytes or malformed messages."""
-    entries: list[TX81ZEntry] = []
-    start = 0
-    for index, value in enumerate(data):
-        if value == 0xF0 and index > start:
-            entries.append(TX81ZEntry(offset=start, data=data[start:index]))
-            start = index
-        elif value == 0xF7:
-            entries.append(TX81ZEntry(offset=start, data=data[start : index + 1]))
-            start = index + 1
-    if start < len(data):
-        entries.append(TX81ZEntry(offset=start, data=data[start:]))
-    return entries
+    return [TX81ZEntry(offset=i, data=b) for i, b in spans(data)]
 
 
 def _diagnostic(data: bytes) -> str | None:

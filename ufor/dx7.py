@@ -6,6 +6,7 @@ from functools import cached_property
 from pydantic import Field, ValidationError, field_validator
 
 from .base import Model
+from .sysex import spans
 
 
 class DX7FrequencyMode(StrEnum):
@@ -206,18 +207,7 @@ class DX7Entry(Model):
 
 def parse_dx7(data: bytes) -> list[DX7Entry]:
     """Partition a dump without losing opaque bytes or malformed messages."""
-    entries: list[DX7Entry] = []
-    start = 0
-    for index, value in enumerate(data):
-        if value == 0xF0 and index > start:
-            entries.append(DX7Entry(offset=start, data=data[start:index]))
-            start = index
-        elif value == 0xF7:
-            entries.append(DX7Entry(offset=start, data=data[start : index + 1]))
-            start = index + 1
-    if start < len(data):
-        entries.append(DX7Entry(offset=start, data=data[start:]))
-    return entries
+    return [DX7Entry(offset=i, data=b) for i, b in spans(data)]
 
 
 def dx7_algorithm(number: int) -> DX7Algorithm:

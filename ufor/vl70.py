@@ -5,6 +5,7 @@ from functools import cached_property
 from pydantic import Field, field_validator
 
 from .base import Model
+from .sysex import spans
 
 
 class VL70Patch(Model):
@@ -70,18 +71,7 @@ def parse_vl70(data: bytes) -> list[VL70Entry]:
     A new F0 resynchronizes after an unterminated message. Bytes outside messages
     remain opaque entries. Joining entry.data reproduces the exact input.
     """
-    entries: list[VL70Entry] = []
-    start = 0
-    for index, value in enumerate(data):
-        if value == 0xF0 and index > start:
-            entries.append(VL70Entry(offset=start, data=data[start:index]))
-            start = index
-        elif value == 0xF7:
-            entries.append(VL70Entry(offset=start, data=data[start : index + 1]))
-            start = index + 1
-    if start < len(data):
-        entries.append(VL70Entry(offset=start, data=data[start:]))
-    return entries
+    return [VL70Entry(offset=i, data=b) for i, b in spans(data)]
 
 
 def _diagnostic(data: bytes) -> str | None:

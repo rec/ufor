@@ -283,7 +283,7 @@ fn dx7_packed_and_unpacked_voices_decode_the_same_fields() {
         assert_eq!(voice.global_parameters(), Ok(globals));
         assert_eq!(voice.data(), data);
     }
-    packed[116] = (packed[116] & !14) | 6 << 1;
+    packed[116] = (packed[116] & !14) | (6 << 1);
     let voice = Dx7Voice::new(&packed).unwrap();
     assert_eq!(
         voice.global_parameters().unwrap_err(),

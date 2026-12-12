@@ -1,7 +1,6 @@
 """Alternate takes, choking, sustain, and deterministic selection state."""
 
 from collections.abc import Callable
-from hashlib import sha256
 from typing import Annotated, Self
 
 from pydantic import (
@@ -26,7 +25,7 @@ from ..base import (
     unique,
 )
 from ..control import Polarity
-from . import enums
+from . import draw, enums
 from .controls import ControlDeclaration
 
 
@@ -215,19 +214,15 @@ def random_range_value(
     ordinal: int,
 ) -> float:
     """Return the shared random condition value for one input event."""
-    digest = sha256()
-    for value in (
+    value = draw.digest(
         'sample-random-range-v1',
         str(seed),
         part,
         trigger_id or '',
         str(tick),
         str(ordinal),
-    ):
-        encoded = value.encode()
-        digest.update(len(encoded).to_bytes(4, 'big'))
-        digest.update(encoded)
-    return int.from_bytes(digest.digest()[:7], 'big') / 2**56
+    )
+    return (value >> 200) / 2**56
 
 
 def _shuffle(
@@ -268,19 +263,7 @@ def _index(
         str(counter),
         excluded or '',
     )
-    limit = 1 << 256
-    retry = 0
-    while True:
-        digest = sha256()
-        for value in (*values, str(retry)):
-            encoded = value.encode()
-            digest.update(len(encoded).to_bytes(4, 'big'))
-            digest.update(encoded)
-        value = int.from_bytes(digest.digest(), 'big')
-        acceptable = limit - limit % bound
-        if value < acceptable:
-            return value % bound
-        retry += 1
+    return draw.uniform_integer(bound, *values)
 
 
 class Choke(Model):
